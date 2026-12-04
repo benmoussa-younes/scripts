@@ -1,0 +1,117 @@
+# Release runbook
+
+The release tool is `tools/release.scs`. It has two commands: `prepare` checks
+the tree before the owner cuts a tag, and `next` moves the version surfaces to
+the next release. It never creates, moves, deletes or pushes a tag; the tag is
+the owner's act.
+
+The Release key is
+`5E8FE6CD18C9BAA30D41DA83E732797757001785`; its public half is
+`packaging/maintainer-key.asc`. The release workflow imports that file and
+`packaging/verify-release.sh --require-tag` requires the signed tag.
+
+## Preflight
+
+```sh
+scripts run tools/release.scs prepare vX.Y.Z
+```
+
+`prepare` fails with exit 1 on any finding and exit 2 on usage. It checks:
+
+- the tree is clean (tracked changes and untracked files);
+- `HEAD` is exactly `origin/main` (`git fetch` first);
+- `vX.Y.Z` is absent locally and on `origin`;
+- the version metadata names `X.Y.Z` in `packaging/debian/changelog`,
+  `packaging/debian/control`, `CHANGELOG.md` (top release, `[X.Y.Z]` link and
+  `Unreleased` compare link) and `README.md`;
+- the git-derived version is based on the previous release tag and is not
+  ahead of `X.Y.Z`;
+- the packaging check (`tools/scripts/modules/packaging.scs`) passes;
+- `packaging/maintainer-key.asc` is the Release key and `README.md` names the
+  fingerprint.
+
+On success it prints the owner's two commands, exactly:
+
+```sh
+git tag -s -u 5E8FE6CD18C9BAA30D41DA83E732797757001785 vX.Y.Z -m "Scripts X.Y.Z"
+git push origin vX.Y.Z
+```
+
+The push triggers `.github/workflows/release.yml`: the gate, the tag/version
+check, the Debian package and tarballs, the release evidence, the smoke test,
+the SBOM, the provenance attestation and the GitHub release.
+
+Use `--repository <path>` to check another checkout. Use
+`--skip-packaging-check` only for a fixture; the real preflight runs the
+packaging check.
+
+## Next version
+
+After the release, or when the top in-progress entry is ready for a version,
+move every surface from one input:
+
+```sh
+scripts run tools/release.scs next X.Y.Z
+```
+
+`next` reads the current version from `packaging/debian/changelog` and rewrites:
+
+- the first `packaging/debian/changelog` entry to `scripts (X.Y.Z)`;
+- the single `Version:` field of `packaging/debian/control`;
+- the top `CHANGELOG.md` release heading (`## [X.Y.Z] - date`, or an
+  `## [Unreleased]` heading dated by `--date <YYYY-MM-DD>`), the
+  `[Unreleased]` compare link and a `[X.Y.Z]` link;
+- the `README.md` release badge, the Debian and tarball install lines and the
+  current-release sentence; the historical release sentences are unchanged.
+
+It verifies the new surfaces before writing and is idempotent. It refuses a
+version that is not greater than the current one and refuses a malformed
+version or date. It does not commit: review the diff, run the gate, commit.
+
+```sh
+scripts run tools/release.scs next 0.3.4
+tools/scripts/binaries/gate
+git diff --check
+```
+
+## Tag prune
+
+A tag with no GitHub release is a prune candidate, not a release. List the tags
+and the published releases:
+
+```sh
+git ls-remote --tags origin
+gh release list
+```
+
+A published release tag is immutable. Deleting an unpublished tag is the
+owner's act; the tool never deletes, moves or force-pushes a tag. Before asking
+the owner to delete one, confirm that `gh release view <tag>` fails, that the tag
+is not the version named by the tree, and that no asset or attestation names it.
+The owner then decides whether to delete the tag and re-tag the corrected
+commit.
+
+## Gate lock
+
+`tools/scripts/binaries/check-all.sh` (and therefore `gate`) and
+`gate-static` take an advisory `flock` on
+`/tmp/opencode/scripts-gate.lock` for the whole run. A second .NET gate prints
+
+```text
+gate: another .NET gate holds /tmp/opencode/scripts-gate.lock; waiting...
+```
+
+and waits. Set `SCRIPTS_GATE_LOCK` to use another file or
+`SCRIPTS_GATE_LOCK_DIRECTORY` to use another directory. The release tests
+(`tools/scripts/binaries/test-release.scs`) run as part of the gate's script
+helpers step.
+
+## The gate
+
+```sh
+tools/scripts/binaries/gate
+```
+
+The gate ends with exactly one `VERDICT` line and does not change tracked
+files. A red gate stops the release: fix the finding, commit, and run
+`prepare` again.

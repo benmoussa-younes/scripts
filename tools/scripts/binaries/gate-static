@@ -13,6 +13,23 @@ script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd "${script_directory}/../../.." && pwd)"
 cd "${repository_root}" || exit 1
 
+# The same advisory lock as check-all.sh: the build, the AOT publishes and the
+# Native AOT suites share bin/obj and must not run twice at once.
+gate_lock_directory="${SCRIPTS_GATE_LOCK_DIRECTORY:-/tmp/opencode}"
+if ! mkdir -p "${gate_lock_directory}" 2>/dev/null; then
+    gate_lock_directory="${TMPDIR:-/tmp}"
+fi
+gate_lock_file="${SCRIPTS_GATE_LOCK:-${gate_lock_directory}/scripts-gate.lock}"
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"${gate_lock_file}"
+    if ! flock -n 9; then
+        echo "gate: another .NET gate holds ${gate_lock_file}; waiting..." >&2
+        flock 9
+    fi
+else
+    echo "gate: flock not found; two .NET gates may race" >&2
+fi
+
 failure=0
 step() {
     local label="$1"

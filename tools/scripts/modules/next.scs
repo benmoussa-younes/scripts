@@ -1,0 +1,197 @@
+# next — the version-surface update for a release.
+#
+# The program tools/release.scs calls next_surfaces from one version input. It
+# reads the four surfaces, verifies every rewrite before writing, and leaves the
+# git tags alone. The preflight checks stay in release.scs.
+import "release.scs" as release
+import "versions.scs" as versions
+
+function join_findings(findings: list<string>) -> string {
+    return findings.join("; ")
+}
+
+public function current_utc_date() -> string {
+    let stamp = time.to_utc_iso8601(time.unix_seconds()).value_or("1970-01-01T00:00:00Z")
+    return stamp.split("T")[0]
+}
+
+public function is_iso_date(text: string) -> boolean {
+    let parts = text.split("-")
+    if parts.length() != 3 {
+        return false
+    }
+    if parts[0].length() != 4 or parts[1].length() != 2 or parts[2].length() != 2 {
+        return false
+    }
+    for part in parts {
+        if not part.parse_integer().is_ok() {
+            return false
+        }
+    }
+    return true
+}
+
+public function update_debian_changelog(text: string, current: string, requested: string) -> result<string, string> {
+    let mutable lines = text.split("\n")
+    if lines.length() == 0 {
+        return error("packaging/debian/changelog: empty file")
+    }
+    let marker = "({current})"
+    if not lines[0].contains(marker) {
+        return error("packaging/debian/changelog: first line does not name {current}")
+    }
+    lines[0] = lines[0].replace_first(marker, "({requested})")
+    return ok(lines.join("\n"))
+}
+
+public function update_control(text: string, current: string, requested: string) -> result<string, string> {
+    let mutable lines = text.split("\n")
+    let mutable fields = 0
+    let mutable previous = ""
+    for index in range(0, lines.length()) {
+        if lines[index].starts_with("Version:") {
+            fields = fields + 1
+            previous = lines[index].split(":")[1].trim_whitespace()
+            lines[index] = "Version: {requested}"
+        }
+    }
+    if fields != 1 {
+        return error("packaging/debian/control: {fields} Version lines, expected exactly one")
+    }
+    if previous != current {
+        return error("packaging/debian/control: Version '{previous}' != '{current}'")
+    }
+    return ok(lines.join("\n"))
+}
+
+public function update_changelog_markdown(text: string, current: string, requested: string, date: string) -> result<string, string> {
+    let mutable lines = text.split("\n")
+    let mutable heading_index = -1
+    for index in range(0, lines.length()) {
+        if heading_index < 0 and lines[index].trim_whitespace().starts_with("## [") {
+            heading_index = index
+        }
+    }
+    if heading_index < 0 {
+        return error("CHANGELOG.md: no '## [...]' release heading")
+    }
+    let heading = lines[heading_index].trim_whitespace()
+    if heading.starts_with("## [Unreleased]") {
+        lines[heading_index] = "## [{requested}] - {date}"
+    } else if heading.starts_with("## [{current}]") {
+        lines[heading_index] = lines[heading_index].replace_first("[{current}]", "[{requested}]")
+    } else if not heading.starts_with("## [{requested}]") {
+        return error("CHANGELOG.md: top release heading '{heading}' names neither {current} nor Unreleased")
+    }
+    let mutable unreleased_index = -1
+    for index in range(0, lines.length()) {
+        if lines[index].starts_with("[Unreleased]:") {
+            unreleased_index = index
+        }
+    }
+    if unreleased_index < 0 {
+        return error("CHANGELOG.md: no '[Unreleased]:' link reference")
+    }
+    lines[unreleased_index] = lines[unreleased_index].replace("v{current}...HEAD", "v{requested}...HEAD")
+    if not lines[unreleased_index].contains("v{requested}...HEAD") {
+        return error("CHANGELOG.md: the Unreleased link does not compare from v{current}")
+    }
+    let mutable has_link = false
+    for line in lines {
+        if line.starts_with("[{requested}]:") {
+            has_link = true
+        }
+    }
+    if not has_link {
+        let link = "[{requested}]: {release.REPOSITORY_ADDRESS}/compare/v{current}...v{requested}"
+        let mutable updated: list<string> = []
+        for index in range(0, lines.length()) {
+            updated.append(lines[index])
+            if index == unreleased_index {
+                updated.append(link)
+            }
+        }
+        lines = updated
+    }
+    return ok(lines.join("\n"))
+}
+
+public function update_readme(text: string, current: string, requested: string) -> result<string, string> {
+    let mutable lines = text.split("\n")
+    let mutable badge_found = false
+    for index in range(0, lines.length()) {
+        if lines[index].contains("[![Release]") {
+            badge_found = true
+            lines[index] = lines[index].replace("release-{current}-blue", "release-{requested}-blue")
+            lines[index] = lines[index].replace("releases/tag/v{current}", "releases/tag/v{requested}")
+        }
+    }
+    if not badge_found {
+        return error("README.md: no '[![Release]' badge line")
+    }
+    let mutable result = lines.join("\n")
+    let required = [
+        "sudo apt install ./scripts_{current}_amd64.deb",
+        "tar -xzf scripts_{current}_linux-x64.tar.gz",
+        "sudo install -m 755 scripts-{current}/scripts",
+        "Scripts {current} is the current release",
+    ]
+    for marker in required {
+        if not result.contains(marker) {
+            return error("README.md: no '{marker}'")
+        }
+        result = result.replace(marker, marker.replace("{current}", requested))
+    }
+    let unsigned_marker = "and {current} have none"
+    if result.contains(unsigned_marker) {
+        result = result.replace(unsigned_marker, "{current} and {requested} have none")
+    }
+    return ok(result)
+}
+
+function write_surface(root: path, relative: string, text: string) -> result<unit, string> {
+    return match filesystem.write_file_overwrite(text, root / relative) {
+        ok(_) => ok()
+        error(failure) => error("{relative}: {failure.kind}")
+    }
+}
+
+public function next_surfaces(root: path, requested: string, date: string) -> result<string, string> {
+    if not versions.is_release_version(requested) {
+        return error("'{requested}' is not an X.Y.Z version")
+    }
+    if not is_iso_date(date) {
+        return error("'{date}' is not a YYYY-MM-DD date")
+    }
+    let changelog = release.read_text(root, "packaging/debian/changelog")?
+    let control = release.read_text(root, "packaging/debian/control")?
+    let changelog_markdown = release.read_text(root, "CHANGELOG.md")?
+    let readme = release.read_text(root, "README.md")?
+    let current = release.between(release.first_line(changelog), "(", ")")
+    if not versions.is_release_version(current) {
+        return error("packaging/debian/changelog does not name X.Y.Z")
+    }
+    if current == requested {
+        let findings = release.metadata_findings(changelog, control, changelog_markdown, readme, requested)
+        if findings.length() > 0 {
+            return error(join_findings(findings))
+        }
+        return ok("{requested} (already current)")
+    }
+    if release.compare_versions(requested, current) <= 0 {
+        return error("{requested} is not greater than the current {current}")
+    }
+    let new_changelog = update_debian_changelog(changelog, current, requested)?
+    let new_control = update_control(control, current, requested)?
+    let new_changelog_markdown = update_changelog_markdown(changelog_markdown, current, requested, date)?
+    let new_readme = update_readme(readme, current, requested)?
+    let findings = release.metadata_findings(new_changelog, new_control, new_changelog_markdown, new_readme, requested)
+    if findings.length() > 0 {
+        return error(join_findings(findings))
+    }
+    write_surface(root, "packaging/debian/changelog", new_changelog)?
+    write_surface(root, "packaging/debian/control", new_control)?
+    write_surface(root, "CHANGELOG.md", new_changelog_markdown)?
+    write_surface(root, "README.md", new_readme)?
+    return ok("{current} -> {requested}")
+}

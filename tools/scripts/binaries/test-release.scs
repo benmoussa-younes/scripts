@@ -1,0 +1,261 @@
+#!/usr/bin/env -S scripts run
+# Regression tests for the release preflight and the version-surface update.
+# Run from anywhere: scripts run tools/scripts/binaries/test-release.scs
+#
+# Every check runs against a throwaway git repository with a local bare origin:
+# prepare green, then each red case (local tag, remote tag, version mismatch,
+# dirty tree, HEAD not origin/main, key mismatch), and next (update, idempotence,
+# downgrade, invalid input, Unreleased date). No tag is created or pushed.
+import "../modules/next.scs" as next
+import "../modules/release.scs" as release
+
+let RELEASE_KEY_FINGERPRINT = "5E8FE6CD18C9BAA30D41DA83E732797757001785"
+
+function cleanup(base: path) {
+    match filesystem.remove_directory_tree(base) {
+        ok(_) => {}
+        error(_) => {}
+    }
+}
+
+function fail(label: string, detail: string, base: path) {
+    io.write_standard_error_line("test-release: FAIL {label}: {detail}")
+    cleanup(base)
+    process.exit_with_code(1)
+}
+
+function pass(label: string) {
+    io.write_standard_output_line("ok   {label}")
+}
+
+function read_text_file(path_value: path) -> string {
+    return match filesystem.read_file(path_value) {
+        ok(text) => text
+        error(failure) => process.exit_with_message(251, "test-release: {path_value}: {failure.kind}")
+    }
+}
+
+function write_file(path_value: path, text: string) {
+    match filesystem.write_file_overwrite(text, path_value) {
+        ok(_) => {}
+        error(failure) => process.exit_with_message(251, "test-release: {path_value}: {failure.kind}")
+    }
+}
+
+function make_directory(path_value: path) {
+    match filesystem.make_directory_tree(path_value) {
+        ok(_) => {}
+        error(failure) => process.exit_with_message(251, "test-release: {path_value}: {failure.kind}")
+    }
+}
+
+function git(root: path, arguments: list<string>) -> process_result {
+    let request = process.request("git", arguments).with_working_directory(root)
+    return match process.run(request) {
+        ok(outcome) => outcome
+        error(failure) => process.exit_with_message(251, "test-release: cannot run git: {failure.message}")
+    }
+}
+
+function expect_git(label: string, outcome: process_result, expected: integer, base: path) {
+    if outcome.exit_code != expected {
+        io.write_standard_error_line("test-release: FAIL {label}: expected exit {expected}, got {outcome.exit_code}")
+        io.write_standard_error_line(outcome.standard_error.trim_whitespace())
+        cleanup(base)
+        process.exit_with_code(1)
+    }
+    pass(label)
+}
+
+function expect_text(label: string, text: string, marker: string, base: path) {
+    if not text.contains(marker) {
+        fail(label, "missing '{marker}'", base)
+    }
+    pass(label)
+}
+
+function expect_equal(label: string, left: string, right: string, base: path) {
+    if left != right {
+        fail(label, "expected '{right}', got '{left}'", base)
+    }
+    pass(label)
+}
+
+function expect_no_finding(label: string, findings: list<string>, base: path) {
+    if findings.length() > 0 {
+        let detail = findings.join("; ")
+        fail(label, detail, base)
+    }
+    pass(label)
+}
+
+function expect_finding(label: string, findings: list<string>, marker: string, base: path) {
+    let mutable found = false
+    for finding in findings {
+        if finding.contains(marker) {
+            found = true
+        }
+    }
+    if not found {
+        let detail = findings.join("; ")
+        fail(label, "no finding contains '{marker}': {detail}", base)
+    }
+    pass(label)
+}
+
+function create_fixture(base: path, name: string, version: string, previous: string, key_text: string) -> path {
+    let fixture = base / name
+    make_directory(fixture / "packaging/debian")
+    write_file(fixture / "packaging/debian/changelog", "scripts ({version}) unstable; urgency=medium\n\n  * Fixture release.\n\n -- Test Maintainer <test@example.com>  Fri, 04 Dec 2026 20:00:00 +0000\n")
+    write_file(fixture / "packaging/debian/control", "Package: scripts\nVersion: {version}\nSection: utils\nPriority: optional\nArchitecture: amd64\nMaintainer: Test Maintainer <test@example.com>\nDescription: fixture\n")
+    write_file(fixture / "CHANGELOG.md", "# Changelog\n\n## [{version}] - 2026-12-04\n\n### Changed\n\n- Fixture release.\n\n[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v{version}...HEAD\n[{version}]: https://github.com/benmoussa-younes/scripts/compare/v{previous}...v{version}\n")
+    write_file(fixture / "README.md", "# Scripts\n\n[![Release](https://img.shields.io/badge/release-{version}-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v{version})\n\nReleases: {previous} and {version} have none.\n\nThe Release key is `{RELEASE_KEY_FINGERPRINT}`.\n\n```sh\nsudo apt install ./scripts_{version}_amd64.deb\ntar -xzf scripts_{version}_linux-x64.tar.gz\nsudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts\nScripts {version} is the current release\n```\n")
+    write_file(fixture / "packaging/maintainer-key.asc", key_text)
+    return fixture
+}
+
+function initialize_repository(base: path, fixture: path, previous_tag: string) {
+    write_file(fixture / "NOTES.md", "fixture base\n")
+    expect_git("git init", git(fixture, ["init", "-q", "-b", "main"]), 0, base)
+    expect_git("git add base", git(fixture, ["add", "-A"]), 0, base)
+    expect_git("git commit base", git(fixture, [
+        "-c", "user.name=Fixture",
+        "-c", "user.email=fixture@example.com",
+        "-c", "commit.gpgsign=false",
+        "commit", "-q", "-m", "fixture base",
+    ]), 0, base)
+    expect_git("git tag previous", git(fixture, ["-c", "tag.gpgsign=false", "tag", previous_tag]), 0, base)
+    write_file(fixture / "NOTES.md", "fixture release\n")
+    expect_git("git add release", git(fixture, ["add", "-A"]), 0, base)
+    expect_git("git commit release", git(fixture, [
+        "-c", "user.name=Fixture",
+        "-c", "user.email=fixture@example.com",
+        "-c", "commit.gpgsign=false",
+        "commit", "-q", "-m", "fixture release",
+    ]), 0, base)
+    let origin = base / "origin-{fixture.base_name()}.git"
+    expect_git("git init origin", git(base, ["init", "-q", "--bare", origin.to_string()]), 0, base)
+    expect_git("git remote", git(fixture, ["remote", "add", "origin", origin.to_string()]), 0, base)
+    expect_git("git push main", git(fixture, ["push", "-q", "origin", "main"]), 0, base)
+    expect_git("git push previous", git(fixture, ["push", "-q", "origin", previous_tag]), 0, base)
+    expect_git("git fetch", git(fixture, ["fetch", "-q", "origin"]), 0, base)
+}
+
+let repository = process.script_path().parent().parent().parent().parent()
+let base = filesystem.make_temporary_directory("scripts-release-tests-")?
+let key_text = read_text_file(repository / "packaging/maintainer-key.asc")
+
+# 1. prepare green.
+let green = create_fixture(base, "green", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = green, previous_tag = "v9.8.6")
+let green_findings = release.prepare_findings(green, "v9.8.7", true)
+expect_no_finding("prepare green", green_findings, base)
+let tags_after_green = git(green, ["tag", "--list"]).standard_output.trim_whitespace()
+expect_equal("prepare does not create a tag", tags_after_green, "v9.8.6", base)
+
+# 2. prepare red: the metadata names the previous version.
+let mismatch = create_fixture(base, "mismatch", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = mismatch, previous_tag = "v9.8.6")
+let mismatch_findings = release.prepare_findings(mismatch, "v9.8.8", true)
+expect_finding("prepare red on a version mismatch", mismatch_findings, "names '9.8.7', expected '9.8.8'", base)
+
+# 3. prepare red: the tag already exists locally.
+let local = create_fixture(base, "local", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = local, previous_tag = "v9.8.6")
+expect_git("local tag", git(local, ["-c", "tag.gpgsign=false", "tag", "v9.8.7"]), 0, base)
+let local_findings = release.prepare_findings(local, "v9.8.7", true)
+expect_finding("prepare red on a local tag", local_findings, "already exists locally", base)
+
+# 4. prepare red: the tag already exists on origin.
+let remote = create_fixture(base, "remote", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = remote, previous_tag = "v9.8.6")
+expect_git("remote tag", git(remote, ["push", "-q", "origin", "HEAD:refs/tags/v9.8.7"]), 0, base)
+let remote_findings = release.prepare_findings(remote, "v9.8.7", true)
+expect_finding("prepare red on a remote tag", remote_findings, "already exists on origin", base)
+
+# 5. prepare red: the tree is dirty.
+let dirty = create_fixture(base, "dirty", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = dirty, previous_tag = "v9.8.6")
+write_file(dirty / "README.md", read_text_file(dirty / "README.md") + "\n")
+let dirty_findings = release.prepare_findings(dirty, "v9.8.7", true)
+expect_finding("prepare red on a dirty tree", dirty_findings, "dirty", base)
+
+# 6. prepare red: HEAD is not origin/main.
+let ahead = create_fixture(base, "ahead", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = ahead, previous_tag = "v9.8.6")
+write_file(ahead / "NOTES.md", "unpushed\n")
+expect_git("ahead add", git(ahead, ["add", "-A"]), 0, base)
+expect_git("ahead commit", git(ahead, [
+    "-c", "user.name=Fixture",
+    "-c", "user.email=fixture@example.com",
+    "-c", "commit.gpgsign=false",
+    "commit", "-q", "-m", "unpushed",
+]), 0, base)
+let ahead_findings = release.prepare_findings(ahead, "v9.8.7", true)
+expect_finding("prepare red when HEAD is not origin/main", ahead_findings, "HEAD is not origin/main", base)
+
+# 7. prepare red: the maintainer key is not the Release key.
+let wrong_key = create_fixture(base, "wrong-key", "9.8.7", "9.8.6", "not an OpenPGP key\n")
+initialize_repository(base = base, fixture = wrong_key, previous_tag = "v9.8.6")
+let wrong_key_findings = release.prepare_findings(wrong_key, "v9.8.7", true)
+expect_finding("prepare red on a key mismatch", wrong_key_findings, "not a readable OpenPGP key", base)
+
+# 8. next green: one input updates the four surfaces.
+let next_fixture = create_fixture(base, "next", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = next_fixture, previous_tag = "v9.8.6")
+match next.next_surfaces(next_fixture, "9.8.8", "2026-12-05") {
+    ok(message) => expect_text("next green", message, "9.8.7 -> 9.8.8", base)
+    error(message) => fail("next green", message, base)
+}
+let changelog_after = read_text_file(next_fixture / "packaging/debian/changelog")
+let control_after = read_text_file(next_fixture / "packaging/debian/control")
+let markdown_after = read_text_file(next_fixture / "CHANGELOG.md")
+let readme_after = read_text_file(next_fixture / "README.md")
+expect_text("next updates the Debian changelog", changelog_after, "scripts (9.8.8)", base)
+expect_text("next updates the Debian control", control_after, "Version: 9.8.8", base)
+expect_text("next updates the CHANGELOG heading", markdown_after, "## [9.8.8]", base)
+expect_text("next adds the CHANGELOG link", markdown_after, "[9.8.8]:", base)
+expect_text("next updates the README badge", readme_after, "release-9.8.8-blue", base)
+expect_text("next updates the README package", readme_after, "scripts_9.8.8_amd64.deb", base)
+expect_text("next updates the README tarball", readme_after, "scripts-9.8.8/scripts", base)
+expect_text("next updates the README status", readme_after, "Scripts 9.8.8 is the current release", base)
+expect_text("next updates the unsigned list", readme_after, "9.8.7 and 9.8.8 have none", base)
+let tags_after_next = git(next_fixture, ["tag", "--list"]).standard_output.trim_whitespace()
+expect_equal("next does not create a tag", tags_after_next, "v9.8.6", base)
+
+# 9. next is idempotent.
+match next.next_surfaces(next_fixture, "9.8.8", "2026-12-05") {
+    ok(message) => expect_text("next idempotent", message, "already current", base)
+    error(message) => fail("next idempotent", message, base)
+}
+expect_equal("next idempotent leaves the changelog unchanged", read_text_file(next_fixture / "packaging/debian/changelog"), changelog_after, base)
+expect_equal("next idempotent leaves the README unchanged", read_text_file(next_fixture / "README.md"), readme_after, base)
+
+# 10. next refuses a downgrade and invalid input.
+match next.next_surfaces(next_fixture, "9.8.6", "2026-12-05") {
+    ok(message) => fail("next refuses a downgrade", message, base)
+    error(message) => expect_text("next refuses a downgrade", message, "not greater", base)
+}
+match next.next_surfaces(next_fixture, "9.8", "2026-12-05") {
+    ok(message) => fail("next refuses a short version", message, base)
+    error(message) => expect_text("next refuses a short version", message, "not an X.Y.Z version", base)
+}
+match next.next_surfaces(next_fixture, "9.8.9", "12-05-2026") {
+    ok(message) => fail("next refuses a bad date", message, base)
+    error(message) => expect_text("next refuses a bad date", message, "not a YYYY-MM-DD date", base)
+}
+
+# 11. next dates an Unreleased heading from the input.
+let unreleased = create_fixture(base, "unreleased", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = unreleased, previous_tag = "v9.8.6")
+write_file(unreleased / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Changed\n\n- Fixture release.\n\n[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v9.8.7...HEAD\n[9.8.7]: https://github.com/benmoussa-younes/scripts/compare/v9.8.6...v9.8.7\n")
+match next.next_surfaces(unreleased, "9.8.8", "2026-12-05") {
+    ok(_) => {
+        let markdown = read_text_file(unreleased / "CHANGELOG.md")
+        expect_text("next dates an Unreleased heading", markdown, "## [9.8.8] - 2026-12-05", base)
+    }
+    error(message) => fail("next dates an Unreleased heading", message, base)
+}
+
+cleanup(base)
+io.write_standard_output_line("test-release: PASS")
