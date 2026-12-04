@@ -19,12 +19,12 @@
 #
 # What it cannot prove: a forged binary that prints the release version passes
 # --require-tag. The gate proves coherence (tree, names, checksums) and that the
-# artefacts name a tag signed by the maintainer key; it says nothing about which
+# artefacts name a tag signed by the Release key; it says nothing about which
 # machine built them. Build provenance comes from the attestation the release
 # workflow attaches (gh attestation verify); the workflow publishes no detached
 # OpenPGP signature.
 #
-# --require-tag verifies the tag signature with gpg: import the maintainer public
+# --require-tag verifies the tag signature with gpg: import the Release public
 # key first, `gpg --import packaging/maintainer-key.asc`.
 #
 # Exit codes: 0 OK; 2 usage; 3 missing artefact; 4 not runnable or checksum mismatch;
