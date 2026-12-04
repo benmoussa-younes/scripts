@@ -1,0 +1,135 @@
+#!/usr/bin/env -S scripts run
+# release — the release preflight and the version-surface update.
+#
+#   scripts run tools/release.scs prepare <tag> [--repository <path>] [--skip-packaging-check]
+#   scripts run tools/release.scs next <version> [--repository <path>] [--date <YYYY-MM-DD>]
+#
+# prepare checks the clean tree, HEAD == origin/main, the absent tag (local and
+# remote), the version metadata, the packaging check and the Release key; it
+# then prints the owner's signed-tag and push commands. It never creates, moves
+# or pushes a tag. next rewrites the Debian changelog and control, the README,
+# and the CHANGELOG from one version input.
+import "scripts/modules/next.scs" as next
+import "scripts/modules/release.scs" as release
+
+function repository_path(text: string) -> path {
+    return match filesystem.get_real_path(text.to_path()) {
+        ok(resolved) => resolved
+        error(_) => text.to_path()
+    }
+}
+
+function report(command: string, findings: list<string>) {
+    for finding in findings {
+        io.write_standard_error_line("release {command}: {finding}")
+    }
+    io.write_standard_error_line("release {command}: FAIL ({findings.length()} finding(s))")
+    process.exit_with_code(1)
+}
+
+function fail_usage(message: string) {
+    io.write_standard_error_line("release: {message}")
+    io.write_standard_error_line("usage: scripts run tools/release.scs prepare <tag> [--repository <path>] [--skip-packaging-check]")
+    io.write_standard_error_line("       scripts run tools/release.scs next <version> [--repository <path>] [--date <YYYY-MM-DD>]")
+    process.exit_with_code(2)
+}
+
+function run_prepare(root: path, tag: string, skip_packaging: boolean) {
+    if not release.is_release_tag(tag) {
+        fail_usage("'{tag}' is not a vX.Y.Z tag")
+    }
+    let findings = release.prepare_findings(root, tag, skip_packaging)
+    if findings.length() > 0 {
+        report("prepare", findings)
+    }
+    let version = release.tag_version(tag)
+    io.write_standard_output_line("release prepare: PASS ({tag})")
+    io.write_standard_output_line("  repository: {root.to_string()}")
+    io.write_standard_output_line("  version:    {version}")
+    io.write_standard_output_line("  key:        {release.RELEASE_KEY_LABEL} {release.RELEASE_KEY_FINGERPRINT}")
+    io.write_standard_output_line("  metadata:   PASS")
+    if skip_packaging {
+        io.write_standard_output_line("  packaging:  SKIPPED (--skip-packaging-check)")
+    } else {
+        io.write_standard_output_line("  packaging:  PASS")
+    }
+    io.write_standard_output_line("Owner, run exactly these two commands:")
+    io.write_standard_output_line("  git tag -s -u {release.RELEASE_KEY_FINGERPRINT} {tag} -m \"Scripts {version}\"")
+    io.write_standard_output_line("  git push {release.REMOTE} {tag}")
+}
+
+function run_next(root: path, requested: string, date: string) {
+    if not release.is_release_tag("v{requested}") {
+        fail_usage("'{requested}' is not an X.Y.Z version")
+    }
+    if not next.is_iso_date(date) {
+        fail_usage("'{date}' is not a YYYY-MM-DD date")
+    }
+    match next.next_surfaces(root, requested, date) {
+        ok(message) => {
+            io.write_standard_output_line("release next: PASS ({message})")
+            if message.contains("(already current)") {
+                io.write_standard_output_line("  unchanged: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+            } else {
+                io.write_standard_output_line("  updated: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+            }
+        }
+        error(message) => {
+            io.write_standard_error_line("release next: {message}")
+            process.exit_with_code(1)
+        }
+    }
+}
+
+let arguments = process.arguments()
+if arguments.length() == 0 {
+    fail_usage("no command")
+}
+let command = arguments[0]
+if command == "help" or command == "--help" {
+    io.write_standard_output_line("usage: scripts run tools/release.scs prepare <tag> [--repository <path>] [--skip-packaging-check]")
+    io.write_standard_output_line("       scripts run tools/release.scs next <version> [--repository <path>] [--date <YYYY-MM-DD>]")
+    process.exit_with_code(0)
+}
+let mutable repository = process.script_path().parent().parent()
+let mutable skip_packaging = false
+let mutable date = next.current_utc_date()
+let mutable positional: list<string> = []
+let mutable index = 1
+while index < arguments.length() {
+    let argument = arguments[index]
+    if argument == "--repository" {
+        if index + 1 >= arguments.length() {
+            fail_usage("--repository needs a path")
+        }
+        repository = repository_path(arguments[index + 1])
+        index = index + 2
+    } else if argument == "--skip-packaging-check" {
+        skip_packaging = true
+        index = index + 1
+    } else if argument == "--date" {
+        if index + 1 >= arguments.length() {
+            fail_usage("--date needs YYYY-MM-DD")
+        }
+        date = arguments[index + 1]
+        index = index + 2
+    } else if argument.starts_with("-") {
+        fail_usage("unknown option '{argument}'")
+    } else {
+        positional.append(argument)
+        index = index + 1
+    }
+}
+if command == "prepare" {
+    if positional.length() != 1 {
+        fail_usage("prepare needs exactly one tag")
+    }
+    run_prepare(repository, positional[0], skip_packaging)
+} else if command == "next" {
+    if positional.length() != 1 {
+        fail_usage("next needs exactly one version")
+    }
+    run_next(repository, positional[0], date)
+} else {
+    fail_usage("unknown command '{command}'")
+}

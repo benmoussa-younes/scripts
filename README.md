@@ -193,6 +193,7 @@ filesystem corpus is generated at test time.
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): how the repository is built, tested and released.
+- [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
 - `scripts describe --format json`: the complete language and standard library.
 - `scripts explain <file>`: an explanation of one script.
 - [`CHANGELOG.md`](CHANGELOG.md): notable changes per release; the project
