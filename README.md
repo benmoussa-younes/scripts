@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.3.2-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.3.2)
+[![Release](https://img.shields.io/badge/release-0.3.3-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.3.3)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -37,10 +37,10 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0 and 0.3.2 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0 and 0.3.3 have none, and the release workflow
 produces none.
 
-Origin rests on two facts. `v0.3.2` is the first release signed with the
+Origin rests on two facts. `v0.3.3` is the first release signed with the
 Release key, whose public half is `packaging/maintainer-key.asc`, with the
 fingerprint `5E8FE6CD18C9BAA30D41DA83E732797757001785`:
 
@@ -50,7 +50,7 @@ git verify-tag vX.Y.Z
 ```
 
 Earlier tags are historical and do not verify with this key: `v0.2.2` and
-`v0.3.0` carry the retired code-signing key's signature. Verify `v0.3.2` or
+`v0.3.0` carry the retired code-signing key's signature. Verify `v0.3.3` or
 later with the key above.
 
 And a release published after 0.2.1 carries a build provenance attestation for
@@ -65,15 +65,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.3.2_amd64.deb
+sudo apt install ./scripts_0.3.3_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.3.2_linux-x64.tar.gz
-sudo install -m 755 scripts-0.3.2/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.3.3_linux-x64.tar.gz
+sudo install -m 755 scripts-0.3.3/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -144,7 +144,7 @@ io.write_standard_output_line(outcome.standard_output)
 
 ## Project status
 
-Scripts 0.3.2 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.3.3 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.
