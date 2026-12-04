@@ -157,11 +157,27 @@ public static class DiagnosticReporter
         writer.EndArray();
     }
 
-    private static void AppendHuman(StringBuilder builder, Diagnostic diagnostic)
+    /// <summary>
+    /// A signal termination in its short human shape: the header line only, without the position, cause or
+    /// suggestion block (the full catalogue prose stays in <c>scripts explain</c> and the JSON documents).
+    /// </summary>
+    public static string RenderSignalHuman(Diagnostic diagnostic)
+    {
+        var builder = new StringBuilder();
+        AppendHeader(builder, diagnostic);
+        return builder.ToString();
+    }
+
+    private static void AppendHeader(StringBuilder builder, Diagnostic diagnostic)
     {
         var label = diagnostic.Severity == Severity.Error ? "error" : "warning";
-        // The human format is one line per field: reuse the source-excerpt sanitizer for the three text fields.
         builder.Append(label).Append('[').Append(diagnostic.Code).Append("]: ").Append(MakePrintable(diagnostic.Message)).Append(Newline);
+    }
+
+    private static void AppendHuman(StringBuilder builder, Diagnostic diagnostic)
+    {
+        // The human format is one line per field: reuse the source-excerpt sanitizer for the three text fields.
+        AppendHeader(builder, diagnostic);
 
         var lineNumberWidth = 1;
         if (diagnostic.File is not null)

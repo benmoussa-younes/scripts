@@ -1,3 +1,12 @@
+scripts (0.3.1) unstable; urgency=medium
+
+  * A signal termination prints one header line instead of the full catalogue
+    cause and suggestion; the JSON documents and `scripts explain` are
+    unchanged.
+  * The end-to-end corpus asserts the exact one-line stderr of a SIGTERM run.
+
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Fri, 04 Dec 2026 20:00:00 +0000
+
 scripts (0.3.0) unstable; urgency=medium
 
   * `scripts format <file>` rewrites the file to the canonical layout (LF,

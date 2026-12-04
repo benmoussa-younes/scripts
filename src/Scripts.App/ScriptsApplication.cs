@@ -802,7 +802,9 @@ public static class ScriptsApplication
 
         if (failure is not null)
         {
-            WriteStandardError(DiagnosticReporter.RenderHuman([failure], []));
+            WriteStandardError(outcome.Termination == RunTermination.Signal
+                ? DiagnosticReporter.RenderSignalHuman(failure)
+                : DiagnosticReporter.RenderHuman([failure], []));
         }
 
         // DESIGN §8.3: run writes the JSON line on stderr only when there is at least one diagnostic.

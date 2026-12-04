@@ -48,6 +48,22 @@ public sealed class DiagnosticReporterTests
     }
 
     [Fact]
+    public void A_signal_termination_renders_only_its_header_line()
+    {
+        var diagnostic = CreateDiagnostic(
+            file: null,
+            startOffset: 0,
+            endOffset: 0,
+            code: "SCRIPTS-RUNTIME-0018",
+            message: "interrupted by SIGTERM (exit code 143)",
+            cause: "the catalogue cause",
+            suggestion: "rerun the script");
+
+        var expected = Lines("error[SCRIPTS-RUNTIME-0018]: interrupted by SIGTERM (exit code 143)");
+        Assert.Equal(expected, DiagnosticReporter.RenderSignalHuman(diagnostic));
+    }
+
+    [Fact]
     public void Warnings_use_the_warning_label()
     {
         var file = new SourceFile("a.scs", "process.run_shell(\"ls\")\n");
