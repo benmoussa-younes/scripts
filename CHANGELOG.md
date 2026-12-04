@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.2] - 2026-12-04
+## [0.3.3] - 2026-12-04
 
 ### Changed
 
@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `5E8FE6CD18C9BAA30D41DA83E732797757001785`, replacing the retired
   code-signing key; `packaging/maintainer-key.asc` carries the new public half.
 - `v0.3.1` is tagged but never produced a release: a published release tag is
-  immutable, so `0.3.2` is the first published release with the Release key.
+  immutable, so `0.3.3` is the first published release with the Release key.
+- `v0.3.2` was tagged before its version metadata was committed and never
+  produced a release; the code content of `0.3.3` is the `0.3.2` change set.
 
 ### Fixed
 
@@ -208,8 +210,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.3.2...HEAD
-[0.3.2]: https://github.com/benmoussa-younes/scripts/compare/v0.3.1...v0.3.2
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/benmoussa-younes/scripts/compare/v0.3.2...v0.3.3
 [0.3.0]: https://github.com/benmoussa-younes/scripts/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/benmoussa-younes/scripts/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/benmoussa-younes/scripts/compare/v0.2.0...v0.2.1
