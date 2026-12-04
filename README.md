@@ -39,9 +39,9 @@ and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
 0.2.0, 0.2.1, 0.2.2, 0.3.0 and 0.3.1 have none, and the release workflow produces none.
 
-Origin rests on two facts. The `vX.Y.Z` tag is signed by the maintainer key,
+Origin rests on two facts. The `vX.Y.Z` tag is signed by the Release key,
 whose public half is `packaging/maintainer-key.asc`, with the fingerprint
-`F3955A21FE39065BC6F1433203911AA81394689F`:
+`5E8FE6CD18C9BAA30D41DA83E732797757001785`:
 
 ```sh
 gpg --import packaging/maintainer-key.asc

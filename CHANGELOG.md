@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.1] - 2026-12-04
 
+### Changed
+
+- Release evidence now verifies the `vX.Y.Z` tag with the Release key
+  `5E8FE6CD18C9BAA30D41DA83E732797757001785`; the retired code-signing key is
+  replaced, and `packaging/maintainer-key.asc` carries the new public half.
+
 ### Fixed
 
 - A signal termination (`SIGINT`, `SIGTERM` or `SIGHUP`) prints one header
