@@ -1,6 +1,7 @@
-# Dependabot keeps the SHA-pinned GitHub Actions current. The only direct NuGet
-# reference (xunit.v3.aot) is declared in tests/Directory.Build.props, which the
-# NuGet ecosystem does not parse; update it by hand and regenerate the locks.
+# Dependabot keeps the SHA-pinned GitHub Actions and the NuGet references
+# current. The test projects share xunit.v3.aot in tests/Directory.Build.props;
+# if Dependabot does not parse that file, update it by hand and regenerate the
+# locked restore.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -11,3 +12,11 @@ updates:
       - "benmoussa-younes"
     commit-message:
       prefix: "ci"
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    assignees:
+      - "benmoussa-younes"
+    commit-message:
+      prefix: "chore"
