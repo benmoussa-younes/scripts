@@ -1,7 +1,7 @@
 # Dependabot keeps the SHA-pinned GitHub Actions and the NuGet references
-# current. The test projects share xunit.v3.aot in tests/Directory.Build.props;
-# if Dependabot does not parse that file, update it by hand and regenerate the
-# locked restore.
+# current. The NuGet job directory is the repository root because Scripts.slnx
+# expands every project; tests/ has no top-level project or solution. The
+# updater reads imported files, so tests/Directory.Build.props is included.
 version: 2
 updates:
   - package-ecosystem: "github-actions"

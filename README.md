@@ -40,14 +40,18 @@ not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
 0.2.0, 0.2.1, 0.2.2, 0.3.0 and 0.3.2 have none, and the release workflow
 produces none.
 
-Origin rests on two facts. The `vX.Y.Z` tag is signed by the Release key,
-whose public half is `packaging/maintainer-key.asc`, with the fingerprint
-`5E8FE6CD18C9BAA30D41DA83E732797757001785`:
+Origin rests on two facts. `v0.3.2` is the first release signed with the
+Release key, whose public half is `packaging/maintainer-key.asc`, with the
+fingerprint `5E8FE6CD18C9BAA30D41DA83E732797757001785`:
 
 ```sh
 gpg --import packaging/maintainer-key.asc
 git verify-tag vX.Y.Z
 ```
+
+Earlier tags are historical and do not verify with this key: `v0.2.2` and
+`v0.3.0` carry the retired code-signing key's signature. Verify `v0.3.2` or
+later with the key above.
 
 And a release published after 0.2.1 carries a build provenance attestation for
 every asset the release workflow uploads:
