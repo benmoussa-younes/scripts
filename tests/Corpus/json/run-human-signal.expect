@@ -1,0 +1,4 @@
+exit: 143
+stream: stderr
+signal: SIGTERM 400
+text-equals: error[SCRIPTS-RUNTIME-0018]: interrupted by SIGTERM (exit code 143)
