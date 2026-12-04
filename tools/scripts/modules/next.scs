@@ -79,7 +79,7 @@ public function update_changelog_markdown(text: string, current: string, request
     if heading.starts_with("## [Unreleased]") {
         lines[heading_index] = "## [{requested}] - {date}"
     } else if heading.starts_with("## [{current}]") {
-        lines[heading_index] = lines[heading_index].replace_first("[{current}]", "[{requested}]")
+        lines[heading_index] = "## [{requested}] - {date}"
     } else if not heading.starts_with("## [{requested}]") {
         return error("CHANGELOG.md: top release heading '{heading}' names neither {current} nor Unreleased")
     }
@@ -142,9 +142,9 @@ public function update_readme(text: string, current: string, requested: string) 
         }
         result = result.replace(marker, marker.replace("{current}", requested))
     }
-    let unsigned_marker = "and {current} have none"
+    let unsigned_marker = " and {current} have none"
     if result.contains(unsigned_marker) {
-        result = result.replace(unsigned_marker, "{current} and {requested} have none")
+        result = result.replace(unsigned_marker, ", {current} and {requested} have none")
     }
     return ok(result)
 }

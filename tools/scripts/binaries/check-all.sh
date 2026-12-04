@@ -46,8 +46,9 @@ repository_root="$(cd "$script_directory/../../.." && pwd)"
 cd "$repository_root" || exit 1
 
 # Two .NET gates must not race: the build, the AOT publishes and the Native AOT
-# suites share bin/obj and the machine's descriptors. The advisory flock is held
-# for the lifetime of this process; a held lock waits with a visible message.
+# suites share bin/obj and the machine's descriptors. flock holds the lock as a
+# separate parent and --close keeps the descriptor out of the gate's children,
+# so a dotnet node-reuse server cannot inherit the lock and outlive the run.
 # `gate` calls this script, so it inherits the same lock.
 gate_lock_directory="${SCRIPTS_GATE_LOCK_DIRECTORY:-/tmp/opencode}"
 if ! mkdir -p "$gate_lock_directory" 2>/dev/null; then
@@ -55,10 +56,17 @@ if ! mkdir -p "$gate_lock_directory" 2>/dev/null; then
 fi
 gate_lock_file="${SCRIPTS_GATE_LOCK:-${gate_lock_directory}/scripts-gate.lock}"
 if command -v flock >/dev/null 2>&1; then
-  exec 9>"$gate_lock_file"
-  if ! flock -n 9; then
-    echo "gate: another .NET gate holds ${gate_lock_file}; waiting..." >&2
-    flock 9
+  if [ "${SCRIPTS_GATE_LOCKED:-}" != "1" ]; then
+    export SCRIPTS_GATE_LOCKED=1
+    while true; do
+      flock --close -n -E 42 "$gate_lock_file" "$0" "$@"
+      status=$?
+      if [ "$status" -ne 42 ]; then
+        exit "$status"
+      fi
+      echo "gate: another .NET gate holds ${gate_lock_file}; waiting..." >&2
+      sleep 1
+    done
   fi
 else
   echo "gate: flock not found; two .NET gates may race" >&2

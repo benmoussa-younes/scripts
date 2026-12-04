@@ -70,16 +70,17 @@ function trimmed_output(outcome: process_result) -> string {
     return outcome.standard_output.trim_whitespace()
 }
 
-function primary_fingerprint(colon_output: string) -> string {
+function fingerprints(colon_output: string) -> list<string> {
+    let mutable found: list<string> = []
     for line in colon_output.split("\n") {
         if line.starts_with("fpr:") {
             let fields = line.split(":")
             if fields.length() > 9 {
-                return fields[9]
+                found.append(fields[9])
             }
         }
     }
-    return ""
+    return found
 }
 
 public function tag_version(tag: string) -> string {
@@ -142,6 +143,19 @@ public function metadata_findings(changelog: string, control: string, changelog_
     return findings
 }
 
+public function key_fingerprint_findings(found: list<string>) -> list<string> {
+    for fingerprint in found {
+        if fingerprint == RELEASE_KEY_FINGERPRINT {
+            return []
+        }
+    }
+    let mutable detail = found.join(", ")
+    if detail == "" {
+        detail = "none"
+    }
+    return ["packaging/maintainer-key.asc: carries [{detail}], the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT} is not present"]
+}
+
 public function key_findings(root: path, readme: string) -> list<string> {
     let mutable findings: list<string> = []
     let key_path = root / "packaging/maintainer-key.asc"
@@ -164,14 +178,7 @@ public function key_findings(root: path, readme: string) -> list<string> {
     if outcome.exit_code != 0 {
         findings.append("packaging/maintainer-key.asc: not a readable OpenPGP key")
     } else {
-        let fingerprint = primary_fingerprint(outcome.standard_output)
-        if fingerprint != RELEASE_KEY_FINGERPRINT {
-            let mutable found = fingerprint
-            if found == "" {
-                found = "no primary fingerprint"
-            }
-            findings.append("packaging/maintainer-key.asc: {found}, expected the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT}")
-        }
+        findings = findings + key_fingerprint_findings(fingerprints(outcome.standard_output))
     }
     if not readme.contains(RELEASE_KEY_FINGERPRINT) {
         findings.append("README.md: does not name the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT}")

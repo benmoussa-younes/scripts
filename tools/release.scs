@@ -68,7 +68,11 @@ function run_next(root: path, requested: string, date: string) {
     match next.next_surfaces(root, requested, date) {
         ok(message) => {
             io.write_standard_output_line("release next: PASS ({message})")
-            io.write_standard_output_line("  updated: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+            if message.contains("(already current)") {
+                io.write_standard_output_line("  unchanged: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+            } else {
+                io.write_standard_output_line("  updated: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+            }
         }
         error(message) => {
             io.write_standard_error_line("release next: {message}")

@@ -200,6 +200,15 @@ initialize_repository(base = base, fixture = wrong_key, previous_tag = "v9.8.6")
 let wrong_key_findings = release.prepare_findings(wrong_key, "v9.8.7", true)
 expect_finding("prepare red on a key mismatch", wrong_key_findings, "not a readable OpenPGP key", base)
 
+# 7b. The fingerprint policy is presence: a different key is red, the Release
+#     key is green, and extra fingerprints do not remove the Release key.
+let wrong_fingerprint = release.key_fingerprint_findings(["1F89983E0081FDE018F3CC9673A4F27B8DD47936"])
+expect_finding("key fingerprint mismatch", wrong_fingerprint, "the Release key", base)
+let right_fingerprint = release.key_fingerprint_findings([RELEASE_KEY_FINGERPRINT])
+expect_no_finding("key fingerprint present", right_fingerprint, base)
+let extra_fingerprint = release.key_fingerprint_findings(["1F89983E0081FDE018F3CC9673A4F27B8DD47936", RELEASE_KEY_FINGERPRINT])
+expect_no_finding("key fingerprint present beside another key", extra_fingerprint, base)
+
 # 8. next green: one input updates the four surfaces.
 let next_fixture = create_fixture(base, "next", "9.8.7", "9.8.6", key_text)
 initialize_repository(base = base, fixture = next_fixture, previous_tag = "v9.8.6")
@@ -213,15 +222,28 @@ let markdown_after = read_text_file(next_fixture / "CHANGELOG.md")
 let readme_after = read_text_file(next_fixture / "README.md")
 expect_text("next updates the Debian changelog", changelog_after, "scripts (9.8.8)", base)
 expect_text("next updates the Debian control", control_after, "Version: 9.8.8", base)
-expect_text("next updates the CHANGELOG heading", markdown_after, "## [9.8.8]", base)
+expect_text("next updates the CHANGELOG heading", markdown_after, "## [9.8.8] - 2026-12-05", base)
 expect_text("next adds the CHANGELOG link", markdown_after, "[9.8.8]:", base)
 expect_text("next updates the README badge", readme_after, "release-9.8.8-blue", base)
 expect_text("next updates the README package", readme_after, "scripts_9.8.8_amd64.deb", base)
 expect_text("next updates the README tarball", readme_after, "scripts-9.8.8/scripts", base)
 expect_text("next updates the README status", readme_after, "Scripts 9.8.8 is the current release", base)
-expect_text("next updates the unsigned list", readme_after, "9.8.7 and 9.8.8 have none", base)
+expect_text("next updates the unsigned list", readme_after, "9.8.6, 9.8.7 and 9.8.8 have none", base)
 let tags_after_next = git(next_fixture, ["tag", "--list"]).standard_output.trim_whitespace()
 expect_equal("next does not create a tag", tags_after_next, "v9.8.6", base)
+
+# 8b. next joins a three-version unsigned list with the comma before the last.
+let long_list = create_fixture(base, "long-list", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = long_list, previous_tag = "v9.8.6")
+let long_readme = read_text_file(long_list / "README.md").replace("Releases: 9.8.6 and 9.8.7 have none.", "Releases: 9.8.5, 9.8.6 and 9.8.7 have none.")
+write_file(long_list / "README.md", long_readme)
+match next.next_surfaces(long_list, "9.8.8", "2026-12-05") {
+    ok(_) => {
+        let readme = read_text_file(long_list / "README.md")
+        expect_text("next joins a three-version list", readme, "9.8.5, 9.8.6, 9.8.7 and 9.8.8 have none", base)
+    }
+    error(message) => fail("next joins a three-version list", message, base)
+}
 
 # 9. next is idempotent.
 match next.next_surfaces(next_fixture, "9.8.8", "2026-12-05") {

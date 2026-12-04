@@ -27,8 +27,9 @@ scripts run tools/release.scs prepare vX.Y.Z
 - the git-derived version is based on the previous release tag and is not
   ahead of `X.Y.Z`;
 - the packaging check (`tools/scripts/modules/packaging.scs`) passes;
-- `packaging/maintainer-key.asc` is the Release key and `README.md` names the
-  fingerprint.
+- `packaging/maintainer-key.asc` carries the Release key fingerprint and
+  `README.md` names it. The policy is presence: the Release key must be in the
+  file; extra keys are not a preflight failure.
 
 On success it prints the owner's two commands, exactly:
 
@@ -58,11 +59,13 @@ scripts run tools/release.scs next X.Y.Z
 
 - the first `packaging/debian/changelog` entry to `scripts (X.Y.Z)`;
 - the single `Version:` field of `packaging/debian/control`;
-- the top `CHANGELOG.md` release heading (`## [X.Y.Z] - date`, or an
-  `## [Unreleased]` heading dated by `--date <YYYY-MM-DD>`), the
-  `[Unreleased]` compare link and a `[X.Y.Z]` link;
-- the `README.md` release badge, the Debian and tarball install lines and the
-  current-release sentence; the historical release sentences are unchanged.
+- the top `CHANGELOG.md` release heading (`## [X.Y.Z] - date`, with
+  `--date <YYYY-MM-DD>` setting the date for a renamed current heading or an
+  `## [Unreleased]` heading), the `[Unreleased]` compare link and a
+  `[X.Y.Z]` link;
+- the `README.md` release badge, the Debian and tarball install lines, the
+  current-release sentence and the unsigned-release list; the historical
+  first-release sentences are unchanged.
 
 It verifies the new surfaces before writing and is idempotent. It refuses a
 version that is not greater than the current one and refuses a malformed
