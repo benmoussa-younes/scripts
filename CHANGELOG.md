@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A signal termination (`SIGINT`, `SIGTERM` or `SIGHUP`) prints one header
   line, `error[SCRIPTS-RUNTIME-0018]: interrupted by SIGTERM (exit code 143)`,
   instead of the full catalogue cause and suggestion. `--json-out`,
-  `--errors-json` and `scripts explain SCRIPTS-RUNTIME-0018` are unchanged.
+  `--errors-json` and the `error_codes` entry of
+  `scripts describe --format json` are unchanged.
 - The end-to-end corpus asserts the exact one-line stderr of a `SIGTERM` run
   (`tests/Corpus/json/run-human-signal.expect`).
 
