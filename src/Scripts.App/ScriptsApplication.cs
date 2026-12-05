@@ -77,7 +77,7 @@ public static class ScriptsApplication
         {
             VersionCommand => WriteTextAndReturn(HelpText.VersionLine + "\n", ExitCodes.Success),
             HelpCommand => WriteTextAndReturn(HelpText.Full, ExitCodes.Success),
-            DescribeCommand describe => WriteTextAndReturn(DescribeDocument.Render(describe.Name), ExitCodes.Success),
+            DescribeCommand describe => WriteTextAndReturn(DescribeDocument.Render(describe.Name, describe.Compact), ExitCodes.Success),
             FormatCommand format => RunFormat(format),
             CheckCommand check => RunCheck(check),
             RunCommand run => RunScript(run),

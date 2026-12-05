@@ -44,7 +44,7 @@ public sealed class HelpTextTests
     [InlineData("scripts check [--errors-json] [--deny-warnings] [--fix] [--module] [--effects] <script.scs>|-")]
     [InlineData("scripts explain [--json-out] <script.scs>")]
     [InlineData("scripts format [--check] <script.scs>")]
-    [InlineData("scripts describe --format json [--name NAME]")]
+    [InlineData("scripts describe --format json [--name NAME] [--compact]")]
     [InlineData("scripts --version")]
     [InlineData("scripts --help")]
     [InlineData("scripts help")]

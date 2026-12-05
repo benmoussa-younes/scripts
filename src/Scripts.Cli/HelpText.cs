@@ -22,7 +22,7 @@ public static class HelpText
         lines.Add("  scripts check [--errors-json] [--deny-warnings] [--fix] [--module] [--effects] <script.scs>|-");
         lines.Add("  scripts explain [--json-out] <script.scs>");
         lines.Add("  scripts format [--check] <script.scs>");
-        lines.Add("  scripts describe --format json [--name NAME]");
+        lines.Add("  scripts describe --format json [--name NAME] [--compact]");
         lines.Add("  scripts --version");
         lines.Add("  scripts --help");
         lines.Add("  scripts help");
@@ -77,6 +77,8 @@ public static class HelpText
         lines.Add("  --name NAME     (describe) Keeps the entries of a namespace, a module, a receiver type");
         lines.Add("                  or a fully qualified name: --name process, --name list,");
         lines.Add("                  --name filesystem.read_file.");
+        lines.Add("  --compact       (describe) Emits only the requested functions with their signatures,");
+        lines.Add("                  summary, effects and risk flags; no examples, grammar or error table.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
         lines.Add("  --help          Prints this help and exits.");
         lines.Add(string.Empty);

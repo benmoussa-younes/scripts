@@ -19,6 +19,7 @@ public static class CommandLineParser
     private const string EffectsOption = "--effects";
     private const string FormatOption = "--format";
     private const string CheckOption = "--check";
+    private const string CompactOption = "--compact";
     private const string EndOfOptions = "--";
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
@@ -250,6 +251,7 @@ public static class CommandLineParser
     {
         var formatSeen = false;
         var nameSeen = false;
+        var compactSeen = false;
         string? formatValue = null;
         string? nameValue = null;
         var position = 1;
@@ -267,6 +269,17 @@ public static class CommandLineParser
                 if (position < commandLineArguments.Count)
                 {
                     formatValue = commandLineArguments[position++];
+                }
+            }
+            else if (token == CompactOption)
+            {
+                if (!compactSeen)
+                {
+                    compactSeen = true;
+                }
+                else
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
                 }
             }
             else if (token == NameOption)
@@ -289,7 +302,7 @@ public static class CommandLineParser
             }
             else if (token != EndOfOptions && token.StartsWith('-'))
             {
-                return RejectUnacceptedOption(token, "describe", [FormatOption, NameOption]);
+                return RejectUnacceptedOption(token, "describe", [FormatOption, NameOption, CompactOption]);
             }
             else
             {
@@ -298,7 +311,7 @@ public static class CommandLineParser
         }
 
         return formatValue == "json"
-            ? Accept(new DescribeCommand(nameValue))
+            ? Accept(new DescribeCommand(nameValue, compactSeen))
             : Reject(ErrorCodes.Cli0006, ("value", formatValue ?? MissingValueText));
     }
 

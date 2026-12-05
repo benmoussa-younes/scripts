@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `SCRIPTS-RUNTIME-0023` when the policy or the kernel cannot enforce it.
 - `scripts check --effects`: a JSON manifest of the transitive standard-library
   effects, literal programs and literal paths of a script.
+- `scripts describe --format json --compact`: a compact, filtered language
+  reference with signatures, summaries, effects and risk flags, without
+  examples, grammar or the error table. One function is under 500 bytes.
 - The policy `audit` field writes JSONL events for policy start, process
   allow/deny and environment deny.
 - End-to-end policy tests for workspace read/write, `sh` denial, symlink

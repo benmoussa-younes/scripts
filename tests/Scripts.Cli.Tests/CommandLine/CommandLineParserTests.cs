@@ -77,9 +77,9 @@ public sealed class CommandLineParserTests
     [InlineData("check", "-x", "--errors-json, --deny-warnings, --fix, --module, --effects")]
     [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --profile")]
     [InlineData("explain", "--deny-warnings", "--json-out")]
-    [InlineData("describe", "--verbose", "--format, --name")]
-    [InlineData("describe", "--json-out", "--format, --name")]
-    [InlineData("describe", "--format=json", "--format, --name")]
+    [InlineData("describe", "--verbose", "--format, --name, --compact")]
+    [InlineData("describe", "--json-out", "--format, --name, --compact")]
+    [InlineData("describe", "--format=json", "--format, --name, --compact")]
     public void Option_not_accepted_by_the_command_is_cli_0003(string command, string option, string expectedAccepted)
     {
         var diagnostic = Rejected(command, option, "script.scs");
@@ -408,6 +408,7 @@ public sealed class CommandLineParserTests
         Assert.Equal(new ExplainCommand("s.scs", true), Accepted("explain", "--json-out", "s.scs"));
         Assert.Equal(new DescribeCommand(), Accepted("describe", "--format", "json"));
         Assert.Equal(new DescribeCommand("process"), Accepted("describe", "--format", "json", "--name", "process"));
+        Assert.Equal(new DescribeCommand("process", true), Accepted("describe", "--format", "json", "--name", "process", "--compact"));
         Assert.Equal("SCRIPTS-CLI-0008", Rejected("describe", "--format", "json", "--name", "a", "--name", "b").Code);
         Assert.Equal(new VersionCommand(), Accepted("--version"));
         Assert.Equal(new HelpCommand(), Accepted("--help"));

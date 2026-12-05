@@ -35,6 +35,23 @@ public sealed class DescribeDocumentTests
     }
 
     [Fact]
+    public void Compact_document_keeps_only_the_agent_facing_function_fields()
+    {
+        var rendered = DescribeDocument.Render("io.write_standard_output_line", compact: true);
+        using var document = JsonDocument.Parse(rendered);
+        var root = document.RootElement;
+
+        Assert.Equal(["language", "version", "schema_version", "query", "functions"], root.EnumerateObject().Select(property => property.Name).ToList());
+        Assert.True(rendered.Length < 1024);
+        var function = Assert.Single(root.GetProperty("functions").EnumerateArray());
+        Assert.Equal("io.write_standard_output_line", function.GetProperty("qualified_name").GetString());
+        Assert.True(function.TryGetProperty("signature", out _));
+        Assert.True(function.TryGetProperty("effects", out _));
+        Assert.False(function.TryGetProperty("semantics", out _));
+        Assert.False(function.TryGetProperty("examples", out _));
+    }
+
+    [Fact]
     public void An_unknown_name_is_echoed_with_an_empty_catalogue()
     {
         using var document = JsonDocument.Parse(DescribeDocument.Render("not_a_name"));

@@ -27,7 +27,7 @@ public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string Scr
 /// <summary><c>scripts explain [--json-out] script</c>; <c>--json-out</c> asks for the machine document (DESIGN §9).</summary>
 public sealed record ExplainCommand(string ScriptPath, bool JsonOut = false) : ParsedCommand;
 
-public sealed record DescribeCommand(string? Name = null) : ParsedCommand;
+public sealed record DescribeCommand(string? Name = null, bool Compact = false) : ParsedCommand;
 
 /// <summary><c>scripts format [--check] script|-</c> (P9c): rewrite the canonical layout of one source file, or with <c>--check</c> report the violations without writing; the standard input can only be checked.</summary>
 public sealed record FormatCommand(string ScriptPath, bool StandardInput, bool Check) : ParsedCommand;
