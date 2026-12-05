@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Scripts.Runtime.Output;
 using Scripts.Runtime.Platform;
 using Scripts.Runtime.Processes;
@@ -88,6 +89,7 @@ public sealed partial class RuntimeContext : IDisposable
     }
 
     /// <summary>Throws InterruptionTermination when SIGINT/SIGTERM/SIGHUP was received; the interpreter calls it before each statement and loop turn.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void ThrowIfInterrupted() => Interruption.ThrowIfInterrupted();
 
     /// <summary>Flushes stdout then stderr. May throw BrokenPipeTermination or RuntimeFailure SCRIPTS-RUNTIME-0019.</summary>

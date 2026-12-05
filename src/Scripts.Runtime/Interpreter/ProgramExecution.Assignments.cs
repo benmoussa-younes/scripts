@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Scripts.Core;
 
 namespace Scripts.Runtime.Interpreter;
@@ -128,6 +129,7 @@ internal sealed partial class ProgramExecution
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static BinaryOperator ToBinaryOperator(AssignOperator assignOperator) => assignOperator switch
     {
         AssignOperator.AddAssign => BinaryOperator.Add,

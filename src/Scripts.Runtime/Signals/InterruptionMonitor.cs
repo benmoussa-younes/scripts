@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Scripts.Runtime.Platform;
 
@@ -54,6 +55,7 @@ public sealed class InterruptionMonitor : IDisposable
 
     public InterruptionTermination? Pending => pending;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void ThrowIfInterrupted()
     {
         var current = Volatile.Read(ref suspended) != 0 ? null : pending;
