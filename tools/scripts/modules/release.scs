@@ -1,0 +1,326 @@
+# release — the release preflight and the version-surface update.
+#
+# The program tools/release.scs is the command; this module holds the checks and
+# the rewrites so the gate's fixture tests exercise the same code. It reads the
+# version surfaces, the Debian metadata, the Release key and the git state. It
+# never creates, moves or pushes a tag.
+import "packaging.scs" as packaging
+import "versions.scs" as versions
+
+public let RELEASE_KEY_FINGERPRINT = "5E8FE6CD18C9BAA30D41DA83E732797757001785"
+public let RELEASE_KEY_LABEL = "Release"
+public let REMOTE = "origin"
+public let BRANCH = "main"
+public let TAG_PREFIX = "v"
+public let REPOSITORY_ADDRESS = "https://github.com/benmoussa-younes/scripts"
+
+public function first_line(text: string) -> string {
+    return text.split("\n")[0].trim_whitespace()
+}
+
+public function between(text: string, opening: string, closing: string) -> string {
+    let parts = text.split(opening)
+    if parts.length() < 2 {
+        return ""
+    }
+    return parts[1].split(closing)[0]
+}
+
+public function read_text(root: path, relative: string) -> result<string, string> {
+    return match filesystem.read_file(root / relative) {
+        ok(text) => ok(text)
+        error(failure) => error("{relative}: {failure.kind}")
+    }
+}
+
+function version_numbers(text: string) -> list<integer> {
+    let mutable numbers: list<integer> = []
+    for part in text.split(".") {
+        numbers.append(part.parse_integer().value_or(-1))
+    }
+    return numbers
+}
+
+public function compare_versions(left: string, right: string) -> integer {
+    let left_numbers = version_numbers(left)
+    let right_numbers = version_numbers(right)
+    if left_numbers.length() != 3 or right_numbers.length() != 3 {
+        return 0
+    }
+    for index in range(0, 3) {
+        if left_numbers[index] < right_numbers[index] {
+            return -1
+        }
+        if left_numbers[index] > right_numbers[index] {
+            return 1
+        }
+    }
+    return 0
+}
+
+function git(root: path, arguments: list<string>) -> process_result {
+    let request = process.request("git", arguments).with_working_directory(root)
+    return match process.run(request) {
+        ok(outcome) => outcome
+        error(failure) => process.exit_with_message(251, "release: cannot run git: {failure.message}")
+    }
+}
+
+function trimmed_output(outcome: process_result) -> string {
+    return outcome.standard_output.trim_whitespace()
+}
+
+function fingerprints(colon_output: string) -> list<string> {
+    let mutable found: list<string> = []
+    for line in colon_output.split("\n") {
+        if line.starts_with("fpr:") {
+            let fields = line.split(":")
+            if fields.length() > 9 {
+                found.append(fields[9])
+            }
+        }
+    }
+    return found
+}
+
+public function tag_version(tag: string) -> string {
+    return tag.strip_prefix(TAG_PREFIX)
+}
+
+public function is_release_tag(tag: string) -> boolean {
+    return tag.starts_with(TAG_PREFIX) and versions.is_release_version(tag_version(tag))
+}
+
+public function metadata_findings(changelog: string, control: string, changelog_markdown: string, readme: string, version: string) -> list<string> {
+    let mutable findings: list<string> = []
+    let changelog_version = between(first_line(changelog), "(", ")")
+    if changelog_version != version {
+        findings.append("packaging/debian/changelog: names '{changelog_version}', expected '{version}'")
+    }
+    let mutable control_version = ""
+    let mutable control_fields = 0
+    for line in control.split("\n") {
+        if line.starts_with("Version:") {
+            control_fields = control_fields + 1
+            control_version = line.split(":")[1].trim_whitespace()
+        }
+    }
+    if control_fields != 1 {
+        findings.append("packaging/debian/control: {control_fields} Version lines, expected exactly one")
+    }
+    if control_version != version {
+        findings.append("packaging/debian/control: Version '{control_version}' != '{version}'")
+    }
+    let mutable announced = ""
+    for line in changelog_markdown.split("\n") {
+        let trimmed = line.trim_whitespace()
+        if announced == "" and trimmed.starts_with("## [") and not trimmed.starts_with("## [Unreleased]") {
+            announced = between(trimmed, "[", "]")
+        }
+    }
+    if announced != version {
+        findings.append("CHANGELOG.md: top release '{announced}' != '{version}'")
+    }
+    if not changelog_markdown.contains("[{version}]:") {
+        findings.append("CHANGELOG.md: no link reference for [{version}]")
+    }
+    if not changelog_markdown.contains("compare/v{version}...HEAD") {
+        findings.append("CHANGELOG.md: the Unreleased link does not compare from v{version}")
+    }
+    let required_readme = [
+        "release-{version}-blue",
+        "releases/tag/v{version}",
+        "sudo apt install ./scripts_{version}_amd64.deb",
+        "tar -xzf scripts_{version}_linux-x64.tar.gz",
+        "sudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts",
+        "Scripts {version} is the current release",
+    ]
+    for marker in required_readme {
+        if not readme.contains(marker) {
+            findings.append("README.md: no '{marker}'")
+        }
+    }
+    return findings
+}
+
+public function key_fingerprint_findings(found: list<string>) -> list<string> {
+    for fingerprint in found {
+        if fingerprint == RELEASE_KEY_FINGERPRINT {
+            return []
+        }
+    }
+    let mutable detail = found.join(", ")
+    if detail == "" {
+        detail = "none"
+    }
+    return ["packaging/maintainer-key.asc: carries [{detail}], the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT} is not present"]
+}
+
+public function key_findings(root: path, readme: string) -> list<string> {
+    let mutable findings: list<string> = []
+    let key_path = root / "packaging/maintainer-key.asc"
+    if not filesystem.path_exists(key_path) {
+        findings.append("packaging/maintainer-key.asc: missing")
+        return findings
+    }
+    let request = process.request("gpg", [
+        "--batch",
+        "--show-keys",
+        "--with-colons",
+        key_path.to_string(),
+    ]).with_working_directory(root)
+    let outcome = match process.run(request) {
+        ok(result) => result
+        error(failure) => {
+            return ["cannot run gpg: {failure.message}"]
+        }
+    }
+    if outcome.exit_code != 0 {
+        findings.append("packaging/maintainer-key.asc: not a readable OpenPGP key")
+    } else {
+        findings = findings + key_fingerprint_findings(fingerprints(outcome.standard_output))
+    }
+    if not readme.contains(RELEASE_KEY_FINGERPRINT) {
+        findings.append("README.md: does not name the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT}")
+    }
+    return findings
+}
+
+public function prepare_git_findings(root: path, tag: string, version: string) -> list<string> {
+    let mutable findings: list<string> = []
+    let status = git(root, ["status", "--porcelain", "--untracked-files=all"])
+    if status.exit_code != 0 {
+        findings.append("git status failed: {first_line(status.standard_error.trim_whitespace())}")
+    } else if trimmed_output(status) != "" {
+        findings.append("the tree is dirty or has untracked files; commit and push first")
+    }
+    let head = git(root, ["rev-parse", "HEAD"])
+    let target_branch = "{REMOTE}/{BRANCH}"
+    let remote_head = git(root, ["rev-parse", target_branch])
+    if head.exit_code != 0 {
+        findings.append("cannot read HEAD")
+    } else if remote_head.exit_code != 0 {
+        findings.append("{target_branch} does not exist; fetch it first")
+    } else if trimmed_output(head) != trimmed_output(remote_head) {
+        findings.append("HEAD is not {target_branch}; push or check out {target_branch} first")
+    }
+    let local_tag = git(root, ["rev-parse", "-q", "--verify", "refs/tags/{tag}"])
+    if local_tag.exit_code == 0 {
+        findings.append("tag {tag} already exists locally")
+    }
+    let remote_tag = git(root, ["ls-remote", "--tags", REMOTE, "refs/tags/{tag}"])
+    if remote_tag.exit_code != 0 {
+        findings.append("cannot read the tags on {REMOTE}: {first_line(remote_tag.standard_error.trim_whitespace())}")
+    } else if trimmed_output(remote_tag) != "" {
+        findings.append("tag {tag} already exists on {REMOTE}")
+    }
+    let mutable previous_version = ""
+    let previous = git(root, ["describe", "--tags", "--abbrev=0"])
+    if previous.exit_code != 0 {
+        findings.append("no previous release tag is reachable from HEAD")
+    } else {
+        let previous_tag = trimmed_output(previous)
+        let candidate = tag_version(previous_tag)
+        if not is_release_tag(previous_tag) {
+            findings.append("previous tag '{previous_tag}' is not vX.Y.Z")
+        } else {
+            previous_version = candidate
+            if compare_versions(version, previous_version) <= 0 {
+                findings.append("version {version} is not greater than the previous tag {previous_version}")
+            }
+            let ahead = git(root, ["rev-list", "--count", "{previous_tag}..HEAD"])
+            if ahead.exit_code != 0 {
+                findings.append("cannot count the commits after {previous_tag}")
+            } else if trimmed_output(ahead) == "0" {
+                findings.append("HEAD is not ahead of {previous_tag}; commit the release metadata first")
+            }
+        }
+    }
+    let describe = git(root, ["describe", "--tags", "--always", "--long"])
+    if describe.exit_code != 0 {
+        findings.append("cannot describe HEAD")
+    } else {
+        let derived = trimmed_output(describe)
+        let parts = derived.split("-")
+        if not derived.starts_with(TAG_PREFIX) or parts.length() != 3 {
+            findings.append("HEAD has no release tag in its history")
+        } else {
+            let derived_base = tag_version(parts[0])
+            let ahead_text = parts[1]
+            let ahead = ahead_text.parse_integer().value_or(-1)
+            let mutable derived_text = derived_base
+            if ahead > 0 {
+                derived_text = "{derived_base}+{ahead_text}.{parts[2].strip_prefix("g")}"
+            }
+            if not versions.is_release_version(derived_base) {
+                findings.append("the git-derived tag '{parts[0]}' is not vX.Y.Z")
+            } else if ahead < 0 {
+                findings.append("cannot read the commit count in '{derived}'")
+            } else {
+                if previous_version != "" and derived_base != previous_version {
+                    findings.append("the git-derived version is v{derived_base}, expected v{previous_version}")
+                }
+                if compare_versions(derived_base, version) > 0 {
+                    findings.append("the git-derived version {derived_text} is ahead of {version}")
+                }
+                if ahead == 0 and derived_base != version {
+                    findings.append("HEAD is tagged v{derived_base}, the metadata names {version}")
+                }
+            }
+        }
+    }
+    return findings
+}
+
+public function prepare_findings(root: path, tag: string, skip_packaging: boolean) -> list<string> {
+    if not is_release_tag(tag) {
+        return ["tag '{tag}' is not vX.Y.Z"]
+    }
+    let version = tag_version(tag)
+    let mutable findings: list<string> = []
+    findings = findings + prepare_git_findings(root, tag, version)
+    let mutable changelog = ""
+    let mutable control = ""
+    let mutable changelog_markdown = ""
+    let mutable readme = ""
+    match read_text(root, "packaging/debian/changelog") {
+        ok(text) => {
+            changelog = text
+        }
+        error(message) => {
+            findings.append(message)
+        }
+    }
+    match read_text(root, "packaging/debian/control") {
+        ok(text) => {
+            control = text
+        }
+        error(message) => {
+            findings.append(message)
+        }
+    }
+    match read_text(root, "CHANGELOG.md") {
+        ok(text) => {
+            changelog_markdown = text
+        }
+        error(message) => {
+            findings.append(message)
+        }
+    }
+    match read_text(root, "README.md") {
+        ok(text) => {
+            readme = text
+        }
+        error(message) => {
+            findings.append(message)
+        }
+    }
+    if changelog != "" and control != "" and changelog_markdown != "" and readme != "" {
+        findings = findings + metadata_findings(changelog, control, changelog_markdown, readme, version)
+    }
+    findings = findings + key_findings(root, readme)
+    if not skip_packaging {
+        findings = findings + packaging.findings(root)
+    }
+    return findings
+}

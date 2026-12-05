@@ -8,7 +8,7 @@
 # failure and prints a PASS/FAIL summary per step:
 #   1. build                dotnet build Scripts.slnx -c Release
 #   2. AOT app              dotnet publish src/Scripts.App -r linux-x64
-#   3. script helpers       scripts run tools/scripts/binaries/test-scripts.scs
+#   3. script helpers       scripts run tools/scripts/binaries/test-scripts.scs and test-release.scs
 #   4. packaging metadata   scripts run tools/scripts/binaries/check-packaging.scs
 #   5. shell scripts        shellcheck -S warning on packaging/ and tools/scripts/binaries/
 #   6. AOT tests            publish + run the six Native AOT xUnit executables
@@ -44,6 +44,33 @@ fi
 script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd "$script_directory/../../.." && pwd)"
 cd "$repository_root" || exit 1
+
+# Two .NET gates must not race: the build, the AOT publishes and the Native AOT
+# suites share bin/obj and the machine's descriptors. flock holds the lock as a
+# separate parent and --close keeps the descriptor out of the gate's children,
+# so a dotnet node-reuse server cannot inherit the lock and outlive the run.
+# `gate` calls this script, so it inherits the same lock.
+gate_lock_directory="${SCRIPTS_GATE_LOCK_DIRECTORY:-/tmp/opencode}"
+if ! mkdir -p "$gate_lock_directory" 2>/dev/null; then
+  gate_lock_directory="${TMPDIR:-/tmp}"
+fi
+gate_lock_file="${SCRIPTS_GATE_LOCK:-${gate_lock_directory}/scripts-gate.lock}"
+if command -v flock >/dev/null 2>&1; then
+  if [ "${SCRIPTS_GATE_LOCKED:-}" != "1" ]; then
+    export SCRIPTS_GATE_LOCKED=1
+    while true; do
+      flock --close -n -E 42 "$gate_lock_file" "$0" "$@"
+      status=$?
+      if [ "$status" -ne 42 ]; then
+        exit "$status"
+      fi
+      echo "gate: another .NET gate holds ${gate_lock_file}; waiting..." >&2
+      sleep 1
+    done
+  fi
+else
+  echo "gate: flock not found; two .NET gates may race" >&2
+fi
 
 # The product binary the tests exercise: the Native AOT deliverable, never the
 # JIT apphost under bin/Release/net10.0/.
@@ -134,9 +161,14 @@ if [ "$actual_version" != "$expected_version" ]; then
   fail_fast "AOT binary version matches the tree"
 fi
 
-# 3. Script helpers (version computed from git, 0.1.0 fallback).
-run_step "script helpers (version fallback)" \
-  "$scripts_binary" run tools/scripts/binaries/test-scripts.scs || fail_fast "script helpers"
+# 3. Script helpers: the version helpers (computed from git, 0.1.0 fallback)
+#    and the release tool (preflight and next, against throwaway repositories).
+run_script_helpers() {
+  "$scripts_binary" run tools/scripts/binaries/test-scripts.scs || return 1
+  "$scripts_binary" run tools/scripts/binaries/test-release.scs || return 1
+}
+run_step "script helpers (version fallback, release tool)" \
+  run_script_helpers || fail_fast "script helpers"
 
 # 4. Packaging metadata: the version named by the Debian files, CHANGELOG and
 #    README is one value (and the tag, when HEAD is tagged).

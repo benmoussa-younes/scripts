@@ -210,6 +210,9 @@ public sealed class PackagingMetadataEndToEndTests
         File.Copy(
             Path.Combine(repository, "tools", "scripts", "modules", "versions.scs"),
             Path.Combine(modules, "versions.scs"));
+        File.Copy(
+            Path.Combine(repository, "tools", "scripts", "modules", "packaging.scs"),
+            Path.Combine(modules, "packaging.scs"));
         return Path.Combine(binaries, "check-packaging.scs");
     }
 
