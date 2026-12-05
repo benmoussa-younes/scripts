@@ -74,32 +74,7 @@ internal sealed partial class ProgramExecution
     }
 
     private ExecutionStatus ExecuteBlock(BlockStatement block, Scope scope) =>
-        ExecuteStatements(block.Statements, BlockIntroducesBinding(block) ? new Scope(scope, scope.FileEnvironment) : scope);
-
-    /// <summary>
-    /// True if the block declares at least one binding in its scope (nested function or named `let`). A block that
-    /// introduces no binding does not need its own <see cref="Scope"/>: running its statements in the
-    /// current scope is equivalent (an empty scope adds no binding; closures capture the parent).
-    /// Deliberate indexed access: a `foreach` would allocate an enumerator on each call (+19% of measured `for` time).
-    /// </summary>
-    private static bool BlockIntroducesBinding(BlockStatement block)
-    {
-        var list = block.Statements;
-        for (var i = 0; i < list.Count; i++)
-        {
-            if (list[i] is FunctionDeclaration)
-            {
-                return true;
-            }
-
-            if (list[i] is LetStatement let && let.Name != "_")
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        ExecuteStatements(block.Statements, block.IntroducesBinding() ? new Scope(scope, scope.FileEnvironment) : scope);
 
     private ExecutionStatus ExecuteDestructuringLet(DestructuringLetStatement statement, Scope scope)
     {
@@ -129,7 +104,15 @@ internal sealed partial class ProgramExecution
 
         if (letStatement.Name != "_")
         {
-            scope.Declare(letStatement.Name, new Binding(value, letStatement.IsMutable));
+            var binding = new Binding(value, letStatement.IsMutable);
+            if (letStatement.Slot >= 0)
+            {
+                scope.DeclareAt(letStatement.Slot, letStatement.Name, binding);
+            }
+            else
+            {
+                scope.Declare(letStatement.Name, binding);
+            }
         }
 
         return ExecutionStatus.Normal;
@@ -156,7 +139,7 @@ internal sealed partial class ProgramExecution
         var state = State;
         var headerSpan = new Span(whileStatement.Span.Start, whileStatement.Condition.Span.End);
         // Predicate computed once, outside the loop: the body does not change from one iteration to the next.
-        var bodyIntroducesBinding = BlockIntroducesBinding(whileStatement.Body);
+        var bodyIntroducesBinding = whileStatement.Body.IntroducesBinding();
         while (true)
         {
             state.CurrentEnvironment = scope.FileEnvironment;
@@ -193,7 +176,7 @@ internal sealed partial class ProgramExecution
         var bindsVariable = forStatement.VariableName != "_";
         // Predicate computed once, outside the loop. The loop variable requires a fresh scope per iteration;
         // the body too if it binds anything (closures capture the iteration scope by reference).
-        var bodyIntroducesBinding = BlockIntroducesBinding(forStatement.Body);
+        var bodyIntroducesBinding = forStatement.Body.IntroducesBinding();
         var needsIterationScope = bindsVariable || bodyIntroducesBinding;
         for (var position = 0; position < snapshot.Items.Count; position++)
         {

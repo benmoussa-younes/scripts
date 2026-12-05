@@ -209,7 +209,7 @@ internal sealed partial class FileAnalyzer
     /// <summary>Phase C: statements in order; a module only allows declarations (MODULE-0008).</summary>
     private void CheckTopLevelStatements()
     {
-        currentScope = new Scope(hoistedScope);
+        currentScope = new Scope(hoistedScope) { Frame = new SlotFrame() };
         MarkPendingDeclarations(file.Program.Statements, includeFunctions: false);
         if (!file.IsModule)
         {

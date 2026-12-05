@@ -24,6 +24,10 @@ internal sealed class VariableSymbol(string name, Span nameSpan, VariableKind ki
 {
     public VariableKind Kind { get; } = kind;
 
+    public SlotFrame? Frame { get; init; }
+
+    public int Slot { get; init; } = -1;
+
     public bool IsMutable { get; } = isMutable;
 
     public ScriptType Type { get; } = type;
@@ -92,10 +96,17 @@ internal sealed class AliasSymbol(string name, Span nameSpan, LoadedFile module,
     public ModuleInfo Info { get; } = info;
 }
 
+internal sealed class SlotFrame
+{
+    public int NextSlot { get; set; }
+}
+
 /// <summary>Lexical scope: declared symbols plus names whose declaration appears later in the same block.</summary>
 internal sealed class Scope(Scope? parent)
 {
     public Scope? Parent { get; } = parent;
+
+    public SlotFrame? Frame { get; init; }
 
     public Dictionary<string, Symbol> Symbols { get; } = new(StringComparer.Ordinal);
 

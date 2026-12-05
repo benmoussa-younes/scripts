@@ -267,10 +267,29 @@ internal sealed partial class FileAnalyzer
             CheckLocalDeclaration(name, nameSpan);
         }
 
-        var symbol = new VariableSymbol(name, nameSpan, kind, isMutable, type) { Declaration = declaration };
+        var slotted = kind is VariableKind.Parameter or VariableKind.LambdaParameter
+            || ((kind is VariableKind.ScriptVariable or VariableKind.LocalVariable) && declaration is not null);
+        var frame = slotted ? currentScope.Frame : null;
+        var slot = -1;
+        if (frame is not null)
+        {
+            slot = frame.NextSlot++;
+        }
+
+        var symbol = new VariableSymbol(name, nameSpan, kind, isMutable, type)
+        {
+            Declaration = declaration,
+            Frame = frame,
+            Slot = slot,
+        };
         currentScope.Symbols[name] = symbol;
         currentScope.PendingDeclarations.Remove(name);
         declarationCount++;
+        if (declaration is not null && slot >= 0)
+        {
+            declaration.Slot = slot;
+        }
+
         if (kind != VariableKind.Constant)
         {
             trackedBindings.Add(symbol);

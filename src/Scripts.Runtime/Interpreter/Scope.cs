@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Scripts.Runtime.Interpreter;
 
@@ -9,7 +10,10 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
 
     private string[]? names;
     private Binding[]? bindings;
+    private string?[]? slotNames;
+    private Binding?[]? slots;
     private int count;
+    private int slotCount;
     private Dictionary<string, Binding>? index;
 
     public Scope? Parent { get; } = parent;
@@ -44,6 +48,37 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
         count++;
     }
 
+    public void DeclareAt(int slot, string name, Binding binding)
+    {
+        var required = slot + 1;
+        if (slots is null)
+        {
+            var initial = Math.Max(4, required);
+            slotNames = new string?[initial];
+            slots = new Binding?[initial];
+        }
+        else if (required > slots.Length)
+        {
+            var grown = Math.Max(required, slots.Length * 2);
+            Array.Resize(ref slotNames, grown);
+            Array.Resize(ref slots, grown);
+        }
+
+        slotNames![slot] = name;
+        slots![slot] = binding;
+        if (slot >= slotCount)
+        {
+            slotCount = required;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Binding GetAt(int slot) => slots![slot] ?? throw UnboundSlot(slot);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static InvalidOperationException UnboundSlot(int slot) =>
+        new($"unbound slot {slot}");
+
     public bool TryGetLocal(string name, [MaybeNullWhen(false)] out Binding binding)
     {
         if (index is not null)
@@ -76,23 +111,45 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
                 {
                     return indexed;
                 }
-
-                continue;
+            }
+            else
+            {
+                var localNames = scope.names;
+                var localBindings = scope.bindings;
+                for (var position = scope.count - 1; position >= 0; position--)
+                {
+                    if (ReferenceEquals(localNames![position], name)
+                        || string.Equals(localNames[position], name, StringComparison.Ordinal))
+                    {
+                        return localBindings![position];
+                    }
+                }
             }
 
-            var localNames = scope.names;
-            var localBindings = scope.bindings;
-            for (var position = scope.count - 1; position >= 0; position--)
+            if (scope.TryGetSlot(name, out var slotted))
             {
-                if (ReferenceEquals(localNames![position], name)
-                    || string.Equals(localNames[position], name, StringComparison.Ordinal))
-                {
-                    return localBindings![position];
-                }
+                return slotted;
             }
         }
 
         return null;
+    }
+
+    private bool TryGetSlot(string name, [MaybeNullWhen(false)] out Binding binding)
+    {
+        var localNames = slotNames;
+        for (var position = slotCount - 1; position >= 0; position--)
+        {
+            if (ReferenceEquals(localNames![position], name)
+                || string.Equals(localNames[position], name, StringComparison.Ordinal))
+            {
+                binding = slots![position]!;
+                return true;
+            }
+        }
+
+        binding = null;
+        return false;
     }
 
     private void PromoteToDictionary()

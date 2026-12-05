@@ -8,7 +8,9 @@ internal sealed partial class ProgramExecution
 {
     private ExecutionStatus ExecuteAssignment(AssignmentStatement assignment, Scope scope)
     {
-        var binding = scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}");
+        var binding = assignment.Slot >= 0
+            ? scope.GetAt(assignment.Slot)
+            : scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}");
         if (assignment.Indexes.Count > 0)
         {
             return ExecuteIndexedAssignment(assignment, binding, scope);

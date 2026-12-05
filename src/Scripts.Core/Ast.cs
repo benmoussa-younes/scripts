@@ -135,7 +135,10 @@ public sealed record InterpolatedString(Span Span, IReadOnlyList<StringPart> Par
 /// <summary>p"..." literal; Parts has one TextPart when there is no interpolation.</summary>
 public sealed record PathLiteral(Span Span, IReadOnlyList<StringPart> Parts) : Expression(Span);
 
-public sealed record IdentifierExpression(Span Span, string Name) : Expression(Span);
+public sealed record IdentifierExpression(Span Span, string Name) : Expression(Span)
+{
+    public int Slot { get; set; } = -1;
+}
 
 public sealed record ListLiteral(Span Span, IReadOnlyList<Expression> Elements) : Expression(Span);
 
@@ -178,7 +181,10 @@ public sealed record IndexExpression(Span Span, Expression Target, Expression In
 /// <summary>Postfix ? operator.</summary>
 public sealed record PropagateExpression(Span Span, Expression Operand) : Expression(Span);
 
-public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span);
+public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span)
+{
+    public int Slot { get; set; } = -1;
+}
 
 public sealed record LambdaExpression(Span Span, IReadOnlyList<LambdaParameter> Parameters, Expression Body) : Expression(Span);
 
@@ -224,7 +230,27 @@ public sealed record RecordPattern(Span Span, string TypeName, IReadOnlyList<Rec
 
 public abstract record Statement(Span Span) : Node(Span);
 
-public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statements) : Statement(Span);
+public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statements) : Statement(Span)
+{
+    public bool IntroducesBinding()
+    {
+        var statements = Statements;
+        for (var position = 0; position < statements.Count; position++)
+        {
+            if (statements[position] is FunctionDeclaration)
+            {
+                return true;
+            }
+
+            if (statements[position] is LetStatement { Name: not "_" })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
 
 /// <summary>Name is "_" for a discard binding; MutableSpan is the `mutable` keyword (null when IsMutable is false).</summary>
 public sealed record LetStatement(
@@ -239,6 +265,8 @@ public sealed record LetStatement(
 {
     /// <summary>Filled in by the checker: immutable top-level let with a constant initializer (DESIGN 4.4).</summary>
     public bool IsConstant { get; set; }
+
+    public int Slot { get; set; } = -1;
 }
 
 /// <summary>target[index]...[index] op= value; Indexes is empty for a plain variable target.</summary>
@@ -249,7 +277,10 @@ public sealed record AssignmentStatement(
     IReadOnlyList<Expression> Indexes,
     AssignOperator Operator,
     Expression Value,
-    Span OperatorSpan) : Statement(Span);
+    Span OperatorSpan) : Statement(Span)
+{
+    public int Slot { get; set; } = -1;
+}
 
 public sealed record IfBranch(Span Span, Expression Condition, BlockStatement Body) : Node(Span);
 
@@ -265,7 +296,10 @@ public sealed record BreakStatement(Span Span) : Statement(Span);
 
 public sealed record ContinueStatement(Span Span) : Statement(Span);
 
-public sealed record Parameter(Span Span, string Name, TypeSyntax Type) : Node(Span);
+public sealed record Parameter(Span Span, string Name, TypeSyntax Type) : Node(Span)
+{
+    public int Slot { get; set; } = -1;
+}
 
 public sealed record FunctionDeclaration(
     Span Span,

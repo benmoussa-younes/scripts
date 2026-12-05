@@ -390,7 +390,16 @@ internal sealed partial class ProgramExecution
         var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
         for (var position = 0; position < arguments.Length; position++)
         {
-            functionScope.Declare(function.Parameters[position].Name, new Binding(arguments[position], false));
+            var parameter = function.Parameters[position];
+            var binding = new Binding(arguments[position], false);
+            if (parameter.Slot >= 0)
+            {
+                functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+            }
+            else
+            {
+                functionScope.Declare(parameter.Name, binding);
+            }
         }
 
         try
@@ -415,10 +424,18 @@ internal sealed partial class ProgramExecution
         var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
         for (var position = 0; position < arguments.Length; position++)
         {
-            var parameterName = lambda.Parameters[position].Name;
-            if (parameterName != "_")
+            var parameter = lambda.Parameters[position];
+            if (parameter.Name != "_")
             {
-                lambdaScope.Declare(parameterName, new Binding(arguments[position], false));
+                var binding = new Binding(arguments[position], false);
+                if (parameter.Slot >= 0)
+                {
+                    lambdaScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+                }
+                else
+                {
+                    lambdaScope.Declare(parameter.Name, binding);
+                }
             }
         }
 

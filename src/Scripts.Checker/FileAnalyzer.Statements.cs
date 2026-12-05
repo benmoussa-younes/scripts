@@ -27,10 +27,13 @@ internal sealed partial class FileAnalyzer
         return overallFlow;
     }
 
-    private Flow CheckBlock(BlockStatement block)
+    private Flow CheckBlock(BlockStatement block, SlotFrame? frame = null, bool reusesEmptyScope = true)
     {
         var enclosingScope = currentScope;
-        currentScope = new Scope(enclosingScope);
+        var blockFrame = frame ?? (block.IntroducesBinding()
+            ? new SlotFrame()
+            : (reusesEmptyScope ? enclosingScope.Frame : null));
+        currentScope = new Scope(enclosingScope) { Frame = blockFrame };
         MarkPendingDeclarations(block.Statements, includeFunctions: true);
         var flow = CheckStatementList(block.Statements, isFileLevel: false);
         currentScope = enclosingScope;
@@ -315,6 +318,11 @@ internal sealed partial class FileAnalyzer
             case VariableSymbol variable:
                 isMutable = variable.IsMutable;
                 variable.IsWritten = true;
+                if (variable.Slot >= 0 && ReferenceEquals(variable.Frame, currentScope.Frame))
+                {
+                    assignment.Slot = variable.Slot;
+                }
+
                 if (!variable.IsMutable)
                 {
                     Report(ErrorCodes.Type0039, assignment.TargetSpan, ("name", variable.Name));
@@ -516,7 +524,7 @@ internal sealed partial class FileAnalyzer
         var savedLoops = loopStack;
         var savedLambdaDepth = lambdaDepth;
         var savedTopLevelName = enclosingTopLevelFunctionName;
-        currentScope = new Scope(parentScope);
+        currentScope = new Scope(parentScope) { Frame = new SlotFrame() };
         currentFunction = new FunctionContext(declaration.Name, symbol.ReturnType);
         loopStack = [];
         lambdaDepth = 0;
@@ -526,7 +534,7 @@ internal sealed partial class FileAnalyzer
         }
 
         DeclareParameters(symbol);
-        var flow = CheckBlock(declaration.Body);
+        var flow = CheckBlock(declaration.Body, currentScope.Frame);
         if (!flow.Diverges && !TypeRelations.IsUnit(symbol.ReturnType) && symbol.ReturnType is not ErrorType)
         {
             Report(ErrorCodes.Type0052, declaration.NameSpan, ("function", declaration.Name), ("expected", symbol.ReturnType.ToString()));
@@ -554,7 +562,11 @@ internal sealed partial class FileAnalyzer
             }
 
             firstSpans[parameter.Name] = nameSpan;
-            DeclareVariable(parameter.Name, nameSpan, VariableKind.Parameter, false, symbol.ParameterTypes[position], null);
+            var declared = DeclareVariable(parameter.Name, nameSpan, VariableKind.Parameter, false, symbol.ParameterTypes[position], null);
+            if (declared is not null && declared.Slot >= 0)
+            {
+                parameter.Slot = declared.Slot;
+            }
         }
     }
 }

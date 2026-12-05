@@ -131,7 +131,7 @@ internal sealed partial class FileAnalyzer
                 return TypeOfValueBlock(arm.BodyBlock, expectedArmType);
             }
 
-            return CheckBlock(arm.BodyBlock).Diverges ? ScriptTypes.Never : ScriptTypes.Unit;
+            return CheckBlock(arm.BodyBlock, reusesEmptyScope: false).Diverges ? ScriptTypes.Never : ScriptTypes.Unit;
         }
 
         var body = arm.BodyExpression!;

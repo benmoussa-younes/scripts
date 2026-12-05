@@ -128,6 +128,11 @@ internal sealed partial class FileAnalyzer
         {
             case VariableSymbol variable:
                 variable.IsRead = true;
+                if (variable.Slot >= 0 && ReferenceEquals(variable.Frame, currentScope.Frame))
+                {
+                    identifier.Slot = variable.Slot;
+                }
+
                 RejectCapturedReferenceInParallelWorker(variable.Type is FunctionType, identifier.Name, identifier.Span);
                 return variable.Type;
             case FunctionSymbol function:

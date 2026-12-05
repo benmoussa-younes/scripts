@@ -69,7 +69,7 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateIdentifier(IdentifierExpression identifier, Scope scope)
     {
-        var binding = scope.Find(identifier.Name);
+        var binding = identifier.Slot >= 0 ? scope.GetAt(identifier.Slot) : scope.Find(identifier.Name);
         if (binding is not null)
         {
             // Reading a variable makes its string observable through another name, so any in-place append buffer is
