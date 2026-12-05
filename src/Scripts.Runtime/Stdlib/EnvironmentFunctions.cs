@@ -23,6 +23,12 @@ internal static class EnvironmentFunctions
             return InvalidNameFailure(name);
         }
 
+        if (context.Policy is { } policy && !policy.AllowsEnvironment(name))
+        {
+            context.PolicyAudit?.Record("environment", "deny", name);
+            return ResultValue.Error(ErrorValues.EnvironmentFailure("permission_denied", name, "the capability policy does not allow this environment variable"));
+        }
+
         var value = Environment.GetEnvironmentVariable(name);
         if (value is null && ChildEnvironment.TryFindInvalidName(name, out var rawValue))
         {
@@ -42,6 +48,12 @@ internal static class EnvironmentFunctions
         if (IsInvalidName(name))
         {
             return InvalidNameFailure(name);
+        }
+
+        if (context.Policy is { } policy && !policy.AllowsEnvironment(name))
+        {
+            context.PolicyAudit?.Record("environment", "deny", name);
+            return ResultValue.Error(ErrorValues.EnvironmentFailure("permission_denied", name, "the capability policy does not allow this environment variable"));
         }
 
         if (value.Contains('\0'))
@@ -67,6 +79,12 @@ internal static class EnvironmentFunctions
             return InvalidNameFailure(name);
         }
 
+        if (context.Policy is { } policy && !policy.AllowsEnvironment(name))
+        {
+            context.PolicyAudit?.Record("environment", "deny", name);
+            return ResultValue.Error(ErrorValues.EnvironmentFailure("permission_denied", name, "the capability policy does not allow this environment variable"));
+        }
+
         if (ChildEnvironment.TryFindInvalidName(name, out _))
         {
             return InvalidNameFailure(name);
@@ -81,7 +99,13 @@ internal static class EnvironmentFunctions
         var variables = new List<KeyValuePair<string, string>>();
         foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
-            variables.Add(new((string)entry.Key, (string?)entry.Value ?? string.Empty));
+            var name = (string)entry.Key;
+            if (context.Policy is { } policy && !policy.AllowsEnvironment(name))
+            {
+                continue;
+            }
+
+            variables.Add(new(name, (string?)entry.Value ?? string.Empty));
         }
 
         variables.Sort((left, right) => string.CompareOrdinal(left.Key, right.Key));

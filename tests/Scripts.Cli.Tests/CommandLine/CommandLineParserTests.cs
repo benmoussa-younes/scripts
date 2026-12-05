@@ -66,16 +66,16 @@ public sealed class CommandLineParserTests
         Assert.Equal("SCRIPTS-CLI-0003", diagnostic.Code);
         Assert.Equal("option `--verbose` unknown or not accepted by `scripts run`", diagnostic.Message);
         Assert.Equal(
-            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings; for a script starting with `-`, write `./-x.scs`",
+            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings, --profile; for a script starting with `-`, write `./-x.scs`",
             diagnostic.Suggestion);
     }
 
     [Theory]
-    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --fix, --module")]
+    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --fix, --module, --effects")]
     [InlineData("explain", "--errors-json", "--json-out")]
-    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings")]
-    [InlineData("check", "-x", "--errors-json, --deny-warnings, --fix, --module")]
-    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings")]
+    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings, --profile")]
+    [InlineData("check", "-x", "--errors-json, --deny-warnings, --fix, --module, --effects")]
+    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --profile")]
     [InlineData("explain", "--deny-warnings", "--json-out")]
     [InlineData("describe", "--verbose", "--format, --name")]
     [InlineData("describe", "--json-out", "--format, --name")]

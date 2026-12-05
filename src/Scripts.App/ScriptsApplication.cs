@@ -3,6 +3,7 @@ using System.Text;
 using Scripts.Checker;
 using Scripts.Cli;
 using Scripts.Core;
+using Scripts.Core.Json;
 using Scripts.Core.Reporting;
 using Scripts.Runtime;
 using Scripts.Runtime.Interpreter;
@@ -454,6 +455,20 @@ public static class ScriptsApplication
             }
         }
 
+        if (command.Effects)
+        {
+            if (result.Errors.Count > 0)
+            {
+                var errorText = DiagnosticReporter.RenderHuman(result.Errors, []);
+                return WriteStandardError(errorText) ? ExitCodes.StaticError : ExitCodes.RuntimeFailure;
+            }
+
+            var effectsDocument = RenderEffects(result, command.DenyWarnings);
+            var effectsWritten = WriteStandardOutput(effectsDocument + "\n");
+            var effectsExit = command.DenyWarnings && result.Warnings.Count > 0 ? ExitCodes.StaticError : ExitCodes.Success;
+            return effectsWritten ? effectsExit : FailedOutputExitCode;
+        }
+
         if (command.ErrorsJson)
         {
             return WriteCheckJson(result.Errors, result.Warnings, command.DenyWarnings);
@@ -597,6 +612,21 @@ public static class ScriptsApplication
         return written ? exitCode : FailedOutputExitCode;
     }
 
+    private static string RenderEffects(CheckResult check, bool denyWarnings)
+    {
+        var writer = new JsonWriter();
+        writer.BeginObject();
+        writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
+        writer.WriteStringArrayProperty("effects", check.Effects.Effects);
+        writer.WriteStringArrayProperty("programs", check.Effects.Programs);
+        writer.WriteStringArrayProperty("paths", check.Effects.Paths);
+        writer.WriteProperty("unknown", check.Effects.Unknown);
+        writer.WriteProperty("warning_count", check.Warnings.Count);
+        writer.WriteProperty("denied_warnings", denyWarnings && check.Warnings.Count > 0);
+        writer.EndObject();
+        return writer.ToString();
+    }
+
     // ----------------------------------------------------------------- run
 
     private static int RunScript(RunCommand command) =>
@@ -633,9 +663,30 @@ public static class ScriptsApplication
             WriteStandardError(DiagnosticReporter.RenderHuman([], check.Warnings));
         }
 
+        var policy = LoadPolicy(command, out var policyFailure);
+        if (policyFailure is not null)
+        {
+            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson);
+        }
+
+        var audit = OpenPolicyAudit(policy, out var auditFailure);
+        if (auditFailure is not null)
+        {
+            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson);
+        }
+
+        using var auditScope = audit;
+        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        {
+            audit?.Record("sandbox", "refused", sandboxReason);
+            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson);
+        }
+
         var result = RunOnLargeStack(() =>
         {
             var context = RuntimeContext.CreateForConsole(command.ScriptArguments);
+            context.Policy = policy;
+            context.PolicyAudit = audit;
             try
             {
                 var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -690,12 +741,33 @@ public static class ScriptsApplication
             return ExitCodes.StaticError;
         }
 
+        var policy = LoadPolicy(command, out var policyFailure);
+        if (policyFailure is not null)
+        {
+            return ReportPolicyFailure(policyFailure, runJson: true, errorsJson: false);
+        }
+
+        var audit = OpenPolicyAudit(policy, out var auditFailure);
+        if (auditFailure is not null)
+        {
+            return ReportPolicyFailure(auditFailure, runJson: true, errorsJson: false);
+        }
+
+        using var auditScope = audit;
+        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        {
+            audit?.Record("sandbox", "refused", sandboxReason);
+            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: true, errorsJson: false);
+        }
+
         (ExecutionOutcome Outcome, CapturedOutput Captured) result;
         try
         {
             result = LargeStackThread.Run(() =>
             {
                 var context = RuntimeContext.CreateForCapture(command.ScriptArguments, out var captured);
+                context.Policy = policy;
+                context.PolicyAudit = audit;
                 try
                 {
                     var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -732,6 +804,72 @@ public static class ScriptsApplication
     }
 
     /// <summary>A load failure under <c>--json-out</c> is a static error document with termination <c>static_error</c> and code 252 for an unreadable script.</summary>
+    private static ScriptsPolicy? LoadPolicy(RunCommand command, out Diagnostic? failure)
+    {
+        failure = null;
+        if (command.PolicyPath is null)
+        {
+            return null;
+        }
+
+        var workspace = command.StandardInput
+            ? Directory.GetCurrentDirectory()
+            : Path.GetDirectoryName(Path.GetFullPath(ResolveScriptPath(command.ScriptPath))) ?? Directory.GetCurrentDirectory();
+        if (!ScriptsPolicy.TryLoad(command.PolicyPath, workspace, out var policy, out var reason))
+        {
+            failure = CreatePolicyFailure(reason);
+            return null;
+        }
+
+        return policy;
+    }
+
+    private static PolicyAudit? OpenPolicyAudit(ScriptsPolicy? policy, out Diagnostic? failure)
+    {
+        failure = null;
+        if (policy?.AuditPath is not { } auditPath)
+        {
+            return null;
+        }
+
+        if (!PolicyAudit.TryOpen(auditPath, policy, out var audit, out var reason))
+        {
+            failure = CreatePolicyFailure(reason);
+            return null;
+        }
+
+        return audit;
+    }
+
+    private static Diagnostic CreatePolicyFailure(string reason) =>
+        Diagnostics.Create(ErrorCodes.Runtime0023, null, default, ("reason", reason));
+
+    private static int ReportPolicyFailure(Diagnostic failure, bool runJson, bool errorsJson)
+    {
+        if (runJson)
+        {
+            var document = DiagnosticReporter.RenderRunJsonDocument(
+                ExitCodes.RuntimeFailure,
+                RunTermination.RuntimeError,
+                string.Empty,
+                string.Empty,
+                null,
+                [failure],
+                []);
+            return WriteStandardOutput(document + "\n") ? ExitCodes.RuntimeFailure : FailedOutputExitCode;
+        }
+
+        if (errorsJson)
+        {
+            WriteErrorsJsonLine([failure], []);
+            return ExitCodes.RuntimeFailure;
+        }
+
+        return WriteStandardError(DiagnosticReporter.RenderHuman([failure], []))
+            ? ExitCodes.RuntimeFailure
+            : ExitCodes.InternalError;
+    }
+
     private static int ReportLoadErrorJson(Diagnostic error)
     {
         var exitCode = LoadErrorExitCode(error);

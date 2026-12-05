@@ -18,10 +18,11 @@ public sealed record RunCommand(
     string ScriptPath,
     bool StandardInput,
     IReadOnlyList<string> ScriptArguments,
-    bool NoWarnings = false) : ParsedCommand;
+    bool NoWarnings = false,
+    string? PolicyPath = null) : ParsedCommand;
 
 /// <summary><c>scripts check [--errors-json] [--deny-warnings] [--fix] script|-</c>; a bare <c>-</c> reads the script from the standard input, which <c>--fix</c> cannot rewrite.</summary>
-public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string ScriptPath, bool StandardInput, bool Fix = false, bool Module = false) : ParsedCommand;
+public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string ScriptPath, bool StandardInput, bool Fix = false, bool Module = false, bool Effects = false) : ParsedCommand;
 
 /// <summary><c>scripts explain [--json-out] script</c>; <c>--json-out</c> asks for the machine document (DESIGN §9).</summary>
 public sealed record ExplainCommand(string ScriptPath, bool JsonOut = false) : ParsedCommand;

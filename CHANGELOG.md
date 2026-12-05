@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- `scripts run --profile FILE`: a JSON capability policy enforced with
+  Landlock filesystem and execution rules, a seccomp network/syscall filter,
+  rlimits and an environment allowlist. A run under a profile fails closed
+  with `SCRIPTS-RUNTIME-0023` when the policy or the kernel cannot enforce it.
+- `scripts check --effects`: a JSON manifest of the transitive standard-library
+  effects, literal programs and literal paths of a script.
+- The policy `audit` field writes JSONL events for policy start, process
+  allow/deny and environment deny.
+- End-to-end policy tests for workspace read/write, `sh` denial, symlink
+  programs, environment filtering, `/proc/self` denial, metadata writes and
+  JSON policy failures.
+
+### Changed
+
+- `process.allow` is an exact canonical path; a symbolic link is resolved
+  before the allowlist check, and `filesystem.execute` names executable files
+  (their ELF interpreter is added automatically).
+- A policy write path containing a symbolic link is refused.
+- `filesystem.execute` directories are refused; exact files keep the
+  authority boundary rather than granting a whole directory.
+
 ## [0.3.3] - 2026-12-04
 
 ### Changed
@@ -210,7 +235,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/benmoussa-younes/scripts/compare/v0.3.2...v0.3.3
 [0.3.0]: https://github.com/benmoussa-younes/scripts/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/benmoussa-younes/scripts/compare/v0.2.1...v0.2.2

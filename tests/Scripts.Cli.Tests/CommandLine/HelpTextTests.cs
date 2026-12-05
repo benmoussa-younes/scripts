@@ -39,8 +39,9 @@ public sealed class HelpTextTests
     }
 
     [Theory]
-    [InlineData("scripts run [--errors-json] [--json-out] [--no-warnings] [--] <script.scs>|- [argument…]")]
-    [InlineData("scripts check [--errors-json] [--deny-warnings] [--fix] [--module] <script.scs>|-")]
+    [InlineData("scripts run [--errors-json] [--json-out] [--no-warnings]")]
+    [InlineData("[--profile FILE] [--] <script.scs>|- [argument…]")]
+    [InlineData("scripts check [--errors-json] [--deny-warnings] [--fix] [--module] [--effects] <script.scs>|-")]
     [InlineData("scripts explain [--json-out] <script.scs>")]
     [InlineData("scripts format [--check] <script.scs>")]
     [InlineData("scripts describe --format json [--name NAME]")]
@@ -63,6 +64,8 @@ public sealed class HelpTextTests
     [InlineData("  --no-warnings ")]
     [InlineData("  --deny-warnings ")]
     [InlineData("  --module ")]
+    [InlineData("  --effects ")]
+    [InlineData("  --profile FILE ")]
     [InlineData("  -- ")]
     [InlineData("  --check ")]
     [InlineData("  --format json ")]

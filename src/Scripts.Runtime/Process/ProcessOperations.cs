@@ -236,6 +236,16 @@ internal static class ProcessOperations
         var workingDirectory = ResolveWorkingDirectory(program, requestedContext.WorkingDirectory);
         context.ThrowIfInterrupted();
         var resolvedPath = ProgramResolver.ResolveForLaunch(program, workingDirectory, requestedContext.EffectivePathVariable);
+        if (context.Policy is { } policy && !policy.AllowsProgram(resolvedPath))
+        {
+            context.PolicyAudit?.Record("process", "deny", resolvedPath);
+            throw ProcessFailureException.PermissionDenied(program, "the capability policy does not allow this program");
+        }
+
+        if (context.Policy is not null)
+        {
+            context.PolicyAudit?.Record("process", "allow", resolvedPath);
+        }
         if (program.Contains('/', StringComparison.Ordinal))
         {
             RefuseUnreachableOrDirectory(resolvedPath, program);
@@ -250,7 +260,7 @@ internal static class ProcessOperations
             program,
             resolvedPath,
             arguments,
-            ChildEnvironment.BuildEnviron(requestedContext.EnvironmentOverlay),
+            ChildEnvironment.BuildEnviron(requestedContext.EnvironmentOverlay, context.Policy?.AllowedEnvironment),
             workingDirectory,
             redirectInput,
             redirectOutputs,

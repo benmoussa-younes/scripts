@@ -1,4 +1,4 @@
-scripts (0.3.3) unstable; urgency=medium
+scripts (0.4.0) unstable; urgency=medium
 
   * A signal termination prints one header line instead of the full catalogue
     cause and suggestion; the JSON documents and the `error_codes` entry of

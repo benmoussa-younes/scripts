@@ -17,8 +17,9 @@ public static class HelpText
         lines.Add("Statically typed system scripting language for Linux, interpreted by one native binary.");
         lines.Add(string.Empty);
         lines.Add("USAGE");
-        lines.Add("  scripts run [--errors-json] [--json-out] [--no-warnings] [--] <script.scs>|- [argument…]");
-        lines.Add("  scripts check [--errors-json] [--deny-warnings] [--fix] [--module] <script.scs>|-");
+        lines.Add("  scripts run [--errors-json] [--json-out] [--no-warnings]");
+        lines.Add("  [--profile FILE] [--] <script.scs>|- [argument…]");
+        lines.Add("  scripts check [--errors-json] [--deny-warnings] [--fix] [--module] [--effects] <script.scs>|-");
         lines.Add("  scripts explain [--json-out] <script.scs>");
         lines.Add("  scripts format [--check] <script.scs>");
         lines.Add("  scripts describe --format json [--name NAME]");
@@ -62,6 +63,10 @@ public static class HelpText
         lines.Add("  --module        (check) Checks the entry as a module: its `public` declarations and");
         lines.Add("                  imports are allowed. Without the flag, a file that declares `public` is");
         lines.Add("                  refused by check, run and explain.");
+        lines.Add("  --effects       (check) Writes the transitive capability manifest as JSON on stdout;");
+        lines.Add("                  the script is not run.");
+        lines.Add("  --profile FILE  (run) Reads a JSON capability policy and enforces it with Landlock,");
+        lines.Add("                  seccomp, rlimits and an environment allowlist. It fails closed.");
         lines.Add("  --              (run) End of options; useful if the script is named -x.scs.");
         lines.Add("  -               (run, check, format --check) Reads the script from the standard input,");
         lines.Add("                  up to the end of the stream: scripts run - < script.scs. `format`");
@@ -97,6 +102,8 @@ public static class HelpText
         lines.Add("  scripts run - < script.scs               Runs the script read from the standard input");
         lines.Add("  scripts check --errors-json script.scs   Checks and writes diagnostics as JSON on stdout");
         lines.Add("  scripts run --json-out script.scs        Runs and writes the full result as JSON");
+        lines.Add("  scripts run --profile agent.json script.scs  Runs under a capability policy");
+        lines.Add("  scripts check --effects script.scs       Writes the capability manifest as JSON");
         lines.Add("  scripts explain script.scs               Describes in English what the script does");
         lines.Add("  scripts format script.scs               Rewrites the file to the canonical layout");
         lines.Add("  scripts format --check script.scs       Exit 251 if the layout is not canonical");

@@ -118,6 +118,7 @@ internal sealed partial class FileAnalyzer
             var parsedSignature = SignatureCatalog.Get(entry);
             identifier.ResolvedType = parsedSignature.ToFunctionType();
             call.Target = new CallTarget(CallTargetKind.StdlibFunction, stdlib: entry);
+            effects.Record(entry, call.Arguments);
             var signature = StdlibSignature(entry, parsedSignature);
             if (!TryBindCallArguments(call.Arguments, signature, call.Span, out var bound))
             {
@@ -152,6 +153,7 @@ internal sealed partial class FileAnalyzer
         if (calleeType is FunctionType function)
         {
             call.Target = new CallTarget(CallTargetKind.FunctionValue);
+            effects.MarkUnknown();
             // A function type carries parameter types only: a named call has no published names to bind to.
             var signature = new CallSignature(displayName, function.Parameters, [], function.Return, function.ToString());
             return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
@@ -196,6 +198,11 @@ internal sealed partial class FileAnalyzer
             member);
         var (type, target) = ResolveMethodCall(site);
         call.Target = target;
+        if (target?.Stdlib is { } methodEntry)
+        {
+            effects.Record(methodEntry, call.Arguments);
+        }
+
         return type;
     }
 
@@ -255,6 +262,7 @@ internal sealed partial class FileAnalyzer
         var parsedSignature = SignatureCatalog.Get(entry);
         member.ResolvedType = parsedSignature.ToFunctionType();
         call.Target = new CallTarget(CallTargetKind.StdlibFunction, stdlib: entry);
+        effects.Record(entry, call.Arguments);
         var signature = StdlibSignature(entry, parsedSignature);
         if (!TryBindCallArguments(call.Arguments, signature, call.Span, out var bound))
         {

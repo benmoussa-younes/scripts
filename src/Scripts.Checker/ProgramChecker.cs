@@ -41,10 +41,13 @@ public static class ProgramChecker
         var sink = new DiagnosticSink();
         var moduleInfos = new Dictionary<LoadedFile, ModuleInfo>();
         var fileOrder = new Dictionary<SourceFile, int>();
+        var effects = new EffectManifestBuilder();
         foreach (var file in program.AllFilesInLoadOrder())
         {
             fileOrder[file.Source] = fileOrder.Count;
-            moduleInfos[file] = new FileAnalyzer(file, sink, moduleInfos).Analyze();
+            var analyzer = new FileAnalyzer(file, sink, moduleInfos);
+            moduleInfos[file] = analyzer.Analyze();
+            effects.Merge(analyzer.Effects);
         }
 
         int OrderOf(SourceFile? sourceFile) => sourceFile is not null && fileOrder.TryGetValue(sourceFile, out var order) ? order : -1;
@@ -52,6 +55,6 @@ public static class ProgramChecker
         var warnings = sink.Warnings.ToList();
         errors.Sort((left, right) => Diagnostics.Compare(left, right, OrderOf));
         warnings.Sort((left, right) => Diagnostics.Compare(left, right, OrderOf));
-        return new CheckResult(errors, warnings);
+        return new CheckResult(errors, warnings, effects.Build());
     }
 }

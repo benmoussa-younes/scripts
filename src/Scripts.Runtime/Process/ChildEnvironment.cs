@@ -38,13 +38,14 @@ internal static class ChildEnvironment
     /// match the managed view keeps those bytes (non-UTF-8 included); a changed or added variable uses the managed
     /// value; a variable removed with <c>environment.remove_variable</c> is dropped; the overlay is applied last by name.
     /// </summary>
-    public static byte[] BuildEnviron(IReadOnlyDictionary<string, string>? overlay) =>
-        BuildEnviron(overlay, TryReadRaw(), ReadManagedEnvironment());
+    public static byte[] BuildEnviron(IReadOnlyDictionary<string, string>? overlay, IReadOnlyCollection<string>? allowed = null) =>
+        BuildEnviron(overlay, allowed is null ? TryReadRaw() : null, ReadManagedEnvironment(), allowed);
 
     internal static byte[] BuildEnviron(
         IReadOnlyDictionary<string, string>? overlay,
         byte[]? raw,
-        IReadOnlyList<KeyValuePair<string, string>> managed)
+        IReadOnlyList<KeyValuePair<string, string>> managed,
+        IReadOnlyCollection<string>? allowed = null)
     {
         var entries = new List<(byte[] Name, byte[] Value)>();
         var positions = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -61,6 +62,11 @@ internal static class ChildEnvironment
                     // duplicated: keep the raw bytes when it is unchanged, use the managed spelling when it was
                     // changed, and drop it when environment.remove_variable removed the decoded name (audit F4).
                     name = NativeText.DecodeLenient(nameBytes);
+                }
+
+                if (allowed is not null && !allowed.Contains(name))
+                {
+                    continue;
                 }
 
                 var managedEntry = Find(managed, name);
@@ -89,7 +95,8 @@ internal static class ChildEnvironment
 
         foreach (var entry in managed
                      .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                     .Where(pair => !positions.ContainsKey(pair.Key)))
+                     .Where(pair => !positions.ContainsKey(pair.Key))
+                     .Where(pair => allowed is null || allowed.Contains(pair.Key)))
         {
             positions[entry.Key] = entries.Count;
             entries.Add((NativeText.ToBytes(entry.Key), NativeText.ToBytes(entry.Value)));
@@ -99,6 +106,11 @@ internal static class ChildEnvironment
         {
             foreach (var (name, value) in overlay)
             {
+                if (allowed is not null && !allowed.Contains(name))
+                {
+                    continue;
+                }
+
                 var nameBytes = NativeText.ToBytes(name);
                 var valueBytes = NativeText.ToBytes(value);
                 if (positions.TryGetValue(name, out var position))
