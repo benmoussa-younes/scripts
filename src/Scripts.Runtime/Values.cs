@@ -116,6 +116,33 @@ public sealed class StringValue : Value
     }
 }
 
+public sealed class BytesValue(byte[] data) : Value
+{
+    private readonly byte[] data = data;
+
+    public ReadOnlyMemory<byte> Data => data;
+
+    public int Length => data.Length;
+
+    public byte[] ToArray() => (byte[])data.Clone();
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) =>
+        other is BytesValue value && data.AsSpan().SequenceEqual(value.data);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var item in data)
+        {
+            hash.Add(item);
+        }
+
+        return hash.ToHashCode();
+    }
+}
+
 public sealed class PathValue(string text) : Value
 {
     public string Text { get; } = text;

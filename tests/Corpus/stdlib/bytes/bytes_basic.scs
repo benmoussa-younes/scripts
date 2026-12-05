@@ -1,0 +1,13 @@
+let data = "abc".to_bytes()
+io.write_standard_output_line("{data.length()}")
+io.write_standard_output_line(data.to_hex())
+io.write_standard_output_line(data.sha256())
+io.write_standard_output_line(data.hmac_sha256("secret".to_bytes()))
+let same = data.constant_time_equal("abc".to_bytes())
+io.write_standard_output_line("{same}")
+io.write_standard_output_line("{data.get_at_index(0).value_or(-1)}")
+io.write_standard_output_line(data.to_string()?)
+filesystem.write_bytes(data, p"bytes.bin")?
+let read = filesystem.read_bytes(p"bytes.bin")?
+io.write_standard_output_line(read.to_hex())
+filesystem.remove_file(p"bytes.bin")?

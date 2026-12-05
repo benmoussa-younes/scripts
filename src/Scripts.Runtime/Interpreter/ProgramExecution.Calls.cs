@@ -215,6 +215,7 @@ internal sealed partial class ProgramExecution
         RecordValue { TypeName: "run_request" } => "run_request",
         JsonValue => "json_value",
         FileLockValue => "file_lock",
+        BytesValue => "bytes",
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 

@@ -16,5 +16,6 @@ public static class PureStdlib
         EncodingFunctions.Register(table);
         NumericFunctions.Register(table);
         CsvFunctions.Register(table);
+        BytesFunctions.Register(table);
     }
 }

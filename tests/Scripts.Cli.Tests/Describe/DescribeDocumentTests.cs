@@ -104,7 +104,7 @@ public sealed class DescribeDocumentTests
             JsonDocument.Parse(DescribeDocument.Render(name)).RootElement.GetProperty("functions").GetArrayLength();
 
         Assert.Equal(16, Count("process"));
-        Assert.Equal(40, Count("filesystem"));
+        Assert.Equal(42, Count("filesystem"));
         Assert.Equal(27, Count("list"));
         Assert.Equal(6, Count("io"));
         Assert.Equal(10, Count("json"));
@@ -185,7 +185,7 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var names = document.RootElement.GetProperty("types").EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToList();
 
-        Assert.Equal(["string", "integer", "float", "boolean", "path", "unit", "never", "list", "map", "result", "function", "process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error", "json_value", "file_lock"], names);
+        Assert.Equal(["string", "integer", "float", "boolean", "path", "unit", "never", "list", "map", "result", "function", "process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error", "json_value", "file_lock", "bytes"], names);
         var syntaxes = document.RootElement.GetProperty("types").EnumerateArray().Select(item => item.GetProperty("syntax").GetString()!).ToList();
         Assert.Contains("map<K, V>", syntaxes);
         Assert.Contains("function(A, B) -> R", syntaxes);
@@ -202,7 +202,7 @@ public sealed class DescribeDocumentTests
         var types = document.RootElement.GetProperty("types").EnumerateArray().ToList();
         var structured = types.Where(item => item.TryGetProperty("fields", out _)).ToList();
         Assert.Equal(
-            ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error", "json_value", "file_lock"],
+            ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error", "json_value", "file_lock", "bytes"],
             structured.Select(item => item.GetProperty("name").GetString()!));
 
         foreach (var item in structured)
@@ -238,8 +238,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var functions = document.RootElement.GetProperty("functions").EnumerateArray().ToList();
 
-        Assert.Equal(233, StdlibCatalog.All.Count);
-        Assert.Equal(233, functions.Count);
+        Assert.Equal(244, StdlibCatalog.All.Count);
+        Assert.Equal(244, functions.Count);
         Assert.Equal(
             StdlibCatalog.All.Select(entry => entry.QualifiedName),
             functions.Select(item => item.GetProperty("qualified_name").GetString()!));
@@ -340,7 +340,7 @@ public sealed class DescribeDocumentTests
         var byName = document.RootElement.GetProperty("functions").EnumerateArray()
             .ToDictionary(item => item.GetProperty("kind").GetString() + ":" + item.GetProperty("qualified_name").GetString()!);
         // The pair `(kind, qualified_name)` is unique: no collision in the construction above.
-        Assert.Equal(233, byName.Count);
+        Assert.Equal(244, byName.Count);
 
         Assert.Equal(JsonValueKind.Null, byName["module_function:filesystem.read_file"].GetProperty("receiver").ValueKind);
         Assert.Equal("module_function", byName["module_function:filesystem.read_file"].GetProperty("kind").GetString());

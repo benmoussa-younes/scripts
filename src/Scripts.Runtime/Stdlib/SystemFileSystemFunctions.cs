@@ -1,3 +1,4 @@
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Stdlib;
@@ -9,6 +10,8 @@ internal static class SystemFileSystemFunctions
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
         table["filesystem.read_file"] = ReadFile;
+        table["filesystem.read_bytes"] = ReadBytes;
+        table["filesystem.write_bytes"] = WriteBytes;
         table["filesystem.read_file_no_follow"] = (context, arguments) =>
             SystemValues.GuardIo(() => SystemValues.Success(
                 new StringValue(FileContentOperations.ReadFileNoFollow(SystemValues.PathAt(arguments, 0), context.ThrowIfInterrupted))));
@@ -52,6 +55,84 @@ internal static class SystemFileSystemFunctions
         {
             operation();
             return SystemValues.Success();
+        });
+
+    private static Value ReadBytes(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            if (Directory.Exists(filePath))
+            {
+                throw new IoFailureException(IoErrorKinds.IsADirectory, filePath, "is a directory");
+            }
+
+            try
+            {
+                var data = File.ReadAllBytes(filePath);
+                if (data.LongLength > Limits.MaximumReadFileBytes)
+                {
+                    throw new IoFailureException(IoErrorKinds.TooLarge, filePath, "the file is larger than the maximum");
+                }
+
+                return SystemValues.Success(new BytesValue(data));
+            }
+            catch (FileNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new IoFailureException(IoErrorKinds.PermissionDenied, filePath, "permission denied");
+            }
+            catch (PathTooLongException)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, filePath, "path too long");
+            }
+            catch (IOException exception)
+            {
+                throw new IoFailureException(IoErrorKinds.Other, filePath, exception.Message);
+            }
+        });
+
+    private static Value WriteBytes(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var data = (BytesValue)arguments[0];
+            var destinationPath = SystemValues.PathAt(arguments, 1);
+            if (Directory.Exists(destinationPath))
+            {
+                throw new IoFailureException(IoErrorKinds.IsADirectory, destinationPath, "is a directory");
+            }
+
+            try
+            {
+                File.WriteAllBytes(destinationPath, data.ToArray());
+                return SystemValues.Success();
+            }
+            catch (FileNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, destinationPath, "directory not found");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, destinationPath, "directory not found");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new IoFailureException(IoErrorKinds.PermissionDenied, destinationPath, "permission denied");
+            }
+            catch (PathTooLongException)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, destinationPath, "path too long");
+            }
+            catch (IOException exception)
+            {
+                throw new IoFailureException(IoErrorKinds.Other, destinationPath, exception.Message);
+            }
         });
 
     private static Value ReadFile(RuntimeContext context, Value[] arguments) =>

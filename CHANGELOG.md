@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Service.from_json(text)`: decodes a JSON object into a record with primitive,
   list and string-keyed map fields; missing or mistyped fields return
   `error(invalid_format)`. Nested records and `let` destructuring remain deferred.
+- `bytes`: an immutable binary value with `length`, `get_at_index`, `slice`,
+  strict UTF-8 `to_string`, `to_hex`, `sha256` and `string.to_bytes`, plus
+  `filesystem.read_bytes` and `filesystem.write_bytes`. There is no bytes
+  literal; binary data is created from text or read from a file.
 - The policy `audit` field writes JSONL events for policy start, process
   allow/deny and environment deny.
 - End-to-end policy tests for workspace read/write, `sh` denial, symlink
