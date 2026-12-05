@@ -331,6 +331,7 @@ internal sealed partial class ProgramExecution
 
     private Value InvokeFromStandardLibrary(FunctionValue function, IReadOnlyList<Value> arguments)
     {
+        evaluationState ??= new EvaluationState();
         context.ThrowIfInterrupted();
         // In-place reuse of the argument array: it is fresh on each call (context.Invoke allocates it via
         // `params`), so replacing its elements with their deep copies is not observed by anyone else. The DeepCopy
