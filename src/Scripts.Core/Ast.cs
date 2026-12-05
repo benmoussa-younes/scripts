@@ -212,6 +212,10 @@ public sealed record ResultPattern(Span Span, bool IsOk, Pattern Inner) : Patter
 
 public sealed record EnumPattern(Span Span, string TypeName, string MemberName) : Pattern(Span);
 
+public sealed record RecordPatternField(Span Span, string Name, Span NameSpan) : Node(Span);
+
+public sealed record RecordPattern(Span Span, string TypeName, IReadOnlyList<RecordPatternField> Fields) : Pattern(Span);
+
 // ---------------------------------------------------------------- statements
 
 public abstract record Statement(Span Span) : Node(Span);

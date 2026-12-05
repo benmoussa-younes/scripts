@@ -22,6 +22,10 @@ let equal = service == Service(name = "api", port = 8080)
 io.write_standard_output_line("{equal}")
 let encoded = json.encode(service)?
 io.write_standard_output_line(encoded)
+let described = match service {
+    Service { name, port } => "{name} at {port}"
+}
+io.write_standard_output_line(described)
 io.write_standard_output_line("health={health}")
 let health_json = json.encode(health)?
 io.write_standard_output_line(health_json)

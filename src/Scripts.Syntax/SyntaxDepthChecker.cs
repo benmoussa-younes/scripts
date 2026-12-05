@@ -42,7 +42,7 @@ internal static class SyntaxDepthChecker
         "MapLiteral", "MapEntry", "UnaryExpression", "BinaryExpression", "CallExpression", "MemberAccessExpression",
         "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "BlockExpression", "OkExpression",
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
-        "AlternativePattern", "ResultPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
+        "AlternativePattern", "ResultPattern", "RecordPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
         "RecordField", "RecordDeclaration", "EnumDeclaration", "ExpressionStatement",
     };
@@ -56,6 +56,9 @@ internal static class SyntaxDepthChecker
                 break;
             case ResultPattern result:
                 children.Add(result.Inner);
+                break;
+            case RecordPattern recordPattern:
+                children.AddRange(recordPattern.Fields);
                 break;
             case NamedTypeSyntax named:
                 children.AddRange(named.TypeArguments);

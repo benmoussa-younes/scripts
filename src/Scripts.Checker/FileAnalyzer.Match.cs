@@ -257,6 +257,9 @@ internal sealed partial class FileAnalyzer
             case EnumPattern enumPattern:
                 CheckEnumPattern(enumPattern, scrutineeType, coverage, wasFullyCovered);
                 break;
+            case RecordPattern recordPattern:
+                CheckRecordPattern(recordPattern, scrutineeType, coverage, wasFullyCovered);
+                break;
         }
     }
 
@@ -290,6 +293,41 @@ internal sealed partial class FileAnalyzer
         {
             Report(ErrorCodes.Type0027, pattern.Span, ("reason", "this pattern is already covered by an earlier arm"));
         }
+    }
+
+    private void CheckRecordPattern(RecordPattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        if (scrutineeType is not RecordType recordType || !string.Equals(recordType.Name, pattern.TypeName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, pattern.Span, ("found", $"record {pattern.TypeName}"), ("expected", scrutineeType.ToString()));
+            return;
+        }
+
+        var record = FindRecordSymbol(recordType.Name);
+        if (record is null)
+        {
+            Report(ErrorCodes.Type0001, pattern.Span, ("name", recordType.Name));
+            return;
+        }
+
+        foreach (var field in pattern.Fields)
+        {
+            var fieldType = record.Fields.FirstOrDefault(candidate => candidate.Name == field.Name).Type;
+            if (fieldType is null)
+            {
+                Report(
+                    ErrorCodes.Type0009,
+                    field.Span,
+                    ("field", field.Name),
+                    ("type", record.Name),
+                    ("available", string.Join(", ", record.Fields.Select(candidate => candidate.Name))));
+                continue;
+            }
+
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.PatternBinding, false, fieldType, null);
+        }
+
+        RegisterCatchAll(pattern.Span, wasFullyCovered, coverage);
     }
 
     private void RegisterCatchAll(Span patternSpan, bool wasFullyCovered, PatternCoverage coverage)
@@ -427,6 +465,13 @@ internal sealed partial class FileAnalyzer
                 break;
             case ResultPattern { Inner: BindingPattern innerBinding }:
                 DeclareVariable(innerBinding.Name, innerBinding.Span, VariableKind.PatternBinding, false, ErrorType.Instance, null);
+                break;
+            case RecordPattern recordPattern:
+                foreach (var field in recordPattern.Fields)
+                {
+                    DeclareVariable(field.Name, field.NameSpan, VariableKind.PatternBinding, false, ErrorType.Instance, null);
+                }
+
                 break;
         }
     }

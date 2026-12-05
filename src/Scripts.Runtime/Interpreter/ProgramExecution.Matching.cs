@@ -114,6 +114,19 @@ internal sealed partial class ProgramExecution
                 return value is EnumValue item
                     && item.TypeName == enumPattern.TypeName
                     && item.MemberName == enumPattern.MemberName;
+            case RecordPattern recordPattern:
+                if (value is not RecordValue record || record.TypeName != recordPattern.TypeName)
+                {
+                    return false;
+                }
+
+                armScope ??= new Scope(scope, scope.FileEnvironment);
+                foreach (var field in recordPattern.Fields)
+                {
+                    armScope.Declare(field.Name, new Binding(record.Get(field.Name), false));
+                }
+
+                return true;
             default:
                 throw InternalError($"unsupported pattern {pattern.GetType().Name}");
         }

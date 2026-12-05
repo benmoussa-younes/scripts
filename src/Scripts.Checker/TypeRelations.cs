@@ -106,7 +106,7 @@ internal static class TypeRelations
         type is PrimitiveType { Name: "string" or "integer" or "float" or "boolean" or "path" } or EnumType or ErrorType;
 
     public static bool IsMatchable(ScriptType type) =>
-        type is PrimitiveType { Name: "string" or "integer" or "boolean" } or ResultType or EnumType or ErrorType;
+        type is PrimitiveType { Name: "string" or "integer" or "boolean" } or ResultType or EnumType or RecordType or ErrorType;
 
     /// <summary>Receiver kind used by <see cref="StdlibCatalog.FindMethod"/>, or null when the type has no methods.</summary>
     public static string? ReceiverKindOf(ScriptType type) =>
