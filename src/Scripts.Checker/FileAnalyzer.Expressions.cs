@@ -63,6 +63,8 @@ internal sealed partial class FileAnalyzer
                 return TypeOfPropagate(propagate);
             case LambdaExpression lambda:
                 return TypeOfLambda(lambda, expected);
+            case BlockExpression block:
+                return TypeOfValueBlock(block.Body, expected);
             case OkExpression ok:
                 return TypeOfOk(ok, expected);
             case ErrorExpression error:

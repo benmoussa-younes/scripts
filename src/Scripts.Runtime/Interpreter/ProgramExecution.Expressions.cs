@@ -43,6 +43,8 @@ internal sealed partial class ProgramExecution
                 return EvaluateMap(map, scope);
             case LambdaExpression lambda:
                 return new LambdaValue(lambda.Parameters, lambda.Body, scope);
+            case BlockExpression block:
+                return EvaluateValueBlock(block.Body.Statements, new Scope(scope, scope.FileEnvironment));
             case OkExpression okExpression:
                 return ResultValue.Ok(okExpression.Value is null ? UnitValue.Instance : EvaluateOwned(okExpression.Value, scope));
             case ErrorExpression errorExpression:

@@ -169,6 +169,8 @@ public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotat
 
 public sealed record LambdaExpression(Span Span, IReadOnlyList<LambdaParameter> Parameters, Expression Body) : Expression(Span);
 
+public sealed record BlockExpression(Span Span, BlockStatement Body) : Expression(Span);
+
 /// <summary>ok(value) or ok() (Value null, only valid for result&lt;unit, E&gt;).</summary>
 public sealed record OkExpression(Span Span, Expression? Value) : Expression(Span);
 

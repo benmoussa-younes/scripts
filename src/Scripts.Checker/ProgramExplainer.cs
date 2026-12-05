@@ -310,6 +310,7 @@ public static class ProgramExplainer
             ErrorConstructorExpression errorConstructor => "a constructed error (" + Describe(errorConstructor.Kind) + ")",
             MatchExpression match => "a `match` on " + Describe(match.Scrutinee),
             LambdaExpression => "a lambda",
+            BlockExpression => "a block",
             _ => "an expression",
         };
 

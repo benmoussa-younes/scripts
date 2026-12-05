@@ -40,7 +40,7 @@ internal static class SyntaxDepthChecker
     {
         "NamedTypeSyntax", "FunctionTypeSyntax", "InterpolatedString", "PathLiteral", "InterpolationPart", "ListLiteral",
         "MapLiteral", "MapEntry", "UnaryExpression", "BinaryExpression", "CallExpression", "MemberAccessExpression",
-        "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "OkExpression",
+        "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "BlockExpression", "OkExpression",
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
         "AlternativePattern", "ResultPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
@@ -112,6 +112,9 @@ internal static class SyntaxDepthChecker
             case LambdaExpression lambda:
                 children.AddRange(lambda.Parameters);
                 children.Add(lambda.Body);
+                break;
+            case BlockExpression block:
+                children.Add(block.Body);
                 break;
             case OkExpression ok:
                 AddIfPresent(children, ok.Value);

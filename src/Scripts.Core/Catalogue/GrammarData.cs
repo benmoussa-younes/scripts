@@ -41,7 +41,7 @@ type           = NAME , [ '<' , type , { ',' , type } , '>' ]
                | 'function' , '(' , [ type , { ',' , type } ] , ')' , '->' , type ;
 
 expression     = lambda | logicalOr ;
-lambda         = ( NAME | '_' | '(' , [ lambdaParam , { ',' , lambdaParam } ] , ')' ) , '=>' , expression ;
+lambda         = ( NAME | '_' | '(' , [ lambdaParam , { ',' , lambdaParam } ] , ')' ) , '=>' , ( expression | block ) ;
 lambdaParam    = ( NAME | '_' ) , [ ':' , type ] ;                       (* annotation allowed only in parenthesized form *)
 logicalOr      = logicalAnd , { 'or' , logicalAnd } ;
 logicalAnd     = logicalNot , { 'and' , logicalNot } ;
