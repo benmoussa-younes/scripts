@@ -136,6 +136,12 @@ internal sealed partial class FileAnalyzer
             case AliasSymbol:
                 Report(ErrorCodes.Type0059, identifier.Span, ("name", identifier.Name));
                 return ErrorType.Instance;
+            case RecordSymbol record:
+                Report(ErrorCodes.Type0014, identifier.Span, ("type", $"record {record.Name}"));
+                return ErrorType.Instance;
+            case EnumSymbol item:
+                Report(ErrorCodes.Type0014, identifier.Span, ("type", $"enum {item.Name}"));
+                return ErrorType.Instance;
         }
 
         if (StdlibCatalog.IsGlobalFunctionName(identifier.Name))
@@ -605,6 +611,24 @@ internal sealed partial class FileAnalyzer
             {
                 return TypeOfStandardModuleMember(member, targetIdentifier.Name);
             }
+
+            if (symbol is EnumSymbol enumSymbol)
+            {
+                if (!enumSymbol.Tags.Contains(member.MemberName, StringComparer.Ordinal))
+                {
+                    Report(
+                        ErrorCodes.Type0076,
+                        member.MemberSpan,
+                        ("tag", member.MemberName),
+                        ("enum", enumSymbol.Name),
+                        ("available", string.Join(", ", enumSymbol.Tags)));
+                    return ErrorType.Instance;
+                }
+
+                member.AccessKind = MemberAccessKind.EnumMember;
+                member.EnumTypeName = enumSymbol.Name;
+                return new EnumType(enumSymbol.Name);
+            }
         }
 
         var targetType = TypeOf(member.Target, null);
@@ -620,6 +644,21 @@ internal sealed partial class FileAnalyzer
         {
             fieldVariable.IsRead = true;
             fieldVariable.ReadMembers.Add(member.MemberName);
+        }
+
+        if (targetType is RecordType recordType)
+        {
+            var record = FindRecordSymbol(recordType.Name);
+            var recordFieldType = record?.Fields.FirstOrDefault(field => field.Name == member.MemberName).Type;
+            if (recordFieldType is null)
+            {
+                var available = record is null ? string.Empty : string.Join(", ", record.Fields.Select(field => field.Name));
+                Report(ErrorCodes.Type0009, member.MemberSpan, ("field", member.MemberName), ("type", recordType.Name), ("available", available));
+                return ErrorType.Instance;
+            }
+
+            member.AccessKind = MemberAccessKind.RecordField;
+            return recordFieldType;
         }
 
         if (targetType is not NamedType named || !ScriptTypes.IsRecordOrErrorName(named.Name))

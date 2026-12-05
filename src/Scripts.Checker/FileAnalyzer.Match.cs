@@ -18,7 +18,11 @@ internal sealed partial class FileAnalyzer
         // `s.kind` is typed `string`, but its value set is closed (BuiltinTypes.KindsOf/PathKindKindsOf) and
         // already published by describe.types[].kinds: the coverage check uses it, so a match over every value
         // needs no wildcard (P4).
-        var closedValues = TryGetKindSet(match.Scrutinee, out _, out var kinds) ? kinds : null;
+        var closedValues = TryGetKindSet(match.Scrutinee, out _, out var kinds)
+            ? kinds
+            : scrutineeType is EnumType enumType && FindEnumSymbol(enumType.Name) is EnumSymbol enumSymbol
+                ? enumSymbol.Tags
+                : null;
         var coverage = new PatternCoverage(scrutineeType, closedValues);
         var expectedArmType = match.IsStatement ? null : KnownOrNull(expected);
 
@@ -250,6 +254,41 @@ internal sealed partial class FileAnalyzer
             case ResultPattern resultPattern:
                 CheckResultPattern(resultPattern, scrutineeType, coverage, wasFullyCovered);
                 break;
+            case EnumPattern enumPattern:
+                CheckEnumPattern(enumPattern, scrutineeType, coverage, wasFullyCovered);
+                break;
+        }
+    }
+
+    private void CheckEnumPattern(EnumPattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        if (scrutineeType is not EnumType enumType || !string.Equals(enumType.Name, pattern.TypeName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, pattern.Span, ("found", $"enum {pattern.TypeName}"), ("expected", scrutineeType.ToString()));
+            return;
+        }
+
+        var enumSymbol = FindEnumSymbol(enumType.Name);
+        if (enumSymbol is null || !enumSymbol.Tags.Contains(pattern.MemberName, StringComparer.Ordinal))
+        {
+            Report(
+                ErrorCodes.Type0076,
+                pattern.Span,
+                ("tag", pattern.MemberName),
+                ("enum", enumType.Name),
+                ("available", enumSymbol is null ? string.Empty : string.Join(", ", enumSymbol.Tags)));
+            return;
+        }
+
+        if (wasFullyCovered)
+        {
+            ReportUnreachableArm(pattern.Span, coverage);
+            return;
+        }
+
+        if (!coverage.TryCoverEnum(pattern.MemberName))
+        {
+            Report(ErrorCodes.Type0027, pattern.Span, ("reason", "this pattern is already covered by an earlier arm"));
         }
     }
 

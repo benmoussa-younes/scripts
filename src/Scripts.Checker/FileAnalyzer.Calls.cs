@@ -111,6 +111,12 @@ internal sealed partial class FileAnalyzer
                 Report(ErrorCodes.Type0059, identifier.Span, ("name", identifier.Name));
                 SilenceArguments(Wrap(call.Arguments));
                 return ErrorType.Instance;
+            case RecordSymbol record:
+                return TypeOfRecordConstruction(call, record);
+            case EnumSymbol item:
+                Report(ErrorCodes.Type0014, identifier.Span, ("type", $"enum {item.Name}"));
+                SilenceArguments(Wrap(call.Arguments));
+                return ErrorType.Instance;
         }
 
         if (StdlibCatalog.FindGlobalFunction(identifier.Name) is { } entry)
@@ -146,6 +152,22 @@ internal sealed partial class FileAnalyzer
 
         SilenceArguments(Wrap(call.Arguments));
         return ErrorType.Instance;
+    }
+
+    private ScriptType TypeOfRecordConstruction(CallExpression call, RecordSymbol record)
+    {
+        var fieldTypes = record.Fields.Select(field => field.Type).ToList();
+        var fieldNames = record.Fields.Select(field => field.Name).ToList();
+        var signature = new CallSignature(
+            record.Name,
+            fieldTypes,
+            fieldNames,
+            new RecordType(record.Name),
+            $"{record.Name}({string.Join(", ", record.Fields.Select(field => $"{field.Name}: {field.Type}"))})");
+        call.Target = new CallTarget(CallTargetKind.RecordConstructor, record: record.Declaration);
+        return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
+            ? CheckSignatureCall(signature, new TypeBindings(), bound, ClosingParenthesisOf(call), call.Span)
+            : ErrorType.Instance;
     }
 
     private ScriptType TypeOfFunctionValueCall(CallExpression call, ScriptType calleeType, Span calleeSpan, string displayName)
@@ -208,6 +230,18 @@ internal sealed partial class FileAnalyzer
 
     private ScriptType TypeOfModuleCall(CallExpression call, MemberAccessExpression member, AliasSymbol alias)
     {
+        if (alias.Info.Records.TryGetValue(member.MemberName, out var record))
+        {
+            if (record.Declaration.Visibility == Visibility.Private)
+            {
+                ReportPrivateMember(member.MemberName, member.MemberSpan, alias);
+                SilenceArguments(Wrap(call.Arguments));
+                return ErrorType.Instance;
+            }
+
+            return TypeOfRecordConstruction(call, record);
+        }
+
         if (alias.Info.Functions.TryGetValue(member.MemberName, out var function))
         {
             if (function.Declaration.Visibility == Visibility.Private)

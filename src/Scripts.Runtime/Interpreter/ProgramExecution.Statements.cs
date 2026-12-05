@@ -42,6 +42,9 @@ internal sealed partial class ProgramExecution
                 case FunctionDeclaration declaration:
                     scope.Declare(declaration.Name, new Binding(new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, scope), false));
                     return ExecutionStatus.Normal;
+                case RecordDeclaration:
+                case EnumDeclaration:
+                    return ExecutionStatus.Normal;
                 case BlockStatement block:
                     return ExecuteBlock(block, scope);
                 default:

@@ -71,6 +71,20 @@ internal sealed class FunctionSymbol(FunctionDeclaration declaration, IReadOnlyL
     }
 }
 
+internal sealed class RecordSymbol(RecordDeclaration declaration) : Symbol(declaration.Name, declaration.NameSpan)
+{
+    public RecordDeclaration Declaration { get; } = declaration;
+
+    public IReadOnlyList<(string Name, ScriptType Type)> Fields { get; set; } = [];
+}
+
+internal sealed class EnumSymbol(EnumDeclaration declaration) : Symbol(declaration.Name, declaration.NameSpan)
+{
+    public EnumDeclaration Declaration { get; } = declaration;
+
+    public IReadOnlyList<string> Tags => Declaration.Members.Select(member => member.Name).ToArray();
+}
+
 internal sealed class AliasSymbol(string name, Span nameSpan, LoadedFile module, ModuleInfo info) : Symbol(name, nameSpan)
 {
     public LoadedFile Module { get; } = module;
@@ -95,7 +109,13 @@ internal sealed class ModuleInfo
 
     public Dictionary<string, VariableSymbol> Constants { get; } = new(StringComparer.Ordinal);
 
+    public Dictionary<string, RecordSymbol> Records { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, EnumSymbol> Enums { get; } = new(StringComparer.Ordinal);
+
     public IEnumerable<string> PublicMemberNames =>
         Functions.Values.Where(function => function.Declaration.Visibility == Visibility.Public).Select(function => function.Name)
-            .Concat(Constants.Values.Where(constant => constant.Declaration?.Visibility == Visibility.Public).Select(constant => constant.Name));
+            .Concat(Constants.Values.Where(constant => constant.Declaration?.Visibility == Visibility.Public).Select(constant => constant.Name))
+            .Concat(Records.Values.Where(record => record.Declaration.Visibility == Visibility.Public).Select(record => record.Name))
+            .Concat(Enums.Values.Where(item => item.Declaration.Visibility == Visibility.Public).Select(item => item.Name));
 }

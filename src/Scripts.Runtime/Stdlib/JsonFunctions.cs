@@ -336,7 +336,7 @@ internal static class JsonFunctions
                 return true;
             case RecordValue record:
                 var fields = new List<DataProperty>();
-                foreach (var (fieldName, _) in BuiltinTypes.FieldsOf(record.TypeName))
+                foreach (var fieldName in record.FieldNames)
                 {
                     if (!TryToNode(record.Get(fieldName), out var fieldNode))
                     {
@@ -348,6 +348,9 @@ internal static class JsonFunctions
                 }
 
                 node = DataNode.Map(fields);
+                return true;
+            case EnumValue item:
+                node = Scalar(DataValue.From(item.MemberName));
                 return true;
             default:
                 node = null;

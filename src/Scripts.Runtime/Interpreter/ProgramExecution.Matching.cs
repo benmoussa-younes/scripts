@@ -110,6 +110,10 @@ internal sealed partial class ProgramExecution
                 return value is ResultValue result
                     && result.IsOk == resultPattern.IsOk
                     && TryMatch(resultPattern.Inner, result.Payload, scope, ref armScope);
+            case EnumPattern enumPattern:
+                return value is EnumValue item
+                    && item.TypeName == enumPattern.TypeName
+                    && item.MemberName == enumPattern.MemberName;
             default:
                 throw InternalError($"unsupported pattern {pattern.GetType().Name}");
         }

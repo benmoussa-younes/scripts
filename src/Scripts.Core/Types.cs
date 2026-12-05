@@ -95,6 +95,16 @@ public sealed record NamedType(string Name) : ScriptType
     internal override void Render(StringBuilder builder) => builder.Append(Name);
 }
 
+public sealed record RecordType(string Name) : ScriptType
+{
+    internal override void Render(StringBuilder builder) => builder.Append(Name);
+}
+
+public sealed record EnumType(string Name) : ScriptType
+{
+    internal override void Render(StringBuilder builder) => builder.Append(Name);
+}
+
 /// <summary>Type variable of a stdlib signature (T, U, K, V, E, F); never appears in user programs.</summary>
 public sealed record TypeVariable(string Name) : ScriptType
 {

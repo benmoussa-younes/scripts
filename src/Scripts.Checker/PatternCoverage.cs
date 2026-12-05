@@ -39,6 +39,8 @@ internal sealed class PatternCoverage(ScriptType scrutineeType, IReadOnlyList<st
 
     public bool TryCoverResult(bool isOk) => !Exchange(ref isOk ? ref okCovered : ref errorCovered);
 
+    public bool TryCoverEnum(string tag) => strings.Add(tag);
+
     public string DescribeMissing()
     {
         var missing = new List<string>();

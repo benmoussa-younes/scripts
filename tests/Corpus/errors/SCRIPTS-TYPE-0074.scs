@@ -1,0 +1,5 @@
+# expect: SCRIPTS-TYPE-0074 4:5
+record Item {
+    name: string,
+    name: integer
+}

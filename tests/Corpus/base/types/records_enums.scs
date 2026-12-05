@@ -1,0 +1,27 @@
+record Service {
+    name: string,
+    port: integer
+}
+
+enum Health {
+    healthy,
+    degraded,
+    down
+}
+
+let service = Service(name = "api", port = 8080)
+io.write_standard_output_line("{service.name}:{service.port}")
+let health = Health.degraded
+let label = match health {
+    Health.healthy => "ok"
+    Health.degraded => "slow"
+    Health.down => "down"
+}
+io.write_standard_output_line(label)
+let equal = service == Service(name = "api", port = 8080)
+io.write_standard_output_line("{equal}")
+let encoded = json.encode(service)?
+io.write_standard_output_line(encoded)
+io.write_standard_output_line("health={health}")
+let health_json = json.encode(health)?
+io.write_standard_output_line(health_json)

@@ -23,6 +23,8 @@ internal sealed partial class Lexer
         "let" => TokenKind.Let,
         "mutable" => TokenKind.Mutable,
         "function" => TokenKind.Function,
+        "record" => TokenKind.Record,
+        "enum" => TokenKind.Enum,
         "return" => TokenKind.Return,
         "if" => TokenKind.If,
         "else" => TokenKind.Else,

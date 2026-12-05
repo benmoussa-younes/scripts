@@ -44,7 +44,7 @@ internal static class SyntaxDepthChecker
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
         "AlternativePattern", "ResultPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
-        "ExpressionStatement",
+        "RecordField", "RecordDeclaration", "EnumDeclaration", "ExpressionStatement",
     };
 
     private static void AppendChildren(Node node, List<Node> children)
@@ -186,6 +186,15 @@ internal static class SyntaxDepthChecker
                 children.AddRange(function.Parameters);
                 AddIfPresent(children, function.ReturnType);
                 children.Add(function.Body);
+                break;
+            case RecordField field:
+                children.Add(field.Type);
+                break;
+            case RecordDeclaration record:
+                children.AddRange(record.Fields);
+                break;
+            case EnumDeclaration declaration:
+                children.AddRange(declaration.Members);
                 break;
             case ExpressionStatement expressionStatement:
                 children.Add(expressionStatement.Expression);

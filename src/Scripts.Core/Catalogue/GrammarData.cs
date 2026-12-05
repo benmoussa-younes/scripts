@@ -12,7 +12,7 @@ importDeclaration = 'import' , STRING_PLAIN , 'as' , NAME , NL ;
 
 statement      = ( letStatement | assignment | ifStatement | whileStatement | forStatement
                  | returnStatement | breakStatement | continueStatement | functionDeclaration
-                 | expressionStatement ) , ( NL | lookahead('}') | EOF ) ;
+                 | recordDeclaration | enumDeclaration | expressionStatement ) , ( NL | lookahead('}') | EOF ) ;
 visibility     = 'public' ;
 block          = '{' , { NL } , { statement } , '}' ;
 
@@ -25,6 +25,9 @@ forStatement   = 'for' , ( NAME | '_' ) , 'in' , expression , block ;
 returnStatement= 'return' , [ expression ] ;
 breakStatement = 'break' ;   continueStatement = 'continue' ;
 functionDeclaration = [ visibility ] , 'function' , NAME , '(' , [ parameters ] , ')' , [ '->' , type ] , block ;
+recordDeclaration = [ visibility ] , 'record' , NAME , '{' , [ recordField , { ',' , recordField } , [ ',' ] ] , '}' ;
+recordField     = NAME , ':' , type ;
+enumDeclaration = [ visibility ] , 'enum' , NAME , '{' , [ NAME , { ',' , NAME } , [ ',' ] ] , '}' ;
 parameters     = parameter , { ',' , parameter } , [ ',' ] ;   parameter = NAME , ':' , type ;
 
 expressionStatement = callChain , [ '?' ]  |  matchExpression ;      (* §5.7: call (optionally followed by ONE '?') or match *)

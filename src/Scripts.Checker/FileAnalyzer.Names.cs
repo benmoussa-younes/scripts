@@ -17,6 +17,42 @@ internal sealed partial class FileAnalyzer
         return null;
     }
 
+    private RecordSymbol? FindRecordSymbol(string name)
+    {
+        if (FindSymbol(name) is RecordSymbol record)
+        {
+            return record;
+        }
+
+        foreach (var info in moduleInfos.Values)
+        {
+            if (info.Records.TryGetValue(name, out var imported))
+            {
+                return imported;
+            }
+        }
+
+        return null;
+    }
+
+    private EnumSymbol? FindEnumSymbol(string name)
+    {
+        if (FindSymbol(name) is EnumSymbol item)
+        {
+            return item;
+        }
+
+        foreach (var info in moduleInfos.Values)
+        {
+            if (info.Enums.TryGetValue(name, out var imported))
+            {
+                return imported;
+            }
+        }
+
+        return null;
+    }
+
     private bool TryFindPendingDeclaration(string name, out Span declarationSpan)
     {
         for (var scope = currentScope; scope is not null; scope = scope.Parent)

@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Block lambda bodies: `(x: T) => { statements; value }` in every callback
   position, with the last expression as the value. `return` and `?` remain
   forbidden inside a lambda; the block's value is its last line.
+- `record` declarations: immutable product values with named fields,
+  named construction, field access, structural equality and JSON encoding.
+- Nullary `enum` declarations: `Type.tag` values, enum patterns and
+  exhaustive `match` coverage.
 - The policy `audit` field writes JSONL events for policy start, process
   allow/deny and environment deny.
 - End-to-end policy tests for workspace read/write, `sh` denial, symlink

@@ -261,8 +261,8 @@ public sealed class InterpreterValueSemanticsTests
                 }
                 add()
                 add()
-                let record = (value: integer) => items.append(value)
-                record(9)
+                let add_item = (value: integer) => items.append(value)
+                add_item(9)
                 return items.length()
             }
             io.write_standard_output_line("{run()}")

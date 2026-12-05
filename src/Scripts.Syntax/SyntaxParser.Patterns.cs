@@ -130,6 +130,11 @@ internal sealed partial class SyntaxParser
         switch (token.Kind)
         {
             case TokenKind.Identifier:
+                if (Fetch(position + 1).Kind == TokenKind.Dot)
+                {
+                    return ParseEnumPattern(token);
+                }
+
                 return ParseNamePattern(token);
             case TokenKind.Integer:
                 Advance();
@@ -149,6 +154,14 @@ internal sealed partial class SyntaxParser
                     ? ErrorAt(ErrorCodes.Parse0025, token, ("keyword", token.Text))
                     : Unexpected(token, "a pattern");
         }
+    }
+
+    private EnumPattern ParseEnumPattern(Token typeToken)
+    {
+        Advance();
+        Advance();
+        var (memberName, _) = ExpectName(allowWildcard: false);
+        return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text, memberName);
     }
 
     private Pattern ParseNamePattern(Token token)

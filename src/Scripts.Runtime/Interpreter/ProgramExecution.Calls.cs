@@ -8,6 +8,11 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateCallCore(CallExpression call, Scope scope)
     {
+        if (call.Target is { Kind: CallTargetKind.RecordConstructor, Record: { } record })
+        {
+            return ConstructRecord(record, call.Arguments, scope);
+        }
+
         switch (call.Callee)
         {
             case IdentifierExpression identifier:
@@ -20,6 +25,25 @@ internal sealed partial class ProgramExecution
                 return InvokeFunction(callee, EvaluateUserArguments(null, null, call.Arguments, NamesFor(callee, call.Arguments), scope));
             }
         }
+    }
+
+    private Value ConstructRecord(RecordDeclaration record, IReadOnlyList<CallArgument> arguments, Scope scope)
+    {
+        var names = record.Fields.Select(field => field.Name).ToArray();
+        var values = new Value[names.Length];
+        for (var position = 0; position < arguments.Count; position++)
+        {
+            var argument = arguments[position];
+            var index = argument.Name is null ? position : Array.IndexOf(names, argument.Name);
+            if (index < 0 || index >= values.Length)
+            {
+                throw InternalError($"unknown field {argument.Name} in record {record.Name}");
+            }
+
+            values[index] = EvaluateOwned(argument.Expression, scope);
+        }
+
+        return RecordValue.CreateUser(record.Name, names, values);
     }
 
     /// <summary>Local function value, then function of the current file, then stdlib global (DESIGN 5.3).</summary>

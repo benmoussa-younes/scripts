@@ -14,6 +14,8 @@ internal enum TokenKind
     Let,
     Mutable,
     Function,
+    Record,
+    Enum,
     Return,
     If,
     Else,

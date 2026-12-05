@@ -50,6 +50,9 @@ public static class ResultJson
             case RecordValue record:
                 WriteRecord(writer, record);
                 break;
+            case EnumValue item:
+                writer.WriteString(item.MemberName);
+                break;
             case JsonValue json:
                 WriteJsonNode(writer, json.Node);
                 break;
@@ -84,7 +87,7 @@ public static class ResultJson
     private static void WriteRecord(JsonWriter writer, RecordValue record)
     {
         writer.BeginObject();
-        foreach (var (fieldName, _) in BuiltinTypes.FieldsOf(record.TypeName))
+        foreach (var fieldName in record.FieldNames)
         {
             writer.WriteName(fieldName);
             Write(writer, record.Get(fieldName));

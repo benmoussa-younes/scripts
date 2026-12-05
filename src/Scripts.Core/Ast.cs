@@ -49,6 +49,9 @@ public enum CallTargetKind
     /// <summary>Variable, parameter or call result of function type: evaluate the callee expression.</summary>
     FunctionValue,
 
+    /// <summary>Constructor of a user record; Record is set.</summary>
+    RecordConstructor,
+
     /// <summary>Global stdlib function or module stdlib function (environment.x, path.x); Stdlib is set.</summary>
     StdlibFunction,
 
@@ -64,7 +67,8 @@ public sealed class CallTarget(
     CallTargetKind kind,
     StdlibEntry? stdlib = null,
     FunctionDeclaration? declaration = null,
-    string? moduleAlias = null)
+    string? moduleAlias = null,
+    RecordDeclaration? record = null)
 {
     public CallTargetKind Kind { get; } = kind;
 
@@ -74,6 +78,8 @@ public sealed class CallTarget(
 
     public string? ModuleAlias { get; } = moduleAlias;
 
+    public RecordDeclaration? Record { get; } = record;
+
     public override string ToString() => $"{Kind}:{Stdlib?.QualifiedName ?? Declaration?.Name ?? string.Empty}";
 }
 
@@ -81,6 +87,7 @@ public enum MemberAccessKind
 {
     Unresolved,
     RecordField,
+    EnumMember,
     ModuleConstant,
 }
 
@@ -153,8 +160,10 @@ public sealed record CallExpression(Span Span, Expression Callee, IReadOnlyList<
 
 public sealed record MemberAccessExpression(Span Span, Expression Target, string MemberName, Span MemberSpan) : Expression(Span)
 {
-    /// <summary>Filled in by the checker: record field read or module constant read (alias.CONSTANT).</summary>
+    /// <summary>Filled in by the checker: record field read, enum member or module constant read (alias.CONSTANT).</summary>
     public MemberAccessKind AccessKind { get; set; }
+
+    public string? EnumTypeName { get; set; }
 
     /// <summary>The imported module's constant declaration when AccessKind is ModuleConstant.</summary>
     public LetStatement? ConstantDeclaration { get; set; }
@@ -200,6 +209,8 @@ public sealed record AlternativePattern(Span Span, IReadOnlyList<Pattern> Altern
 
 /// <summary>ok(x) or error(x); Inner is WildcardPattern or BindingPattern.</summary>
 public sealed record ResultPattern(Span Span, bool IsOk, Pattern Inner) : Pattern(Span);
+
+public sealed record EnumPattern(Span Span, string TypeName, string MemberName) : Pattern(Span);
 
 // ---------------------------------------------------------------- statements
 
@@ -256,6 +267,24 @@ public sealed record FunctionDeclaration(
     IReadOnlyList<Parameter> Parameters,
     TypeSyntax? ReturnType,
     BlockStatement Body) : Statement(Span);
+
+public sealed record RecordField(Span Span, string Name, Span NameSpan, TypeSyntax Type) : Node(Span);
+
+public sealed record RecordDeclaration(
+    Span Span,
+    Visibility Visibility,
+    string Name,
+    Span NameSpan,
+    IReadOnlyList<RecordField> Fields) : Statement(Span);
+
+public sealed record EnumMember(Span Span, string Name, Span NameSpan) : Node(Span);
+
+public sealed record EnumDeclaration(
+    Span Span,
+    Visibility Visibility,
+    string Name,
+    Span NameSpan,
+    IReadOnlyList<EnumMember> Members) : Statement(Span);
 
 public sealed record ExpressionStatement(Span Span, Expression Expression) : Statement(Span);
 

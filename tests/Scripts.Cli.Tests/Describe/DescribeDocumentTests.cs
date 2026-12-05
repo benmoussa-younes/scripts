@@ -140,8 +140,8 @@ public sealed class DescribeDocumentTests
         Assert.Equal(LanguageTables.Keywords, Strings(document.RootElement.GetProperty("keywords")));
         Assert.Equal(LanguageTables.ReservedIdentifiers, Strings(document.RootElement.GetProperty("reserved_identifiers")));
         Assert.Equal(LanguageTables.FutureReserved, Strings(document.RootElement.GetProperty("future_reserved")));
-        Assert.Equal(21, LanguageTables.Keywords.Length);
-        Assert.Equal(7, LanguageTables.FutureReserved.Length);
+        Assert.Equal(23, LanguageTables.Keywords.Length);
+        Assert.Equal(6, LanguageTables.FutureReserved.Length);
     }
 
     [Fact]
@@ -422,8 +422,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var errorCodes = document.RootElement.GetProperty("error_codes").EnumerateArray().ToList();
 
-        Assert.Equal(195, ErrorCatalog.All.Count);
-        Assert.Equal(195, errorCodes.Count);
+        Assert.Equal(198, ErrorCatalog.All.Count);
+        Assert.Equal(198, errorCodes.Count);
         for (var errorIndex = 0; errorIndex < errorCodes.Count; errorIndex++)
         {
             var expected = ErrorCatalog.All[errorIndex];
@@ -484,7 +484,7 @@ public sealed class DescribeDocumentTests
     /// unnoticed (`docgen check` only warns and still exits 0), so the count is pinned here, with the exact rule.
     /// </summary>
     [Fact]
-    public void Suggestion_placeholders_absent_from_the_message_are_the_documented_thirty_two()
+    public void Suggestion_placeholders_absent_from_the_message_are_the_documented_thirty_three()
     {
         var placeholder = new System.Text.RegularExpressions.Regex(@"\{([a-z_][a-z0-9_]*)\}");
         var contextual = new List<string>();
@@ -500,7 +500,7 @@ public sealed class DescribeDocumentTests
                 .Where(entry => entry != ErrorCodes.Parse0059 + ":x"));
         }
 
-        Assert.Equal(32, contextual.Count);
+        Assert.Equal(33, contextual.Count);
         Assert.All(contextual, entry => Assert.Matches("^SCRIPTS-[A-Z]+-\\d{4}:[a-z_]+$", entry));
     }
 

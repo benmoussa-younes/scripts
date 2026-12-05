@@ -34,7 +34,7 @@ public static class LanguageTables
 {
     public static readonly string[] Keywords =
     [
-        "let", "mutable", "function", "return", "if", "else", "while", "for", "in", "match", "break", "continue",
+        "let", "mutable", "function", "record", "enum", "return", "if", "else", "while", "for", "in", "match", "break", "continue",
         "import", "as", "public", "private", "true", "false", "and", "or", "not",
     ];
 
@@ -42,7 +42,7 @@ public static class LanguageTables
 
     public static readonly string[] FutureReserved =
     [
-        "async", "await", "struct", "enum", "type", "try", "catch",
+        "async", "await", "struct", "type", "try", "catch",
     ];
 
     public static bool IsKeyword(string text) => Array.IndexOf(Keywords, text) >= 0;

@@ -20,6 +20,12 @@ internal sealed partial class FileAnalyzer
                 case FunctionDeclaration function:
                     HoistFunction(function, declaredNames);
                     break;
+                case RecordDeclaration record:
+                    HoistRecord(record, declaredNames);
+                    break;
+                case EnumDeclaration item:
+                    HoistEnum(item, declaredNames);
+                    break;
                 case LetStatement { Name: not "_" } letStatement:
                     HoistLetName(letStatement, declaredNames);
                     break;
@@ -60,6 +66,44 @@ internal sealed partial class FileAnalyzer
         exports.Functions[function.Name] = symbol;
     }
 
+    private void HoistRecord(RecordDeclaration declaration, Dictionary<string, (Span Span, string Kind)> declaredNames)
+    {
+        CheckNameIsDeclarable(declaration.Name, declaration.NameSpan);
+        var symbol = new RecordSymbol(declaration);
+        if (declaredNames.TryGetValue(declaration.Name, out var first))
+        {
+            ReportShadowing(declaration.Name, first.Span, declaration.NameSpan, first.Kind);
+            return;
+        }
+
+        declaredNames[declaration.Name] = (declaration.NameSpan, "record");
+        hoistedScope.Symbols[declaration.Name] = symbol;
+        exports.Records[declaration.Name] = symbol;
+    }
+
+    private void HoistEnum(EnumDeclaration declaration, Dictionary<string, (Span Span, string Kind)> declaredNames)
+    {
+        CheckNameIsDeclarable(declaration.Name, declaration.NameSpan);
+        var symbol = new EnumSymbol(declaration);
+        if (declaredNames.TryGetValue(declaration.Name, out var first))
+        {
+            ReportShadowing(declaration.Name, first.Span, declaration.NameSpan, first.Kind);
+            return;
+        }
+
+        declaredNames[declaration.Name] = (declaration.NameSpan, "enum");
+        hoistedScope.Symbols[declaration.Name] = symbol;
+        exports.Enums[declaration.Name] = symbol;
+        var tags = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in declaration.Members)
+        {
+            if (!tags.Add(member.Name))
+            {
+                Report(ErrorCodes.Type0075, member.NameSpan, ("tag", member.Name), ("enum", declaration.Name));
+            }
+        }
+    }
+
     private void HoistLetName(LetStatement letStatement, Dictionary<string, (Span Span, string Kind)> declaredNames)
     {
         CheckNameIsDeclarable(letStatement.Name, letStatement.NameSpan);
@@ -76,9 +120,31 @@ internal sealed partial class FileAnalyzer
         }
     }
 
+    private void ResolveRecordFields()
+    {
+        foreach (var symbol in hoistedScope.Symbols.Values.OfType<RecordSymbol>())
+        {
+            var fields = new List<(string Name, ScriptType Type)>();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var field in symbol.Declaration.Fields)
+            {
+                if (!names.Add(field.Name))
+                {
+                    Report(ErrorCodes.Type0074, field.NameSpan, ("field", field.Name), ("record", symbol.Name));
+                    continue;
+                }
+
+                fields.Add((field.Name, ResolveType(field.Type, unitAllowed: false)));
+            }
+
+            symbol.Fields = fields;
+        }
+    }
+
     /// <summary>Phase B: constants (every let of a module) are typed in order, before function bodies, so functions see them regardless of order.</summary>
     private void DeclareConstants()
     {
+        ResolveRecordFields();
         currentScope = constantsScope;
         var constantLets = file.Program.Statements
             .OfType<LetStatement>()

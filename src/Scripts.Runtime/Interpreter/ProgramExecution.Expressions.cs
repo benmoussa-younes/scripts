@@ -181,6 +181,11 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateMemberAccess(MemberAccessExpression member, Scope scope)
     {
+        if (member.AccessKind == MemberAccessKind.EnumMember)
+        {
+            return new EnumValue(member.EnumTypeName ?? throw InternalError("enum member without a type"), member.MemberName);
+        }
+
         if (member.Target is IdentifierExpression qualifier
             && scope.FileEnvironment.Imports.TryGetValue(qualifier.Name, out var module))
         {

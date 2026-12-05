@@ -377,27 +377,39 @@ public sealed class ResultValue : Value
 public sealed class RecordValue : Value
 {
     private readonly Value[] fieldValues;
+    private readonly IReadOnlyList<string> fieldNames;
+    private readonly bool structural;
 
     public RecordValue(string typeName, params Value[] fieldValues)
+        : this(typeName, BuiltinTypes.FieldsOf(typeName).Select(field => field.Name).ToArray(), fieldValues, structural: false)
     {
-        var fields = BuiltinTypes.FieldsOf(typeName);
-        if (fields.Count != fieldValues.Length)
+    }
+
+    public static RecordValue CreateUser(string typeName, IReadOnlyList<string> fieldNames, Value[] fieldValues) =>
+        new(typeName, fieldNames, fieldValues, structural: true);
+
+    private RecordValue(string typeName, IReadOnlyList<string> fieldNames, Value[] fieldValues, bool structural)
+    {
+        if (fieldNames.Count != fieldValues.Length)
         {
-            throw new ArgumentException($"{typeName} expects {fields.Count} fields, {fieldValues.Length} given", nameof(fieldValues));
+            throw new ArgumentException($"{typeName} expects {fieldNames.Count} fields, {fieldValues.Length} given", nameof(fieldValues));
         }
 
         TypeName = typeName;
+        this.fieldNames = fieldNames;
         this.fieldValues = fieldValues;
+        this.structural = structural;
     }
 
     public string TypeName { get; }
 
+    public IReadOnlyList<string> FieldNames => fieldNames;
+
     public Value Get(string fieldName)
     {
-        var fields = BuiltinTypes.FieldsOf(TypeName);
-        for (var index = 0; index < fields.Count; index++)
+        for (var index = 0; index < fieldNames.Count; index++)
         {
-            if (fields[index].Name == fieldName)
+            if (fieldNames[index] == fieldName)
             {
                 return fieldValues[index];
             }
@@ -418,12 +430,63 @@ public sealed class RecordValue : Value
             copies[index] = fieldValues[index].DeepCopy();
         }
 
-        return new RecordValue(TypeName, copies);
+        return new RecordValue(TypeName, fieldNames, copies, structural);
     }
 
-    public override bool Equals(object? other) => ReferenceEquals(this, other);
+    public override bool Equals(object? other)
+    {
+        if (!structural)
+        {
+            return ReferenceEquals(this, other);
+        }
 
-    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+        if (other is not RecordValue record || record.TypeName != TypeName || record.fieldNames.Count != fieldNames.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < fieldNames.Count; index++)
+        {
+            if (record.fieldNames[index] != fieldNames[index] || !record.fieldValues[index].Equals(fieldValues[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public override int GetHashCode()
+    {
+        if (!structural)
+        {
+            return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+        }
+
+        var hash = new HashCode();
+        hash.Add(TypeName, StringComparer.Ordinal);
+        for (var index = 0; index < fieldNames.Count; index++)
+        {
+            hash.Add(fieldNames[index], StringComparer.Ordinal);
+            hash.Add(fieldValues[index]);
+        }
+
+        return hash.ToHashCode();
+    }
+}
+
+public sealed class EnumValue(string typeName, string memberName) : Value
+{
+    public string TypeName { get; } = typeName;
+
+    public string MemberName { get; } = memberName;
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) =>
+        other is EnumValue value && value.TypeName == TypeName && value.MemberName == MemberName;
+
+    public override int GetHashCode() => HashCode.Combine(TypeName, MemberName);
 }
 
 /// <summary>
