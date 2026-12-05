@@ -17,7 +17,7 @@ internal sealed partial class ProgramExecution
         {
             var text = Evaluate(call.Arguments[0].Expression, scope) as StringValue
                 ?? throw InternalError("from_json expects a string");
-            return RecordJson.Decode(text.Text, jsonRecord);
+            return RecordJson.Decode(text.Text, jsonRecord, program);
         }
 
         switch (call.Callee)

@@ -91,6 +91,7 @@ public enum MemberAccessKind
     Unresolved,
     RecordField,
     EnumMember,
+    EnumType,
     ModuleConstant,
 }
 

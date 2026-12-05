@@ -265,7 +265,8 @@ internal sealed partial class FileAnalyzer
 
     private void CheckEnumPattern(EnumPattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
     {
-        if (scrutineeType is not EnumType enumType || !string.Equals(enumType.Name, pattern.TypeName, StringComparison.Ordinal))
+        var patternEnumName = pattern.TypeName[(pattern.TypeName.LastIndexOf('.') + 1)..];
+        if (scrutineeType is not EnumType enumType || !string.Equals(enumType.Name, patternEnumName, StringComparison.Ordinal))
         {
             Report(ErrorCodes.Type0025, pattern.Span, ("found", $"enum {pattern.TypeName}"), ("expected", scrutineeType.ToString()));
             return;

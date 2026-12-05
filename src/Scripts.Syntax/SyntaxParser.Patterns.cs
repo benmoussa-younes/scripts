@@ -195,8 +195,15 @@ internal sealed partial class SyntaxParser
     {
         Advance();
         Advance();
-        var (memberName, _) = ExpectName(allowWildcard: false);
-        return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text, memberName);
+        var (secondName, _) = ExpectName(allowWildcard: false);
+        if (Current.Kind == TokenKind.Dot)
+        {
+            Advance();
+            var (memberName, _) = ExpectName(allowWildcard: false);
+            return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text + "." + secondName, memberName);
+        }
+
+        return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text, secondName);
     }
 
     private Pattern ParseNamePattern(Token token)

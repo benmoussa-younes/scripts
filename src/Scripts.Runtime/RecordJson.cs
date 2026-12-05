@@ -8,13 +8,14 @@ namespace Scripts.Runtime;
 
 internal static class RecordJson
 {
-    public static Value Decode(string text, RecordDeclaration record)
+    public static Value Decode(string text, RecordDeclaration record, LoadedProgram program)
     {
-        if (record.ResolvedFieldTypes is not { } fieldTypes)
-        {
-            return Failure("not_encodable", record.Name, "the record fields are not resolved");
-        }
-
+        var records = program.AllFilesInLoadOrder()
+            .SelectMany(file => file.Program.Statements.OfType<RecordDeclaration>())
+            .ToDictionary(item => item.Name, StringComparer.Ordinal);
+        var enums = program.AllFilesInLoadOrder()
+            .SelectMany(file => file.Program.Statements.OfType<EnumDeclaration>())
+            .ToDictionary(item => item.Name, StringComparer.Ordinal);
         var bytes = Encoding.UTF8.GetBytes(text);
         var parsed = JsonDataReader.ReadNode(bytes, Limits.MaximumValueDepth);
         if (parsed.IsFailure)
@@ -24,31 +25,52 @@ internal static class RecordJson
                 : Failure("invalid_syntax", string.Empty, "the text is not a valid JSON document");
         }
 
-        var root = parsed.Value;
-        if (root.Kind != DataNodeKind.Map)
+        if (!TryDecodeRecord(parsed.Value, record, records, enums, out var decoded))
         {
-            return Failure("invalid_format", record.Name, "the JSON document must be an object");
+            return Failure("invalid_format", record.Name, "the JSON document does not match the record");
+        }
+
+        return ResultValue.Ok(decoded);
+    }
+
+    private static bool TryDecodeRecord(
+        DataNode node,
+        RecordDeclaration record,
+        IReadOnlyDictionary<string, RecordDeclaration> records,
+        IReadOnlyDictionary<string, EnumDeclaration> enums,
+        out Value value)
+    {
+        value = UnitValue.Instance;
+        if (node.Kind != DataNodeKind.Map || record.ResolvedFieldTypes is not { } fieldTypes)
+        {
+            return false;
         }
 
         var names = record.Fields.Select(field => field.Name).ToArray();
         var values = new Value[names.Length];
         for (var index = 0; index < names.Length; index++)
         {
-            if (!root.TryGetProperty(names[index], out var node) || node is null)
+            if (!node.TryGetProperty(names[index], out var fieldNode) || fieldNode is null)
             {
-                return Failure("invalid_format", names[index], "a required field is missing");
+                return false;
             }
 
-            if (!TryConvert(node, fieldTypes[index], out values[index]))
+            if (!TryConvert(fieldNode, fieldTypes[index], records, enums, out values[index]))
             {
-                return Failure("invalid_format", names[index], "the field has the wrong JSON shape");
+                return false;
             }
         }
 
-        return ResultValue.Ok(RecordValue.CreateUser(record.Name, names, values));
+        value = RecordValue.CreateUser(record.Name, names, values);
+        return true;
     }
 
-    private static bool TryConvert(DataNode node, ScriptType type, out Value value)
+    private static bool TryConvert(
+        DataNode node,
+        ScriptType type,
+        IReadOnlyDictionary<string, RecordDeclaration> records,
+        IReadOnlyDictionary<string, EnumDeclaration> enums,
+        out Value value)
     {
         value = UnitValue.Instance;
         switch (type)
@@ -102,7 +124,7 @@ internal static class RecordJson
                 var items = new List<Value>(node.Items.Count);
                 foreach (var item in node.Items)
                 {
-                    if (!TryConvert(item, list.Element, out var itemValue))
+                    if (!TryConvert(item, list.Element, records, enums, out var itemValue))
                     {
                         return false;
                     }
@@ -121,7 +143,7 @@ internal static class RecordJson
                 var table = new MapValue();
                 foreach (var property in node.Properties)
                 {
-                    if (!TryConvert(property.Value, map.Value, out var propertyValue))
+                    if (!TryConvert(property.Value, map.Value, records, enums, out var propertyValue))
                     {
                         return false;
                     }
@@ -131,6 +153,20 @@ internal static class RecordJson
 
                 value = table;
                 return true;
+            case RecordType recordType:
+                return records.TryGetValue(recordType.Name, out var nested)
+                    && TryDecodeRecord(node, nested, records, enums, out value);
+            case EnumType enumType:
+                if (node.Kind == DataNodeKind.Scalar
+                    && node.Value.TryGetText(out var tag)
+                    && enums.TryGetValue(enumType.Name, out var declaration)
+                    && declaration.Members.Any(member => member.Name == tag))
+                {
+                    value = new EnumValue(enumType.Name, tag!);
+                    return true;
+                }
+
+                return false;
             default:
                 return false;
         }

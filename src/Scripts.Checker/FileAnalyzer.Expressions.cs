@@ -646,6 +646,24 @@ internal sealed partial class FileAnalyzer
             fieldVariable.ReadMembers.Add(member.MemberName);
         }
 
+        if (targetType is EnumType enumType && FindEnumSymbol(enumType.Name) is { } enumTarget)
+        {
+            if (!enumTarget.Tags.Contains(member.MemberName, StringComparer.Ordinal))
+            {
+                Report(
+                    ErrorCodes.Type0076,
+                    member.MemberSpan,
+                    ("tag", member.MemberName),
+                    ("enum", enumType.Name),
+                    ("available", string.Join(", ", enumTarget.Tags)));
+                return ErrorType.Instance;
+            }
+
+            member.AccessKind = MemberAccessKind.EnumMember;
+            member.EnumTypeName = enumType.Name;
+            return new EnumType(enumType.Name);
+        }
+
         if (targetType is RecordType recordType)
         {
             var record = FindRecordSymbol(recordType.Name);
@@ -704,6 +722,19 @@ internal sealed partial class FileAnalyzer
 
     private ScriptType TypeOfModuleMember(MemberAccessExpression member, AliasSymbol alias)
     {
+        if (alias.Info.Enums.TryGetValue(member.MemberName, out var enumSymbol))
+        {
+            if (enumSymbol.Declaration.Visibility == Visibility.Private)
+            {
+                ReportPrivateMember(member.MemberName, member.MemberSpan, alias);
+                return ErrorType.Instance;
+            }
+
+            member.AccessKind = MemberAccessKind.EnumType;
+            member.EnumTypeName = enumSymbol.Name;
+            return new EnumType(enumSymbol.Name);
+        }
+
         if (alias.Info.Constants.TryGetValue(member.MemberName, out var constant))
         {
             if (constant.Declaration?.Visibility == Visibility.Private)

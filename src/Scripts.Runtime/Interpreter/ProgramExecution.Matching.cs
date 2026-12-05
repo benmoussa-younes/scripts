@@ -111,8 +111,9 @@ internal sealed partial class ProgramExecution
                     && result.IsOk == resultPattern.IsOk
                     && TryMatch(resultPattern.Inner, result.Payload, scope, ref armScope);
             case EnumPattern enumPattern:
+                var enumName = enumPattern.TypeName[(enumPattern.TypeName.LastIndexOf('.') + 1)..];
                 return value is EnumValue item
-                    && item.TypeName == enumPattern.TypeName
+                    && item.TypeName == enumName
                     && item.MemberName == enumPattern.MemberName;
             case RecordPattern recordPattern:
                 if (value is not RecordValue record || record.TypeName != recordPattern.TypeName)
