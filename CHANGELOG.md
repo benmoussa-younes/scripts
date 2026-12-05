@@ -27,12 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exhaustive `match` coverage.
 - Record patterns: `Service { name, port }` binds the named fields in a `match`.
 - `Service.from_json(text)`: decodes a JSON object into a record with primitive,
-  list and string-keyed map fields; missing or mistyped fields return
-  `error(invalid_format)`. Nested records and `let` destructuring remain deferred.
+  list, string-keyed map and nested record/enum fields; missing or mistyped
+  fields return `error(invalid_format)`. `let` record destructuring is also
+  supported.
 - `bytes`: an immutable binary value with `length`, `get_at_index`, `slice`,
-  strict UTF-8 `to_string`, `to_hex`, `sha256` and `string.to_bytes`, plus
-  `filesystem.read_bytes` and `filesystem.write_bytes`. There is no bytes
-  literal; binary data is created from text or read from a file.
+  strict UTF-8 `to_string`, `to_hex`, `sha256`, `hmac_sha256`,
+  `constant_time_equal` and `string.to_bytes`, plus `filesystem.read_bytes` and
+  `filesystem.write_bytes`. There is no bytes literal; binary data is created
+  from text or read from a file.
+- Module-qualified enum values and patterns (`lib.Health.healthy`).
+- A doctest gate runs every catalogue example against the published binary.
+- `docs/agents.md`, a compact guide for agent-generated scripts.
 - The policy `audit` field writes JSONL events for policy start, process
   allow/deny and environment deny.
 - End-to-end policy tests for workspace read/write, `sh` denial, symlink

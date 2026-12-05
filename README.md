@@ -198,6 +198,7 @@ filesystem corpus is generated at test time.
 
 - [`AGENTS.md`](AGENTS.md): how the repository is built, tested and released.
 - [`docs/policy.md`](docs/policy.md): the capability policy schema and its limits.
+- [`docs/agents.md`](docs/agents.md): the compact guide for agent-generated scripts.
 - [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
 - `scripts describe --format json`: the complete language and standard library.
 - `scripts explain <file>`: an explanation of one script.
