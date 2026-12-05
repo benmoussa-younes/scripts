@@ -224,6 +224,8 @@ internal sealed partial class FileAnalyzer
                     CheckHoistedFunction(function);
                     break;
                 case LetStatement:
+                case RecordDeclaration:
+                case EnumDeclaration:
                     break;
                 default:
                     Report(ErrorCodes.Module0008, statement.Span);
