@@ -42,7 +42,7 @@ internal sealed partial class ProgramExecution
                 case ContinueStatement:
                     return ExecutionStatus.Continue;
                 case FunctionDeclaration declaration:
-                    scope.Declare(declaration.Name, new Binding(new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, scope), false));
+                    scope.Declare(declaration.Name, new Binding(new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, scope, declaration), false));
                     return ExecutionStatus.Normal;
                 case RecordDeclaration:
                 case EnumDeclaration:

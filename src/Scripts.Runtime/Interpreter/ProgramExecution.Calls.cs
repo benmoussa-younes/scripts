@@ -81,6 +81,13 @@ internal sealed partial class ProgramExecution
             return cachedValue;
         }
 
+        if (call.Target is { Kind: CallTargetKind.UserFunction, Declaration: { } declaration }
+            && scope.FileEnvironment.Functions.TryGetValue(name, out var direct)
+            && ReferenceEquals(direct.Declaration, declaration))
+        {
+            return InvokeFunction(direct, EvaluateUserArguments(null, null, call.Arguments, NamesFor(direct, call.Arguments), scope));
+        }
+
         var function = FindVisibleFunction(name, scope);
         if (function is not null)
         {

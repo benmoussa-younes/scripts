@@ -245,7 +245,7 @@ internal sealed partial class ProgramExecution(
                 if (statement is FunctionDeclaration declaration)
                 {
                     environment.Functions[declaration.Name] =
-                        new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, environment.ConstantScope);
+                        new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, environment.ConstantScope, declaration);
                 }
             }
 
