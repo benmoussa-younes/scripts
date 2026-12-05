@@ -206,6 +206,20 @@ internal sealed partial class FileAnalyzer
             {
                 return TypeOfStandardModuleCall(call, member, targetIdentifier.Name);
             }
+
+            if (symbol is RecordSymbol record && member.MemberName == "from_json")
+            {
+                var signature = new CallSignature(
+                    record.Name + ".from_json",
+                    [ScriptTypes.String],
+                    ["text"],
+                    new ResultType(new RecordType(record.Name), new NamedType("error")),
+                    record.Name + ".from_json(text: string) -> result<" + record.Name + ", error>");
+                call.Target = new CallTarget(CallTargetKind.RecordFromJson, record: record.Declaration);
+                return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
+                    ? CheckSignatureCall(signature, new TypeBindings(), bound, ClosingParenthesisOf(call), call.Span)
+                    : ErrorType.Instance;
+            }
         }
 
         var receiverType = TypeOf(member.Target, null);

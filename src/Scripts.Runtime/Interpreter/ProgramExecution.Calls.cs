@@ -13,6 +13,13 @@ internal sealed partial class ProgramExecution
             return ConstructRecord(record, call.Arguments, scope);
         }
 
+        if (call.Target is { Kind: CallTargetKind.RecordFromJson, Record: { } jsonRecord })
+        {
+            var text = Evaluate(call.Arguments[0].Expression, scope) as StringValue
+                ?? throw InternalError("from_json expects a string");
+            return RecordJson.Decode(text.Text, jsonRecord);
+        }
+
         switch (call.Callee)
         {
             case IdentifierExpression identifier:

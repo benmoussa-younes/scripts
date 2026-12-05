@@ -44,7 +44,7 @@ internal static class SyntaxDepthChecker
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
         "AlternativePattern", "ResultPattern", "RecordPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
-        "RecordField", "RecordDeclaration", "EnumDeclaration", "ExpressionStatement",
+        "RecordField", "RecordDeclaration", "EnumDeclaration", "DestructuringLetStatement", "ExpressionStatement",
     };
 
     private static void AppendChildren(Node node, List<Node> children)
@@ -195,6 +195,10 @@ internal static class SyntaxDepthChecker
                 break;
             case RecordDeclaration record:
                 children.AddRange(record.Fields);
+                break;
+            case DestructuringLetStatement destructuring:
+                children.Add(destructuring.Pattern);
+                children.Add(destructuring.Initializer);
                 break;
             case EnumDeclaration declaration:
                 children.AddRange(declaration.Members);

@@ -179,13 +179,21 @@ internal sealed partial class SyntaxParser
         }
     }
 
-    private LetStatement ParseLet(int start, Visibility visibility)
+    private Statement ParseLet(int start, Visibility visibility)
     {
         Advance();
         Span? mutableSpan = null;
         if (Current.Kind == TokenKind.Mutable)
         {
             mutableSpan = SpanOf(Advance());
+        }
+
+        if (Current.Kind == TokenKind.Identifier && Fetch(position + 1).Kind == TokenKind.LeftBrace)
+        {
+            var pattern = ParseRecordPattern(Current);
+            Expect(TokenKind.Equal, "`=`");
+            var destructured = ParseExpression();
+            return new DestructuringLetStatement(SpanFrom(start), visibility, pattern, destructured);
         }
 
         var (name, nameSpan) = ExpectName(allowWildcard: true);

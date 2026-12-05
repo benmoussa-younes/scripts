@@ -26,7 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nullary `enum` declarations: `Type.tag` values, enum patterns and
   exhaustive `match` coverage.
 - Record patterns: `Service { name, port }` binds the named fields in a `match`.
-  Record destructuring in `let` and record JSON decoding remain deferred.
+- `Service.from_json(text)`: decodes a JSON object into a record with primitive,
+  list and string-keyed map fields; missing or mistyped fields return
+  `error(invalid_format)`. Nested records and `let` destructuring remain deferred.
 - The policy `audit` field writes JSONL events for policy start, process
   allow/deny and environment deny.
 - End-to-end policy tests for workspace read/write, `sh` denial, symlink

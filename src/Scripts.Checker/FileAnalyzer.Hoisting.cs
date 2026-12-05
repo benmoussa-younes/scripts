@@ -138,6 +138,7 @@ internal sealed partial class FileAnalyzer
             }
 
             symbol.Fields = fields;
+            symbol.Declaration.ResolvedFieldTypes = fields.Select(field => field.Type).ToArray();
         }
     }
 

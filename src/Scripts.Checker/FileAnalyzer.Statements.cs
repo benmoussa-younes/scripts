@@ -66,10 +66,71 @@ internal sealed partial class FileAnalyzer
             case FunctionDeclaration function:
                 CheckFunctionStatement(function, isFileLevel);
                 return Flow.Continues;
+            case DestructuringLetStatement destructuring:
+                CheckDestructuringLet(destructuring);
+                return Flow.Continues;
             case ExpressionStatement expressionStatement:
                 return CheckExpressionStatement(expressionStatement);
             default:
                 return Flow.Continues;
+        }
+    }
+
+    private void CheckDestructuringLet(DestructuringLetStatement statement)
+    {
+        var initializerType = TypeOf(statement.Initializer, null);
+        if (initializerType is ErrorType)
+        {
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        if (initializerType is not RecordType recordType)
+        {
+            Report(ErrorCodes.Type0025, statement.Pattern.Span, ("found", $"record {statement.Pattern.TypeName}"), ("expected", initializerType.ToString()));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        if (!string.Equals(recordType.Name, statement.Pattern.TypeName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, statement.Pattern.Span, ("found", $"record {statement.Pattern.TypeName}"), ("expected", recordType.ToString()));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        var record = FindRecordSymbol(recordType.Name);
+        if (record is null)
+        {
+            Report(ErrorCodes.Type0001, statement.Pattern.Span, ("name", recordType.Name));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        foreach (var field in statement.Pattern.Fields)
+        {
+            var fieldType = record.Fields.FirstOrDefault(candidate => candidate.Name == field.Name).Type;
+            if (fieldType is null)
+            {
+                Report(
+                    ErrorCodes.Type0009,
+                    field.Span,
+                    ("field", field.Name),
+                    ("type", record.Name),
+                    ("available", string.Join(", ", record.Fields.Select(candidate => candidate.Name))));
+                DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, ErrorType.Instance, null);
+                continue;
+            }
+
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, fieldType, null);
+        }
+    }
+
+    private void DeclareErrorBindings(RecordPattern pattern)
+    {
+        foreach (var field in pattern.Fields)
+        {
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, ErrorType.Instance, null);
         }
     }
 

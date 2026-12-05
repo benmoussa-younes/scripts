@@ -25,6 +25,8 @@ internal sealed partial class ProgramExecution
                         : ExecutionStatus.Return;
                 case LetStatement letStatement:
                     return ExecuteLet(letStatement, scope);
+                case DestructuringLetStatement destructuring:
+                    return ExecuteDestructuringLet(destructuring, scope);
                 case AssignmentStatement assignment:
                     return ExecuteAssignment(assignment, scope);
                 case IfStatement ifStatement:
@@ -97,6 +99,22 @@ internal sealed partial class ProgramExecution
         }
 
         return false;
+    }
+
+    private ExecutionStatus ExecuteDestructuringLet(DestructuringLetStatement statement, Scope scope)
+    {
+        var value = Evaluate(statement.Initializer, scope);
+        if (value is not RecordValue record)
+        {
+            throw InternalError("destructuring a value that is not a record");
+        }
+
+        foreach (var field in statement.Pattern.Fields)
+        {
+            scope.Declare(field.Name, new Binding(record.Get(field.Name), false));
+        }
+
+        return ExecutionStatus.Normal;
     }
 
     private ExecutionStatus ExecuteLet(LetStatement letStatement, Scope scope)

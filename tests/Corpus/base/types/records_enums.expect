@@ -5,5 +5,7 @@ true
 {"name":"api","port":8080}
 api at 8080
 health=degraded
+web:443:a
+missing:invalid_format
 "degraded"
 exit: 0

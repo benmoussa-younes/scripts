@@ -52,6 +52,9 @@ public enum CallTargetKind
     /// <summary>Constructor of a user record; Record is set.</summary>
     RecordConstructor,
 
+    /// <summary>Service.from_json(text); Record is set.</summary>
+    RecordFromJson,
+
     /// <summary>Global stdlib function or module stdlib function (environment.x, path.x); Stdlib is set.</summary>
     StdlibFunction,
 
@@ -279,7 +282,10 @@ public sealed record RecordDeclaration(
     Visibility Visibility,
     string Name,
     Span NameSpan,
-    IReadOnlyList<RecordField> Fields) : Statement(Span);
+    IReadOnlyList<RecordField> Fields) : Statement(Span)
+{
+    public IReadOnlyList<ScriptType>? ResolvedFieldTypes { get; set; }
+}
 
 public sealed record EnumMember(Span Span, string Name, Span NameSpan) : Node(Span);
 
@@ -289,6 +295,8 @@ public sealed record EnumDeclaration(
     string Name,
     Span NameSpan,
     IReadOnlyList<EnumMember> Members) : Statement(Span);
+
+public sealed record DestructuringLetStatement(Span Span, Visibility Visibility, RecordPattern Pattern, Expression Initializer) : Statement(Span);
 
 public sealed record ExpressionStatement(Span Span, Expression Expression) : Statement(Span);
 

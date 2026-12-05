@@ -27,5 +27,14 @@ let described = match service {
 }
 io.write_standard_output_line(described)
 io.write_standard_output_line("health={health}")
+record Config { name: string, port: integer, tags: list<string> }
+let config = Config(name = "web", port = 443, tags = ["a", "b"])
+let config_text = json.encode(config)?
+let decoded = Config.from_json(config_text)?
+io.write_standard_output_line("{decoded.name}:{decoded.port}:{decoded.tags[0]}")
+match Config.from_json(json.encode({"name": json.from_string("web")})?) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(e) => io.write_standard_output_line("missing:{e.kind}")
+}
 let health_json = json.encode(health)?
 io.write_standard_output_line(health_json)

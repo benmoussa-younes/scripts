@@ -143,6 +143,9 @@ public static class ProgramExplainer
                 case FunctionDeclaration function:
                     ExplainFunction(function, depth);
                     break;
+                case DestructuringLetStatement destructuring:
+                    Emit(depth, "let", "destructures " + Describe(destructuring.Initializer), destructuring.Span);
+                    break;
                 case RecordDeclaration record:
                     Emit(depth, "record", "declares the record `" + record.Name + "` with " + record.Fields.Count + " field(s)", record.Span);
                     break;
