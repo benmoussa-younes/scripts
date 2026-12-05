@@ -54,7 +54,8 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
         var localNames = names;
         for (var position = count - 1; position >= 0; position--)
         {
-            if (string.Equals(localNames![position], name, StringComparison.Ordinal))
+            if (ReferenceEquals(localNames![position], name)
+                || string.Equals(localNames[position], name, StringComparison.Ordinal))
             {
                 binding = bindings![position];
                 return true;
