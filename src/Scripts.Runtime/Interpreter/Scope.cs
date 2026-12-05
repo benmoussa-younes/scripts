@@ -70,9 +70,25 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
     {
         for (var scope = this; scope is not null; scope = scope.Parent)
         {
-            if (scope.TryGetLocal(name, out var binding))
+            if (scope.index is not null)
             {
-                return binding;
+                if (scope.index.TryGetValue(name, out var indexed))
+                {
+                    return indexed;
+                }
+
+                continue;
+            }
+
+            var localNames = scope.names;
+            var localBindings = scope.bindings;
+            for (var position = scope.count - 1; position >= 0; position--)
+            {
+                if (ReferenceEquals(localNames![position], name)
+                    || string.Equals(localNames[position], name, StringComparison.Ordinal))
+                {
+                    return localBindings![position];
+                }
             }
         }
 
