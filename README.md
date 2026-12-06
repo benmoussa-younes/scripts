@@ -205,6 +205,7 @@ filesystem corpus is generated at test time.
 - [`docs/agents.md`](docs/agents.md): the compact guide for agent-generated scripts.
 - [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
 - [`docs/governance.md`](docs/governance.md): the compatibility promise, the deprecation policy and the release checklist.
+- [`docs/compatibility.md`](docs/compatibility.md): the released lines, their schema versions and the runtime dependencies.
 - [`docs/crypto.md`](docs/crypto.md): the crypto allowlist, the `secret` type and the native dependencies.
 - [`docs/security-audit-crypto.md`](docs/security-audit-crypto.md): the recorded crypto security audit.
 - `scripts describe --format json`: the complete language and standard library.
