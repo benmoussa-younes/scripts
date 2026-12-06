@@ -259,6 +259,11 @@ public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statemen
             {
                 return true;
             }
+
+            if (statements[position] is DestructuringLetStatement)
+            {
+                return true;
+            }
         }
 
         return false;

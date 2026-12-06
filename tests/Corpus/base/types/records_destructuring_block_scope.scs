@@ -1,0 +1,27 @@
+record Service {
+    name: string,
+    port: integer
+}
+
+let service = Service(name = "api", port = 8080)
+let mutable observed = ""
+if service.port > 0 {
+    let Service { name, port } = service
+    io.write_standard_output_line("if:{name}:{port}")
+    observed = name
+}
+io.write_standard_output_line("after-if:{observed}")
+for index in range(0, 2) {
+    let Service { name, port } = service
+    io.write_standard_output_line("for:{index}:{name}:{port}")
+}
+let mutable total = 0
+while total < 2 {
+    let Service { name, port } = service
+    io.write_standard_output_line("while:{name}:{port}")
+    total += 1
+}
+match service {
+    Service { name, port } => io.write_standard_output_line("match:{name}:{port}")
+}
+io.write_standard_output_line("done")
