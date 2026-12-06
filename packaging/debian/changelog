@@ -1,3 +1,11 @@
+scripts (0.5.1) unstable; urgency=medium
+
+  * Fix the Debian changelog date. v0.5.0 was tagged but not released because
+    lintian rejected the duplicate date; 0.5.1 is the first published 0.5
+    release.
+
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Sun, 06 Dec 2026 19:00:00 +0000
+
 scripts (0.5.0) unstable; urgency=medium
 
   * An allowlisted `crypto` module: SHA-384/512, SHA3, HMAC, HKDF,
