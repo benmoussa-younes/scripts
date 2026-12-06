@@ -1,5 +1,5 @@
 Package: scripts
-Version: 0.5.1
+Version: 0.6.0
 Section: utils
 Priority: optional
 Architecture: amd64
@@ -11,7 +11,7 @@ Description: typed scripting language with a native interpreter
  in a single native binary (Native AOT, .NET 10); it needs no .NET runtime.
  .
  It provides a static checker, a frozen standard library
- (filesystem, processes, environment), typed errors
+ (filesystem, processes, environment, HTTP), typed errors
  (result<T,E>) and a machine description (scripts describe --format json).
  .
  This package installs the /usr/bin/scripts executable (amd64 architecture).

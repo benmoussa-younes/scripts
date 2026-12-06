@@ -5,6 +5,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- `http`: a typed HTTP/1.1 client — `http.new_request`, `http.header`,
+  `http.request`, `http.get`, `http.post` and the `http_request` copy methods,
+  with the `http_request`, `http_header` and `http_response` records and nine
+  `http_error` kinds. A run without a profile, or a host and port outside the
+  policy, is `network_denied` before any socket is opened.
+- The `network` policy object (schema 1): an exact host/port allowlist, DNS
+  pinned at policy load with non-public address refusal, a TLS 1.2 floor with
+  1.3 opt-in, connect and total timeouts, a response body bound, redirects with
+  cross-host off by default, and no proxy. Landlock TCP port rules (ABI 4) and
+  a split seccomp filter enforce the kernel layer.
+- `process.run_script` and `process.run_script_inherit`: a `.scs` child run by
+  the same binary with the parent's validated policy carried in an inherited
+  descriptor — no policy file re-read, no DNS, `${workspace}` pinned, captured
+  or inherited streams, and an inherited audit descriptor.
+- The launch guard: under a policy, a program under `/proc`, a launcher, the
+  dynamic loader, libc, a shebang program or an ELF with a launcher
+  `PT_INTERP` is refused; the `process` error kinds `launcher_refused` and
+  `script_launcher_refused`.
+- The `process` error category and `SCRIPTS-PROCESS-0001`; the CLI
+  `SCRIPTS-CLI-0018` when `--profile` and the internal inherited-policy
+  descriptor are combined.
+- `release.scs next` refuses to rename a released Debian changelog entry or a
+  released CHANGELOG section; the operator writes the new entries by hand.
+
+### Changed
+
+- **Breaking:** a literal launcher, interpreter, loader or libc basename in
+  `process.run`, `process.spawn`, `process.run_inherit`, the pipeline stages or
+  `parallel.run_all` is now the `SCRIPTS-PROCESS-0001` error at check time;
+  `SCRIPTS-LINT-0001` is retired. Migration: call the program directly, run a
+  helper as a `.scs` child with `process.run_script`, use
+  `run_request.with_environment` instead of `env`, and `list.map` instead of
+  `xargs`.
+- **Breaking:** `process.allow` and `filesystem.execute` must be the same set;
+  an execute path outside the runnable set refuses the policy, closing
+  `find -exec` and `sed -e` escapes.
+- The `http` namespace is reserved.
+
 ## [0.5.1] - 2026-12-06
 
 ### Fixed
@@ -310,7 +352,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...v0.4.0
