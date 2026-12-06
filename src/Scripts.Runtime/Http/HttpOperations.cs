@@ -41,6 +41,11 @@ internal static class HttpOperations
             throw HttpFailureException.InvalidRequest("the method is not a valid HTTP token");
         }
 
+        if (string.Equals(request.Method, "CONNECT", StringComparison.Ordinal))
+        {
+            throw HttpFailureException.InvalidRequest("the CONNECT method is not supported");
+        }
+
         if (!HttpUrl.TryParse(request.Url, out var url, out var urlReason))
         {
             throw HttpFailureException.InvalidUrl(urlReason);
@@ -271,7 +276,7 @@ internal static class HttpOperations
 
             if (!HttpHeaderValidation.IsValidValue(text))
             {
-                reason = $"the value of the header `{header.Name}` contains a control character";
+                reason = $"the value of the header `{header.Name}` contains a character outside printable ASCII and horizontal tab";
                 return false;
             }
 

@@ -1,7 +1,33 @@
+using System.Net;
+using System.Security.Authentication;
+
 namespace Scripts.EndToEnd.Tests;
 
 internal static class HttpTestFiles
 {
+    public static LocalHttpServer CreateTlsServer(
+        string workspace,
+        Func<LocalHttpRequest, LocalHttpResponse> handler,
+        SslProtocols protocols = SslProtocols.None)
+    {
+        var certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out _);
+        return new LocalHttpServer(IPAddress.Loopback, handler, certificate, protocols);
+    }
+
+    public static ScriptsProcessResult RunProfile(string workspace, string policy, string script)
+    {
+        var authorityPath = Path.Combine(workspace, "e2e-ca.pem");
+        return File.Exists(authorityPath)
+            ? ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script)
+            : ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+    }
+
     public static string CreateWorkspace() =>
         Directory.CreateTempSubdirectory("scripts-http-e2e-").FullName;
 

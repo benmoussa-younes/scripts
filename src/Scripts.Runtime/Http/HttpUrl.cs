@@ -3,9 +3,9 @@ using System.Net;
 namespace Scripts.Runtime.Http;
 
 /// <summary>
-/// An absolute http/https URL with its normalized host, its effective port and its userinfo and
-/// fragment removed. The error reasons never repeat the URL: it may carry a token in userinfo or
-/// in the query.
+/// An absolute HTTPS URL with its normalized host, its effective port and its userinfo and
+/// fragment removed. Plain HTTP is refused. The error reasons never repeat the URL: it may carry
+/// a token in userinfo or in the query.
 /// </summary>
 internal sealed record HttpUrl(Uri Uri, string Host, int Port, bool IsSecure, string Text)
 {
@@ -20,9 +20,9 @@ internal sealed record HttpUrl(Uri Uri, string Host, int Port, bool IsSecure, st
         }
 
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            || uri.Scheme != Uri.UriSchemeHttps)
         {
-            reason = "the URL must be an absolute http or https URL";
+            reason = "the URL must be an absolute https URL; plain HTTP is disabled";
             return false;
         }
 

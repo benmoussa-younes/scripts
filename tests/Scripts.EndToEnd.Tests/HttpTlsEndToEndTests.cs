@@ -173,20 +173,29 @@ public sealed class HttpTlsEndToEndTests
     [Fact]
     public void The_proxy_environment_variable_is_ignored()
     {
-        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "direct"));
         var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
         try
         {
+            certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+            using var server = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Text(200, "direct"),
+                certificate);
             var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
             var script = Write(workspace, "proxy.scs", $$"""
-                match http.get("http://127.0.0.1:{{server.Port}}/") {
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
                     ok(response) => io.write_standard_output_line(response.body.to_string()?)
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
             var result = ScriptsProcess.RunWithEnvironment(
-                new Dictionary<string, string> { ["HTTP_PROXY"] = "http://127.0.0.1:1" },
+                new Dictionary<string, string>
+                {
+                    ["HTTP_PROXY"] = "http://127.0.0.1:1",
+                    ["SSL_CERT_FILE"] = authorityPath,
+                },
                 "run",
                 "--no-warnings",
                 "--profile",
@@ -199,6 +208,7 @@ public sealed class HttpTlsEndToEndTests
         }
         finally
         {
+            certificate?.Dispose();
             DeleteWorkspace(workspace);
         }
     }

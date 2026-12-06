@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `http`: a typed HTTP/1.1 client — `http.new_request`, `http.header`,
-  `http.request`, `http.get`, `http.post` and the `http_request` copy methods,
-  with the `http_request`, `http_header` and `http_response` records and nine
-  `http_error` kinds. A run without a profile, or a host and port outside the
-  policy, is `network_denied` before any socket is opened.
+- `http`: a typed HTTPS client (HTTP/1.1 over TLS 1.2/1.3) — `http.new_request`,
+  `http.header`, `http.request`, `http.get`, `http.post` and the
+  `http_request` copy methods, with the `http_request`, `http_header` and
+  `http_response` records and nine `http_error` kinds. Only `https://` URLs
+  are accepted; a plain `http://` URL is `invalid_url`. A non-2xx status is
+  `ok` with the status in the response; 301, 302, 303, 307 and 308 with a
+  `Location` are the redirects. A run without a profile, or a host and port
+  outside the policy, is `network_denied` before any socket is opened.
 - The `network` policy object (schema 1): an exact host/port allowlist, DNS
   pinned at policy load with non-public address refusal, a TLS 1.2 floor with
   1.3 opt-in, connect and total timeouts, a response body bound, redirects with
@@ -46,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.
 - The `http` namespace is reserved.
+- The HTTP client is HTTPS-only; there is no proxy, cookie jar, automatic
+  decompression, HTTP/2, `CONNECT` tunnel or certificate revocation check.
 
 ### Fixed
 

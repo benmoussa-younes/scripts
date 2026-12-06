@@ -99,8 +99,9 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
 - `let` destructuring is for records only.
 - Module-qualified enum values are supported; module-qualified type
   annotations are not.
-- `http` reaches the network only under a `--profile` whose `network` object
-  allows the host and port; without one every call returns `network_denied`.
-  See [`docs/http.md`](http.md).
+- `http` is HTTPS-only (TLS 1.2 floor, 1.3 opt-in) and reaches the network only
+  under a `--profile` whose `network` object allows the host and port; without
+  one every call returns `network_denied`, and a plain `http://` URL is
+  `invalid_url`. See [`docs/http.md`](http.md).
 - No user generics, inheritance, methods on records, payload-carrying enums or
   exceptions.

@@ -36,6 +36,11 @@ directory when the script is read from standard input.
 - `filesystem.read` and `filesystem.write` are path roots. A write root must
   not contain a symbolic link. `filesystem.execute` names executable files,
   not directories; the ELF interpreter of each file is granted automatically.
+  The runtime also grants read to the baseline it needs for the loader and
+  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime`,
+  `/etc/passwd`, `/etc/group`, `/etc/nsswitch.conf`, `/etc/ssl/certs`,
+  `/etc/ssl/openssl.cnf` and `/dev/urandom`. The `read` roots add to that set;
+  they cannot remove it.
 - `process.allow` names exact canonical executable paths. It must be the same
   set as `filesystem.execute`: every allowlist entry must appear in the execute
   list, and every execute entry must appear in the allowlist. A path granted
@@ -76,17 +81,19 @@ directory when the script is read from standard input.
   a name that resolves to a loopback, link-local (including the metadata
   address), private, carrier-grade NAT, unique-local, documentation,
   multicast or unspecified address refuses the run unless the allowlist entry
-  is an explicit IP literal. TLS verification is always on, with a 1.2 floor
-  or an explicit 1.3 floor; there is no insecure switch and no proxy.
-  Redirects are followed only to an allowlisted host and port; an HTTPS
-  request is never redirected to HTTP; a cross-host redirect is refused unless
-  `redirects.cross_host` is `true`. A policy that allows a host cannot also
-  have a non-empty `process.allow`, because an allowed program would bypass the
-  host check.
+  is an explicit IP literal. Only `https://` URLs are accepted; a plain
+  `http://` URL is `invalid_url` before any socket. TLS verification is always
+  on, with a 1.2 floor or an explicit 1.3 floor; there is no insecure switch and
+  no proxy. Redirects are followed only to an allowlisted host and port; an
+  HTTPS request is never redirected to HTTP; a cross-host redirect is refused
+  unless `redirects.cross_host` is `true`. A policy that allows a host cannot
+  also have a non-empty `process.allow`, because an allowed program would
+  bypass the host check.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
   start, process allow/deny, environment deny and each HTTP decision
   (host, port, method and status; never the URL or a header). The file must be
-  writable.
+  writable; keep it outside the script's write roots, because the audit is a
+  log, not a tamper-proof record.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
   `RLIMIT_NPROC`. `processes` must be at least 1024 and `open_files` at least
   64 because the runtime itself needs threads and descriptors.
@@ -99,7 +106,10 @@ keyring and io_uring syscalls; when the policy allows network it permits only
 `AF_INET`/`AF_INET6` stream sockets with the TCP protocol. rlimits bound
 resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
 and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
-cover a custom CA path. The process allowlist is checked at each `scripts`
+cover a custom CA path. The trust store is process-wide: the variable is read
+at process start and is honored even when it is not in `environment.allow`, so
+keep the launcher environment trusted. Certificate revocation is not checked;
+the chain and hostname are. The process allowlist is checked at each `scripts`
 launch. An allowed program runs with the filesystem and execution rights of
 the policy, so allow only programs whose own behaviour you accept.
 

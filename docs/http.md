@@ -1,9 +1,10 @@
 # HTTP client
 
-`http` is a typed HTTP/1.1 client. It reaches the network only under a
-capability policy that names the host and port; without a profile every call
-returns `error(network_denied)` and no socket is opened. There is no `curl`,
-no shell and no raw-socket API in the language.
+`http` is a typed HTTPS client (HTTP/1.1 over TLS). It reaches the network only
+under a capability policy that names the host and port; without a profile every
+call returns `error(network_denied)` and no socket is opened. Only `https://`
+URLs are accepted: a plain `http://` URL is `invalid_url` before any socket.
+There is no `curl`, no shell and no raw-socket API in the language.
 
 ## Surface
 
@@ -36,8 +37,9 @@ match http.request(request) {
   no `Content-Type`; use `http.request` with a header when the server needs one.
 - The client owns the request framing and the `Host` header; a script cannot
   set `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`,
-  `Proxy-Connection`, `Upgrade` or `Expect`. A header value with a control
-  character other than a horizontal tab is `invalid_request`.
+  `Proxy-Connection`, `Upgrade` or `Expect`. A header value may contain
+  printable ASCII and horizontal tabs; any other character is
+  `invalid_request`.
 - `http_response` carries `status` (`integer`), `headers`
   (`map<string, string>`; repeated fields are joined with `, `), `url` (the
   final URL after redirects, without userinfo or fragment) and `body`
@@ -87,7 +89,10 @@ A run without a profile has no network. With `--profile`, the policy's
 The nine `error.kind` values are `network_denied`, `dns_failed`, `tls_failed`,
 `timeout`, `redirect_refused`, `body_too_large`, `invalid_url`,
 `invalid_request` and `response_failed`. A non-2xx status is **not** an error:
-the response is `ok` and `status` carries the code.
+the response is `ok` and `status` carries the code, including 4xx and 5xx. The
+client consumes 100 and 103 interim responses, returns 101 as a response, and
+returns 204 and 304 with an empty body. A 3xx without a `Location` is returned
+as `ok`; 301, 302, 303, 307 and 308 with a `Location` are the redirects.
 
 ## Audit
 
@@ -97,6 +102,7 @@ its headers never enter the audit file. See [`policy.md`](policy.md).
 
 ## Limits of this release
 
-No proxy, no cookie jar, no automatic decompression, no HTTP/2 and no
-re-resolution of a pinned name. A long-running script keeps the addresses
+No proxy, no cookie jar, no automatic decompression, no HTTP/2, no `CONNECT`
+tunnel and no re-resolution of a pinned name. Certificate revocation is not
+checked; the chain and hostname are. A long-running script keeps the addresses
 resolved when its policy loaded.

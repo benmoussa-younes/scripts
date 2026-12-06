@@ -6,7 +6,7 @@ namespace Scripts.Runtime.Tests.SystemFunctions;
 public sealed class HttpRequestTests
 {
     [Fact]
-    public void Absolute_http_and_https_urls_are_parsed_and_normalized()
+    public void Absolute_https_urls_are_parsed_and_normalized()
     {
         Assert.True(HttpUrl.TryParse("HTTPS://Example.COM.:443/path?q=1#frag", out var https, out var reason), reason);
         Assert.Equal("example.com", https.Host);
@@ -15,21 +15,24 @@ public sealed class HttpRequestTests
         Assert.DoesNotContain("#frag", https.Text, StringComparison.Ordinal);
         Assert.StartsWith("https://example.com", https.Text, StringComparison.Ordinal);
 
-        Assert.True(HttpUrl.TryParse("http://127.0.0.1:8080/x", out var plain, out reason), reason);
-        Assert.Equal("127.0.0.1", plain.Host);
-        Assert.Equal(8080, plain.Port);
-        Assert.False(plain.IsSecure);
+        Assert.True(HttpUrl.TryParse("https://127.0.0.1:8080/x", out var ipv4, out reason), reason);
+        Assert.Equal("127.0.0.1", ipv4.Host);
+        Assert.Equal(8080, ipv4.Port);
+        Assert.True(ipv4.IsSecure);
 
-        Assert.True(HttpUrl.TryParse("http://[::1]:8080/", out var v6, out reason), reason);
+        Assert.True(HttpUrl.TryParse("https://[::1]:8080/", out var v6, out reason), reason);
         Assert.Equal("::1", v6.Host);
         Assert.Equal(8080, v6.Port);
+
+        Assert.False(HttpUrl.TryParse("http://127.0.0.1:8080/x", out _, out var plainReason));
+        Assert.Contains("https", plainReason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void Userinfo_and_fragment_are_removed_from_the_url()
     {
         Assert.True(
-            HttpUrl.TryParse("http://user:password@127.0.0.1:8080/echo#section", out var url, out var reason),
+            HttpUrl.TryParse("https://user:password@127.0.0.1:8080/echo#section", out var url, out var reason),
             reason);
         Assert.Equal("127.0.0.1", url.Host);
         Assert.DoesNotContain("user", url.Text, StringComparison.OrdinalIgnoreCase);
@@ -41,6 +44,7 @@ public sealed class HttpRequestTests
     [InlineData("")]
     [InlineData("not a url")]
     [InlineData("ftp://example.com/")]
+    [InlineData("http://example.com/")]
     [InlineData("http:///path")]
     public void Invalid_urls_are_refused_without_echoing_them(string text)
     {
@@ -76,6 +80,8 @@ public sealed class HttpRequestTests
         Assert.False(HttpHeaderValidation.IsValidValue("a\0b"));
         Assert.False(HttpHeaderValidation.IsValidValue("a\u0001b"));
         Assert.False(HttpHeaderValidation.IsValidValue("a\u007fb"));
+        Assert.False(HttpHeaderValidation.IsValidValue("café"));
+        Assert.True(HttpHeaderValidation.IsValidValue("~"));
         Assert.True(HttpHeaderValidation.IsForbidden("Content-Length"));
         Assert.True(HttpHeaderValidation.IsForbidden("transfer-encoding"));
         Assert.True(HttpHeaderValidation.IsForbidden("Host"));

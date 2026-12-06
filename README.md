@@ -21,8 +21,8 @@ no build step for the script.
   a binding that is never read and on two paths passed by position.
 - **A typed standard library.** Files, processes, environment, JSON, CSV,
   encoding, cryptography, command-line parsing, regular expressions (the
-  `NonBacktracking` engine), a typed HTTP client and bounded parallelism, each
-  with typed errors.
+  `NonBacktracking` engine), a typed HTTPS client (TLS 1.2/1.3) and bounded
+  parallelism, each with typed errors.
 - **One binary, no .NET runtime.** The Native AOT executable links against
   libc and libm and uses the system libsodium (Argon2id and XChaCha20) and
   OpenSSL (the .NET cryptography).

@@ -50,7 +50,7 @@ internal static class HttpHeaderValidation
         && text.All(character => char.IsAsciiLetterOrDigit(character) || TokenPunctuation.Contains(character, StringComparison.Ordinal));
 
     public static bool IsValidValue(string text) =>
-        text.All(character => character == '\t' || (character >= 0x20 && character != 0x7f));
+        text.All(character => character == '\t' || (character >= 0x20 && character <= 0x7e));
 
     /// <summary>Framing and the Host header stay under the client's control; a script cannot set them.</summary>
     public static bool IsForbidden(string name) => Forbidden.Contains(name);
