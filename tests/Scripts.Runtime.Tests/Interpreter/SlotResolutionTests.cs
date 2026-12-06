@@ -278,6 +278,48 @@ public sealed class SlotResolutionTests
     }
 
     [Fact]
+    public void An_unbound_for_variable_without_body_bindings_shares_the_enclosing_frame()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            let mutable total = 0
+            for _ in range(0, 3) {
+                total += 1
+            }
+            io.write_standard_output_line("{total}")
+            """);
+
+        Assert.Equal("3\n", output);
+    }
+
+    [Fact]
+    public void A_lambda_captures_a_slotted_parameter()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            function make_adder(base: integer) -> function(integer) -> integer {
+                return (x: integer) => x + base
+            }
+            io.write_standard_output_line("{make_adder(40)(2)}")
+            """);
+
+        Assert.Equal("42\n", output);
+    }
+
+    [Fact]
+    public void A_lambda_captures_a_mutable_script_variable()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            let mutable base = 10
+            let add = (x: integer) => x + base
+            io.write_standard_output_line("{add(32)}")
+            """);
+
+        Assert.Equal("42\n", output);
+    }
+
+    [Fact]
     public void A_lambda_block_body_reads_a_parameter_by_name()
     {
         var output = InterpreterHarness.Output(

@@ -74,6 +74,12 @@ internal sealed partial class ProgramExecution
             : identifier.Slot == SlotEncoding.None
                 ? scope.Find(identifier.Name)
                 : GetAtDepth(scope, identifier.Depth, SlotEncoding.SlotOf(identifier.Slot));
+#if SCRIPTS_VERIFY_SLOTS
+        if (identifier.Slot >= 0)
+        {
+            SlotVerification.Check(scope, identifier.Name, binding);
+        }
+#endif
         if (binding is not null)
         {
             // Reading a variable makes its string observable through another name, so any in-place append buffer is

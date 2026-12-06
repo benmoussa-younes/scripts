@@ -12,13 +12,16 @@ dotnet build Scripts.slnx -c Release
 reuse lint
 tools/scripts/binaries/gate            # check-all: build, AOT app, helpers, packaging, shellcheck, AOT tests, licences
 tools/scripts/binaries/gate-static     # the lighter gate: build, fast AOT tests, tree hygiene
+tools/scripts/binaries/bench           # eight pinned benchmarks vs dd2a56f; builds both apps and verifies slots
 ```
 
 Tests run only as Native AOT executables (`tools/scripts/binaries/aot-tests.sh`,
 six projects); there is no `dotnet test`/VSTest path. `check-all --no-build`
 skips the build step. The gate prints one `VERDICT` line and does not change
 tracked files. `reuse lint` scans the whole tree; the undecodable-name fixture is
-generated at test time.
+generated at test time. `bench` needs hyperfine and jq; it fails when a workload
+is more than 5% slower than the baseline and compiles the slot verification into
+a separate build.
 
 ## Conventions
 

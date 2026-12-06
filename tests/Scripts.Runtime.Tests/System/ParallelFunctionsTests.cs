@@ -27,6 +27,19 @@ public sealed class ParallelFunctionsTests
         Assert.Equal("1,4,9,16,25,36\ntrue\n", output);
     }
 
+    [Fact]
+    public void A_worker_lambda_reads_a_slotted_script_variable()
+    {
+        var output = Output(
+            """
+            let mutable factor = 2
+            let values = parallel.transform([1, 2, 3], 2, n => n * factor)?
+            io.write_standard_output_line(values.transform(n => "{n}").join(","))
+            """);
+
+        Assert.Equal("2,4,6\n", output);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(257)]

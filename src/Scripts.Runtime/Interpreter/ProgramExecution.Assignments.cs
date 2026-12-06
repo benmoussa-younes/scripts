@@ -13,6 +13,12 @@ internal sealed partial class ProgramExecution
             : assignment.Slot == SlotEncoding.None
                 ? scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}")
                 : GetAtDepth(scope, assignment.Depth, SlotEncoding.SlotOf(assignment.Slot));
+#if SCRIPTS_VERIFY_SLOTS
+        if (assignment.Slot >= 0)
+        {
+            SlotVerification.Check(scope, assignment.TargetName, binding);
+        }
+#endif
         if (assignment.Indexes.Count > 0)
         {
             return ExecuteIndexedAssignment(assignment, binding, scope);

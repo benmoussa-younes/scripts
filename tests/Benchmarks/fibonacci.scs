@@ -1,0 +1,7 @@
+function fib(n: integer) -> integer {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+io.write_standard_output_line("{fib(25)}")
