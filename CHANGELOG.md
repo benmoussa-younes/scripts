@@ -47,6 +47,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `find -exec` and `sed -e` escapes.
 - The `http` namespace is reserved.
 
+### Fixed
+
+- The HTTP client refuses an HTTPS-to-HTTP redirect, a script-set `Host`
+  header and a header value with a control character other than a horizontal
+  tab. The `Host` and framing headers stay under the client's control.
+- The process launch guard refuses a program with more than one hard link, so
+  a hard link to an interpreter or a launcher cannot hide behind a harmless
+  basename.
+
 ### Deferred
 
 - `scripts run --dry-run` and the arm64/musl builds are not in 0.6.0; the

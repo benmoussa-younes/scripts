@@ -29,6 +29,14 @@ internal static class ProcessLaunchGuard
         }
 
         var probePath = canonicalPath ?? resolvedPath;
+        if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(probePath), followLinks: true, out var status) == 0
+            && status.IsRegularFile
+            && status.LinkCount > 1)
+        {
+            throw ProcessFailureException.LauncherRefused(
+                program,
+                "the program has more than one hard link, so its name does not identify its content");
+        }
         if (ProcessFileProbe.TryReadShebang(probePath, out var shebang))
         {
             throw ProcessFailureException.ScriptLauncherRefused(

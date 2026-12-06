@@ -125,7 +125,15 @@ internal static class HttpOperations
                         throw HttpFailureException.RedirectRefused(next.Host, "a cross-host redirect is not allowed by the policy");
                     }
 
-                    if (hostChanged)
+                    if (currentUrl.IsSecure && !next.IsSecure)
+                    {
+                        throw RefuseRedirect(context, next, currentMethod, "an HTTPS request cannot be redirected to HTTP");
+                    }
+
+                    var originChanged = hostChanged
+                        || next.Port != currentUrl.Port
+                        || next.IsSecure != currentUrl.IsSecure;
+                    if (originChanged)
                     {
                         currentHeaders = [];
                     }
@@ -231,7 +239,7 @@ internal static class HttpOperations
 
             if (HttpHeaderValidation.IsForbidden(header.Name))
             {
-                reason = $"the header `{header.Name}` controls the message framing and cannot be set by a script";
+                reason = $"the header `{header.Name}` is controlled by the client and cannot be set by a script";
                 return false;
             }
 

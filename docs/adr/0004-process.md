@@ -45,10 +45,10 @@ refused. The tests exercise both escapes under Landlock.
 
 When a policy is active, the runtime refuses a program under `/proc` (requested
 path and resolved target), a refused basename (also through a symbolic link), a
-`#!` program and an ELF whose `PT_INTERP` is a launcher. A `#!` program is
-`script_launcher_refused`; a `.scs` shebang points at `process.run_script`.
-Without a policy the script has ambient authority; the checker still refuses a
-literal launcher.
+program with more than one hard link, a `#!` program and an ELF whose
+`PT_INTERP` is a launcher. A `#!` program is `script_launcher_refused`; a
+`.scs` shebang points at `process.run_script`. Without a policy the script has
+ambient authority; the checker still refuses a literal launcher.
 
 The loader and `libc.so.6` are refused as *programs*, not as the normal
 `PT_INTERP` of a dynamic executable: `ld-linux*` remains the normal loader when

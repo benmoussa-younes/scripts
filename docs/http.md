@@ -34,6 +34,10 @@ match http.request(request) {
 - `http.request(request) -> result<http_response, error>`,
   `http.get(url)` and `http.post(url, body)` send the request. `http.post` adds
   no `Content-Type`; use `http.request` with a header when the server needs one.
+- The client owns the request framing and the `Host` header; a script cannot
+  set `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`,
+  `Proxy-Connection`, `Upgrade` or `Expect`. A header value with a control
+  character other than a horizontal tab is `invalid_request`.
 - `http_response` carries `status` (`integer`), `headers`
   (`map<string, string>`; repeated fields are joined with `, `), `url` (the
   final URL after redirects, without userinfo or fragment) and `body`
@@ -71,9 +75,10 @@ A run without a profile has no network. With `--profile`, the policy's
 - `body_limit_bytes` bounds the response (default 8 MiB); the request body is
   capped at 1 MiB.
 - `redirects.maximum` bounds the chain (0 to 100, default 5). A redirect is
-  followed only if its host and port are allowlisted; a host change is refused
-  unless `cross_host` is `true`, and a header carrying a `secret` is dropped on
-  a host change.
+  followed only if its host and port are allowlisted; an HTTPS request is
+  never redirected to HTTP; a host change is refused unless `cross_host` is
+  `true`, and a header carrying a `secret` is dropped on a host, port or
+  scheme change.
 - There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
   `HTTPS_PROXY` are ignored.
 

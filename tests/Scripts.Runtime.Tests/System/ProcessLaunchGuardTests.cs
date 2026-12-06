@@ -1,9 +1,36 @@
+using System.Diagnostics;
 using Scripts.Runtime.Processes;
 
 namespace Scripts.Runtime.Tests.SystemFunctions;
 
 public sealed class ProcessLaunchGuardTests
 {
+    [Fact]
+    public void A_program_with_more_than_one_hard_link_is_refused()
+    {
+        var directory = Directory.CreateTempSubdirectory("scripts-hardlink-guard-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "source");
+            File.Copy("/bin/dash", source);
+            var link = Path.Combine(directory.FullName, "tool");
+            using (var process = Process.Start("ln", [source, link])!)
+            {
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            var failure = Assert.Throws<ProcessFailureException>(() => ProcessLaunchGuard.Validate(link, link));
+
+            Assert.Equal(ProcessErrorKinds.LauncherRefused, failure.Kind);
+            Assert.Contains("hard link", failure.Reason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("#!/usr/bin/env -S scripts run")]
     [InlineData("#!/usr/bin/env -S /usr/local/bin/scripts run")]

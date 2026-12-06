@@ -71,10 +71,15 @@ public sealed class HttpRequestTests
         Assert.False(HttpHeaderValidation.IsToken("bad name"));
         Assert.False(HttpHeaderValidation.IsToken("bad:name"));
         Assert.True(HttpHeaderValidation.IsValidValue("text/plain"));
+        Assert.True(HttpHeaderValidation.IsValidValue("a\tb"));
         Assert.False(HttpHeaderValidation.IsValidValue("a\r\nb"));
         Assert.False(HttpHeaderValidation.IsValidValue("a\0b"));
+        Assert.False(HttpHeaderValidation.IsValidValue("a\u0001b"));
+        Assert.False(HttpHeaderValidation.IsValidValue("a\u007fb"));
         Assert.True(HttpHeaderValidation.IsForbidden("Content-Length"));
         Assert.True(HttpHeaderValidation.IsForbidden("transfer-encoding"));
+        Assert.True(HttpHeaderValidation.IsForbidden("Host"));
+        Assert.True(HttpHeaderValidation.IsForbidden("hOsT"));
         Assert.False(HttpHeaderValidation.IsForbidden("accept"));
     }
 

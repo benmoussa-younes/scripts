@@ -42,6 +42,7 @@ internal static class HttpHeaderValidation
         "proxy-connection",
         "upgrade",
         "expect",
+        "host",
     };
 
     public static bool IsToken(string text) =>
@@ -49,8 +50,8 @@ internal static class HttpHeaderValidation
         && text.All(character => char.IsAsciiLetterOrDigit(character) || TokenPunctuation.Contains(character, StringComparison.Ordinal));
 
     public static bool IsValidValue(string text) =>
-        !text.Contains('\r') && !text.Contains('\n') && !text.Contains('\0');
+        text.All(character => character == '\t' || (character >= 0x20 && character != 0x7f));
 
-    /// <summary>Framing headers stay under the client's control; a script cannot set them.</summary>
+    /// <summary>Framing and the Host header stay under the client's control; a script cannot set them.</summary>
     public static bool IsForbidden(string name) => Forbidden.Contains(name);
 }

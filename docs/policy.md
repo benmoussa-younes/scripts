@@ -44,10 +44,10 @@ directory when the script is read from standard input.
   link is resolved before the allowlist check.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
-  symbolic link resolves to it), a `#!` program (run a `.scs` child with
-  `process.run_script`) and an ELF whose `PT_INTERP` is a launcher. Without a
-  policy the script has ambient authority; the checker still refuses a literal
-  launcher.
+  symbolic link resolves to it), a program with more than one hard link, a
+  `#!` program (run a `.scs` child with `process.run_script`) and an ELF whose
+  `PT_INTERP` is a launcher. Without a policy the script has ambient authority;
+  the checker still refuses a literal launcher.
 - `process.run_script(request)` runs a `.scs` child with the same binary and
   the parent policy carried in an inherited descriptor: the child path is
   resolved against the parent script's directory, must exist, be readable
@@ -78,10 +78,11 @@ directory when the script is read from standard input.
   multicast or unspecified address refuses the run unless the allowlist entry
   is an explicit IP literal. TLS verification is always on, with a 1.2 floor
   or an explicit 1.3 floor; there is no insecure switch and no proxy.
-  Redirects are followed only to an allowlisted host and port; a cross-host
-  redirect is refused unless `redirects.cross_host` is `true`. A policy that
-  allows a host cannot also have a non-empty `process.allow`, because an
-  allowed program would bypass the host check.
+  Redirects are followed only to an allowlisted host and port; an HTTPS
+  request is never redirected to HTTP; a cross-host redirect is refused unless
+  `redirects.cross_host` is `true`. A policy that allows a host cannot also
+  have a non-empty `process.allow`, because an allowed program would bypass the
+  host check.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
   start, process allow/deny, environment deny and each HTTP decision
   (host, port, method and status; never the URL or a header). The file must be

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using static Scripts.EndToEnd.Tests.HttpTestFiles;
 
@@ -268,6 +269,156 @@ public sealed class HttpPolicyEndToEndTests
             Assert.Equal("second\n", result.StandardOutput);
             Assert.Equal("MARKER-456", Assert.Single(first.Requests).Headers["x-marker"]);
             Assert.False(Assert.Single(second.Requests).Headers.ContainsKey("x-marker"));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void An_https_redirect_to_http_is_refused_and_the_secret_stays_on_tls()
+    {
+        var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+            using var plain = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "plain"));
+            using var secure = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Redirect($"http://127.0.0.1:{plain.Port}/final"),
+                certificate);
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", secure.Port) + "," + Allow("127.0.0.1", plain.Port));
+            var script = Write(workspace, "downgrade.scs", $$"""
+                let marker = crypto.secret_from_bytes("MARKER-789".to_bytes())
+                let request = http.new_request("GET", "https://127.0.0.1:{{secure.Port}}/start")
+                    .with_header(http.header("x-marker", marker))
+                match http.request(request) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("redirect_refused\n", result.StandardOutput);
+            Assert.Equal("MARKER-789", Assert.Single(secure.Requests).Headers["x-marker"]);
+            Assert.Equal(0, plain.ConnectionCount);
+        }
+        finally
+        {
+            certificate?.Dispose();
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_same_host_https_port_change_drops_secret_headers()
+    {
+        var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+            using var second = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "second"), certificate);
+            using var first = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Redirect($"https://127.0.0.1:{second.Port}/final"),
+                certificate);
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", first.Port) + "," + Allow("127.0.0.1", second.Port));
+            var script = Write(workspace, "port-change.scs", $$"""
+                let marker = crypto.secret_from_bytes("MARKER-321".to_bytes())
+                let request = http.new_request("GET", "https://127.0.0.1:{{first.Port}}/start")
+                    .with_header(http.header("x-marker", marker))
+                match http.request(request) {
+                    ok(response) => io.write_standard_output_line(response.body.to_string()?)
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("second\n", result.StandardOutput);
+            Assert.Equal("MARKER-321", Assert.Single(first.Requests).Headers["x-marker"]);
+            Assert.False(Assert.Single(second.Requests).Headers.ContainsKey("x-marker"));
+        }
+        finally
+        {
+            certificate?.Dispose();
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_script_cannot_set_the_host_header()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "host.scs", $$"""
+                let request = http.new_request("GET", "http://127.0.0.1:{{server.Port}}/echo")
+                    .with_header(http.header("Host", crypto.secret_from_bytes("evil.example".to_bytes())))
+                match http.request(request) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_request\n", result.StandardOutput);
+            Assert.Equal(0, server.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_control_character_in_a_header_value_is_invalid_request()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "control.scs", $$"""
+                let request = http.new_request("GET", "http://127.0.0.1:{{server.Port}}/echo")
+                    .with_header(http.header("x-test", crypto.secret_from_bytes("a\u{1}b".to_bytes())))
+                match http.request(request) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_request\n", result.StandardOutput);
+            Assert.Equal(0, server.ConnectionCount);
         }
         finally
         {
