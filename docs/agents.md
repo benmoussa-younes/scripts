@@ -73,12 +73,16 @@ cannot edit it and the sandbox runs as the intended user.
 
 ```sh
 scripts check --errors-json script.scs
+scripts check --brief --no-warnings script.scs
 scripts run --json-out script.scs
+scripts run --brief --no-warnings script.scs
 ```
 
 `check` exit 251 means a static error; `run` exit 253 means a runtime failure or
 an unhandled top-level error. The JSON documents carry the stable `SCRIPTS-*`
-code, position, cause and suggestion.
+code, position, cause and suggestion. `--brief` renders one header line per
+human diagnostic plus an optional suggestion line; `--no-warnings` hides the
+human warning block while the JSON documents keep it.
 
 ## Current limits
 

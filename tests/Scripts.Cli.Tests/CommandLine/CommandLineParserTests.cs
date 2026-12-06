@@ -66,16 +66,16 @@ public sealed class CommandLineParserTests
         Assert.Equal("SCRIPTS-CLI-0003", diagnostic.Code);
         Assert.Equal("option `--verbose` unknown or not accepted by `scripts run`", diagnostic.Message);
         Assert.Equal(
-            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings, --profile; for a script starting with `-`, write `./-x.scs`",
+            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings, --brief, --profile; for a script starting with `-`, write `./-x.scs`",
             diagnostic.Suggestion);
     }
 
     [Theory]
-    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --fix, --module, --effects")]
+    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects")]
     [InlineData("explain", "--errors-json", "--json-out")]
-    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings, --profile")]
-    [InlineData("check", "-x", "--errors-json, --deny-warnings, --fix, --module, --effects")]
-    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --profile")]
+    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings, --brief, --profile")]
+    [InlineData("check", "-x", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects")]
+    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --brief, --profile")]
     [InlineData("explain", "--deny-warnings", "--json-out")]
     [InlineData("describe", "--verbose", "--format, --name, --compact")]
     [InlineData("describe", "--json-out", "--format, --name, --compact")]
@@ -93,6 +93,7 @@ public sealed class CommandLineParserTests
     [InlineData("run", "--errors-json")]
     [InlineData("run", "--json-out")]
     [InlineData("run", "--no-warnings")]
+    [InlineData("run", "--brief")]
     public void Scripts_option_after_the_script_of_run_is_cli_0004(string command, string option)
     {
         var diagnostic = Rejected(command, "script.scs", option);
@@ -278,7 +279,7 @@ public sealed class CommandLineParserTests
         var command = Assert.IsType<RunCommand>(Accepted("run", "--no-warnings", "script.scs"));
         Assert.True(command.NoWarnings);
         Assert.Equal("SCRIPTS-CLI-0004", Rejected("run", "script.scs", "--no-warnings").Code);
-        Assert.Equal("SCRIPTS-CLI-0003", Rejected("check", "--no-warnings", "script.scs").Code);
+        Assert.True(Assert.IsType<CheckCommand>(Accepted("check", "--no-warnings", "script.scs")).NoWarnings);
     }
 
     public static TheoryData<string[]> BothOutputFlagsCases => new()
@@ -392,6 +393,8 @@ public sealed class CommandLineParserTests
         var command = Assert.IsType<RunCommand>(Accepted("run", "script.scs", "--", "--json-out"));
 
         Assert.Equal(["--", "--json-out"], command.ScriptArguments);
+        Assert.True(Assert.IsType<RunCommand>(Accepted("run", "--brief", "script.scs")).Brief);
+        Assert.Equal("SCRIPTS-CLI-0004", Rejected("run", "script.scs", "--brief").Code);
         Assert.Equal(["--"], Assert.IsType<RunCommand>(Accepted("run", "script.scs", "--")).ScriptArguments);
     }
 
@@ -404,6 +407,10 @@ public sealed class CommandLineParserTests
         Assert.Equal(new CheckCommand(true, true, "s.scs", false), Accepted("check", "--deny-warnings", "--errors-json", "s.scs"));
         Assert.Equal(new CheckCommand(false, false, "s.scs", false, true), Accepted("check", "--fix", "s.scs"));
         Assert.Equal(new CheckCommand(false, false, "-", true, true), Accepted("check", "--fix", "-"));
+        Assert.Equal(new CheckCommand(false, false, "s.scs", false, NoWarnings: true), Accepted("check", "--no-warnings", "s.scs"));
+        Assert.Equal(new CheckCommand(false, false, "s.scs", false, Brief: true), Accepted("check", "--brief", "s.scs"));
+        Assert.Equal("SCRIPTS-CLI-0004", Rejected("check", "s.scs", "--brief").Code);
+        Assert.Equal("SCRIPTS-CLI-0004", Rejected("check", "s.scs", "--no-warnings").Code);
         Assert.Equal(new ExplainCommand("s.scs", false), Accepted("explain", "s.scs"));
         Assert.Equal(new ExplainCommand("s.scs", true), Accepted("explain", "--json-out", "s.scs"));
         Assert.Equal(new DescribeCommand(), Accepted("describe", "--format", "json"));

@@ -34,6 +34,26 @@ public static class DiagnosticReporter
         return builder.ToString();
     }
 
+    /// <summary>One diagnostic in the brief human form: a header line and an optional suggestion line.</summary>
+    public static string RenderBrief(Diagnostic diagnostic)
+    {
+        var builder = new StringBuilder();
+        AppendBrief(builder, diagnostic);
+        return builder.ToString();
+    }
+
+    /// <summary>Errors then warnings, one header line each plus an optional suggestion line, no blank line between.</summary>
+    public static string RenderBrief(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
+    {
+        var builder = new StringBuilder();
+        foreach (var diagnostic in errors.Concat(warnings))
+        {
+            AppendBrief(builder, diagnostic);
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>One diagnostic object with the fixed key order of DESIGN 8.3.</summary>
     public static string RenderDiagnosticJson(Diagnostic diagnostic)
     {
@@ -172,6 +192,24 @@ public static class DiagnosticReporter
     {
         var label = diagnostic.Severity == Severity.Error ? "error" : "warning";
         builder.Append(label).Append('[').Append(diagnostic.Code).Append("]: ").Append(MakePrintable(diagnostic.Message)).Append(Newline);
+    }
+
+    private static void AppendBrief(StringBuilder builder, Diagnostic diagnostic)
+    {
+        var label = diagnostic.Severity == Severity.Error ? "error" : "warning";
+        if (diagnostic.File is not null)
+        {
+            var (startLine, startColumn) = diagnostic.Start;
+            builder.Append(MakePrintable(diagnostic.FilePath))
+                .Append(':').Append(startLine).Append(':').Append(startColumn).Append(": ");
+        }
+
+        builder.Append(label).Append('[').Append(diagnostic.Code).Append("]: ")
+            .Append(MakePrintable(diagnostic.Message)).Append(Newline);
+        if (diagnostic.Suggestion.Length > 0)
+        {
+            builder.Append("  = ").Append(MakePrintable(diagnostic.Suggestion)).Append(Newline);
+        }
     }
 
     private static void AppendHuman(StringBuilder builder, Diagnostic diagnostic)

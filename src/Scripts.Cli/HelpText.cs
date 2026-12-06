@@ -17,9 +17,10 @@ public static class HelpText
         lines.Add("Statically typed system scripting language for Linux, interpreted by one native binary.");
         lines.Add(string.Empty);
         lines.Add("USAGE");
-        lines.Add("  scripts run [--errors-json] [--json-out] [--no-warnings]");
+        lines.Add("  scripts run [--errors-json] [--json-out] [--no-warnings] [--brief]");
         lines.Add("  [--profile FILE] [--] <script.scs>|- [argument…]");
-        lines.Add("  scripts check [--errors-json] [--deny-warnings] [--fix] [--module] [--effects] <script.scs>|-");
+        lines.Add("  scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix]");
+        lines.Add("  [--module] [--effects] <script.scs>|-");
         lines.Add("  scripts explain [--json-out] <script.scs>");
         lines.Add("  scripts format [--check] <script.scs>");
         lines.Add("  scripts describe --format json [--name NAME] [--compact]");
@@ -52,9 +53,11 @@ public static class HelpText
         lines.Add("                  stderr, result, errors, warnings.");
         lines.Add("                  explain: schema_version, command, script, steps (depth, kind,");
         lines.Add("                  text, destructive, dangerous, line, column), errors, warnings.");
-        lines.Add("  --no-warnings   (run) No warning block on stderr; errors still print, and the JSON");
-        lines.Add("                  documents keep the warnings. The launcher lints LINT-0001/0004 are");
-        lines.Add("                  hidden too; `check` is unchanged.");
+        lines.Add("  --no-warnings   (run, check) No warning block on stderr; errors still print, and");
+        lines.Add("                  the JSON documents keep the warnings. With --deny-warnings, the");
+        lines.Add("                  denied warning is still printed.");
+        lines.Add("  --brief         (run, check) One line per human diagnostic, plus a suggestion line");
+        lines.Add("                  when the catalogue has one; no source frame or cause paragraph.");
         lines.Add("  --deny-warnings (check) Fail with code 251 as soon as the script has a warning, as if");
         lines.Add("                  the warning were a static error; the warning rendering is unchanged.");
         lines.Add("  --fix           (check) Applies the safe fixes carried by the diagnostics to the script");

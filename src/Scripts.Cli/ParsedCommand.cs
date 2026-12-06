@@ -6,11 +6,12 @@ namespace Scripts.Cli;
 public abstract record ParsedCommand;
 
 /// <summary>
-/// <c>scripts run [--errors-json] [--json-out] [--no-warnings] [--] script|- [arguments…]</c>; <c>ScriptArguments</c> is
-/// everything after the script, verbatim. A bare <c>-</c> (or <c>--</c> followed by <c>-</c>) reads the script from the
-/// standard input (DESIGN §9): <c>StandardInput</c> is then true and <c>ScriptPath</c> stays <c>"-"</c> only as the token
-/// that was read. <c>NoWarnings</c> hides the human warning block only: errors always print, and the JSON documents keep
-/// the warnings.
+/// <c>scripts run [--errors-json] [--json-out] [--no-warnings] [--brief] [--] script|- [arguments…]</c>;
+/// <c>ScriptArguments</c> is everything after the script, verbatim. A bare <c>-</c> (or <c>--</c> followed by
+/// <c>-</c>) reads the script from the standard input (DESIGN §9): <c>StandardInput</c> is then true and
+/// <c>ScriptPath</c> stays <c>"-"</c> only as the token that was read. <c>NoWarnings</c> hides the human warning
+/// block only: errors always print, and the JSON documents keep the warnings. <c>Brief</c> renders the human
+/// diagnostics as one line plus an optional suggestion.
 /// </summary>
 public sealed record RunCommand(
     bool ErrorsJson,
@@ -19,10 +20,11 @@ public sealed record RunCommand(
     bool StandardInput,
     IReadOnlyList<string> ScriptArguments,
     bool NoWarnings = false,
-    string? PolicyPath = null) : ParsedCommand;
+    string? PolicyPath = null,
+    bool Brief = false) : ParsedCommand;
 
-/// <summary><c>scripts check [--errors-json] [--deny-warnings] [--fix] script|-</c>; a bare <c>-</c> reads the script from the standard input, which <c>--fix</c> cannot rewrite.</summary>
-public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string ScriptPath, bool StandardInput, bool Fix = false, bool Module = false, bool Effects = false) : ParsedCommand;
+/// <summary><c>scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix] script|-</c>; a bare <c>-</c> reads the script from the standard input, which <c>--fix</c> cannot rewrite.</summary>
+public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string ScriptPath, bool StandardInput, bool Fix = false, bool Module = false, bool Effects = false, bool NoWarnings = false, bool Brief = false) : ParsedCommand;
 
 /// <summary><c>scripts explain [--json-out] script</c>; <c>--json-out</c> asks for the machine document (DESIGN §9).</summary>
 public sealed record ExplainCommand(string ScriptPath, bool JsonOut = false) : ParsedCommand;

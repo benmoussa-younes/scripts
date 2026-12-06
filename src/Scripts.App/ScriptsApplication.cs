@@ -150,8 +150,8 @@ public static class ScriptsApplication
     private static StandardInputReadResult ReadScriptFromStandardInput() =>
         StandardInputSource.Read(Limits.MaximumSourceBytes + 1);
 
-    private static int ReportLoadError(Diagnostic error) =>
-        IsUnreadableScript(error) ? ReportScriptUnreadable(error) : ReportStaticErrors([error], []);
+    private static int ReportLoadError(Diagnostic error, bool brief = false) =>
+        IsUnreadableScript(error) ? ReportScriptUnreadable(error, brief) : ReportStaticErrors([error], [], brief);
 
     /// <summary>DESIGN §9: a missing script (CLI-0009) and an unreadable standard input (CLI-0010) both exit with code 252.</summary>
     private static bool IsUnreadableScript(Diagnostic error) =>
@@ -166,9 +166,9 @@ public static class ScriptsApplication
         IsScriptIoError(error) ? ExitCodes.ScriptUnreadable : ExitCodes.StaticError;
 
     /// <summary>Unreadable script errors are reported like static errors (human text on stderr), but with code 252.</summary>
-    private static int ReportScriptUnreadable(Diagnostic error)
+    private static int ReportScriptUnreadable(Diagnostic error, bool brief = false)
     {
-        var text = DiagnosticReporter.RenderHuman([error], []);
+        var text = RenderDiagnostics([error], [], brief);
         return WriteStandardError(text) ? ExitCodes.ScriptUnreadable : ExitCodes.RuntimeFailure;
     }
 
@@ -309,7 +309,7 @@ public static class ScriptsApplication
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             var failure = Diagnostics.Create(ErrorCodes.Cli0014, null, new Span(0, 0), ("reason", exception.Message));
-            return WriteStandardError(DiagnosticReporter.RenderHuman([failure], []))
+            return WriteStandardError(RenderDiagnostics([failure], [], brief: false))
                 ? ExitCodes.ScriptUnreadable
                 : ExitCodes.RuntimeFailure;
         }
@@ -334,7 +334,7 @@ public static class ScriptsApplication
                 return WriteCheckJson([diagnostic], [], command.DenyWarnings);
             }
 
-            return WriteStandardError(DiagnosticReporter.RenderHuman([diagnostic], []))
+            return WriteStandardError(RenderDiagnostics([diagnostic], [], command.Brief))
                 ? ExitCodes.Usage
                 : ExitCodes.RuntimeFailure;
         }
@@ -353,7 +353,7 @@ public static class ScriptsApplication
                 return WriteCheckJson([failure], [], command.DenyWarnings);
             }
 
-            return WriteStandardError(DiagnosticReporter.RenderHuman([failure], []))
+            return WriteStandardError(RenderDiagnostics([failure], [], command.Brief))
                 ? ExitCodes.ScriptUnreadable
                 : ExitCodes.RuntimeFailure;
         }
@@ -404,7 +404,7 @@ public static class ScriptsApplication
                 return WriteCheckJson([loaded.Error], [], command.DenyWarnings);
             }
 
-            return ReportLoadError(loaded.Error);
+            return ReportLoadError(loaded.Error, command.Brief);
         }
 
         var result = ProgramChecker.Check(loaded.Program!);
@@ -441,7 +441,7 @@ public static class ScriptsApplication
                         return WriteCheckJson([reloaded.Error], [], command.DenyWarnings);
                     }
 
-                    return ReportLoadError(reloaded.Error);
+                    return ReportLoadError(reloaded.Error, command.Brief);
                 }
 
                 result = ProgramChecker.Check(reloaded.Program!);
@@ -459,7 +459,7 @@ public static class ScriptsApplication
         {
             if (result.Errors.Count > 0)
             {
-                var errorText = DiagnosticReporter.RenderHuman(result.Errors, []);
+                var errorText = RenderDiagnostics(result.Errors, [], command.Brief);
                 return WriteStandardError(errorText) ? ExitCodes.StaticError : ExitCodes.RuntimeFailure;
             }
 
@@ -474,9 +474,10 @@ public static class ScriptsApplication
             return WriteCheckJson(result.Errors, result.Warnings, command.DenyWarnings);
         }
 
-        if (result.Errors.Count > 0 || result.Warnings.Count > 0)
+        var humanWarnings = command.NoWarnings && !command.DenyWarnings ? Array.Empty<Diagnostic>() : result.Warnings;
+        if (result.Errors.Count > 0 || humanWarnings.Count > 0)
         {
-            var text = DiagnosticReporter.RenderHuman(result.Errors, result.Warnings);
+            var text = RenderDiagnostics(result.Errors, humanWarnings, command.Brief);
             if (!WriteStandardError(text))
             {
                 return ExitCodes.RuntimeFailure;
@@ -501,7 +502,7 @@ public static class ScriptsApplication
             return WriteCheckJson([failure], [], command.DenyWarnings);
         }
 
-        return WriteStandardError(DiagnosticReporter.RenderHuman([failure], []))
+        return WriteStandardError(RenderDiagnostics([failure], [], command.Brief))
             ? ExitCodes.ScriptUnreadable
             : ExitCodes.RuntimeFailure;
     }
@@ -637,7 +638,7 @@ public static class ScriptsApplication
         var loaded = LoadProgram(command.ScriptPath, command.StandardInput);
         if (loaded.Error is not null)
         {
-            var exitCode = ReportLoadError(loaded.Error);
+            var exitCode = ReportLoadError(loaded.Error, command.Brief);
             if (command.ErrorsJson)
             {
                 WriteErrorsJsonLine([loaded.Error], []);
@@ -649,7 +650,7 @@ public static class ScriptsApplication
         var check = ProgramChecker.Check(loaded.Program!);
         if (check.Errors.Count > 0)
         {
-            var exitCode = ReportStaticErrors(check.Errors, command.NoWarnings ? Array.Empty<Diagnostic>() : check.Warnings);
+            var exitCode = ReportStaticErrors(check.Errors, command.NoWarnings ? Array.Empty<Diagnostic>() : check.Warnings, command.Brief);
             if (command.ErrorsJson)
             {
                 WriteErrorsJsonLine(check.Errors, check.Warnings);
@@ -660,26 +661,26 @@ public static class ScriptsApplication
 
         if (!command.NoWarnings && check.Warnings.Count > 0)
         {
-            WriteStandardError(DiagnosticReporter.RenderHuman([], check.Warnings));
+            WriteStandardError(RenderDiagnostics([], check.Warnings, command.Brief));
         }
 
         var policy = LoadPolicy(command, out var policyFailure);
         if (policyFailure is not null)
         {
-            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson);
+            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
         }
 
         var audit = OpenPolicyAudit(policy, out var auditFailure);
         if (auditFailure is not null)
         {
-            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson);
+            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
         }
 
         using var auditScope = audit;
         if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
-            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson);
+            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
         }
 
         var result = RunOnLargeStack(() =>
@@ -702,7 +703,7 @@ public static class ScriptsApplication
             }
         });
         return ReportExecutionOutcome(
-            result.Outcome, result.FlushFailure, result.OutputBrokenPipe, command.ErrorsJson, check.Warnings);
+            result.Outcome, result.FlushFailure, result.OutputBrokenPipe, command.ErrorsJson, check.Warnings, command.Brief);
     }
 
     /// <summary>
@@ -844,7 +845,7 @@ public static class ScriptsApplication
     private static Diagnostic CreatePolicyFailure(string reason) =>
         Diagnostics.Create(ErrorCodes.Runtime0023, null, default, ("reason", reason));
 
-    private static int ReportPolicyFailure(Diagnostic failure, bool runJson, bool errorsJson)
+    private static int ReportPolicyFailure(Diagnostic failure, bool runJson, bool errorsJson, bool brief = false)
     {
         if (runJson)
         {
@@ -865,7 +866,7 @@ public static class ScriptsApplication
             return ExitCodes.RuntimeFailure;
         }
 
-        return WriteStandardError(DiagnosticReporter.RenderHuman([failure], []))
+        return WriteStandardError(RenderDiagnostics([failure], [], brief))
             ? ExitCodes.RuntimeFailure
             : ExitCodes.InternalError;
     }
@@ -920,7 +921,8 @@ public static class ScriptsApplication
         Diagnostic? flushFailure,
         bool outputBrokenPipe,
         bool errorsJson,
-        IReadOnlyList<Diagnostic> warnings)
+        IReadOnlyList<Diagnostic> warnings,
+        bool brief = false)
     {
         // A failed final flush (SCRIPTS-RUNTIME-0019, e.g. a full stdout) is a real execution failure: it must not be
         // swallowed (DESIGN §0.4: no silent failure). EPIPE during the final flush or a deferred action is not a
@@ -942,7 +944,7 @@ public static class ScriptsApplication
         {
             WriteStandardError(outcome.Termination == RunTermination.Signal
                 ? DiagnosticReporter.RenderSignalHuman(failure)
-                : DiagnosticReporter.RenderHuman([failure], []));
+                : RenderDiagnostics([failure], [], brief));
         }
 
         // DESIGN §8.3: run writes the JSON line on stderr only when there is at least one diagnostic.
@@ -1000,11 +1002,14 @@ public static class ScriptsApplication
         return ExitCodes.Usage;
     }
 
-    private static int ReportStaticErrors(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
+    private static int ReportStaticErrors(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool brief = false)
     {
-        var text = DiagnosticReporter.RenderHuman(errors, warnings);
+        var text = RenderDiagnostics(errors, warnings, brief);
         return WriteStandardError(text) ? ExitCodes.StaticError : ExitCodes.RuntimeFailure;
     }
+
+    private static string RenderDiagnostics(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool brief) =>
+        brief ? DiagnosticReporter.RenderBrief(errors, warnings) : DiagnosticReporter.RenderHuman(errors, warnings);
 
     private static int InternalError()
     {

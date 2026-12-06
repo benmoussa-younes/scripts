@@ -2,6 +2,8 @@ scripts (0.4.0) unstable; urgency=medium
 
   * Capability profiles (`run --profile`), effect manifests (`check --effects`)
     and a compact `describe --format json --compact` for agent workflows.
+  * Brief diagnostics (`--brief`) on `check` and `run`, and
+    `check --no-warnings` for the human warning block.
   * Block lambdas, records, nullary enums, record patterns and `let`
     destructuring; record JSON decoding accepts nested record and enum fields.
   * Immutable `bytes` with slicing, strict UTF-8 conversion, SHA-256,

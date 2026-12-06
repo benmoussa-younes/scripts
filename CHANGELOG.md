@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts describe --format json --compact`: a compact, filtered language
   reference with signatures, summaries, effects and risk flags, without
   examples, grammar or the error table. One function is under 500 bytes.
+- `--brief` on `check` and `run`: one header line per human diagnostic plus an
+  optional suggestion line, without the source frame or cause paragraph.
+- `check --no-warnings` hides the human warning block; the JSON documents keep
+  the warnings, and `--deny-warnings` still prints the denied warning.
 - Block lambda bodies: `(x: T) => { statements; value }` in every callback
   position, with the last expression as the value. `return` and `?` remain
   forbidden inside a lambda; the block's value is its last line.
