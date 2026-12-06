@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Scripts.Core;
 using Scripts.Core.Json;
+using Scripts.Runtime.Http;
 
 namespace Scripts.Runtime;
 
@@ -59,6 +60,11 @@ public sealed class PolicyAudit : IDisposable
     /// </summary>
     public void RecordHttp(string decision, string host, int port, string method, int status, string? error = null)
     {
+        if (error is not null && !HttpErrorKinds.IsKnown(error))
+        {
+            throw new ArgumentException("the audit error must be an HTTP error kind", nameof(error));
+        }
+
         lock (gate)
         {
             if (disposed)

@@ -24,10 +24,13 @@ public sealed class PolicyAuditTests
                 openAudit.RecordHttp("deny", "api.example.com", 443, "POST", 0, "network_denied");
             }
 
-            var lines = File.ReadAllLines(auditPath)
+            var allLines = File.ReadAllLines(auditPath);
+            var lines = allLines
                 .Where(line => line.StartsWith("{\"event\":\"http\"", StringComparison.Ordinal))
                 .ToList();
             Assert.Equal(2, lines.Count);
+            Assert.Contains(allLines, line => line.StartsWith("{\"event\":\"start\",\"decision\":\"policy\"", StringComparison.Ordinal));
+            Assert.Contains(allLines, line => line.StartsWith("{\"event\":\"start\",\"decision\":\"digest\"", StringComparison.Ordinal));
             using (var allow = JsonDocument.Parse(lines[0]))
             {
                 var root = allow.RootElement;
