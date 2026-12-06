@@ -20,5 +20,6 @@ internal static class SystemStdlib
         StandardModuleFunctions.Register(table);
         RandomFunctions.Register(table);
         ParallelFunctions.Register(table);
+        Crypto.CryptoFunctions.Register(table);
     }
 }

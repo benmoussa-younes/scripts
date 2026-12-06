@@ -1,0 +1,17 @@
+stdout:
+cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7
+3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532
+91f9e88045aa8df10bbe891abaffb4aafad9b9cf35a1c9598fbc97905fd3ce6496ed67f010f114a016ef25ff04a9a1db
+32 64
+11 16
+secret text
+authentication_failed
+invalid_nonce_length
+invalid_key_length
+secret text
+invalid_length
+16
+32
+released_secret
+released twice
+exit: 0

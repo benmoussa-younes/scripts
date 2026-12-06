@@ -143,6 +143,48 @@ public sealed class BytesValue(byte[] data) : Value
     }
 }
 
+public sealed class SecretValue : Value
+{
+    private byte[]? material;
+
+    public SecretValue(string kind, byte[] material)
+    {
+        Kind = kind;
+        this.material = material;
+    }
+
+    /// <summary>Allowlist name of the algorithm this material belongs to (for example <c>hmac_sha256</c>).</summary>
+    public string Kind { get; }
+
+    public bool IsReleased => Volatile.Read(ref material) is null;
+
+    /// <summary>True when the material is present and the key belongs to <paramref name="kind"/>.</summary>
+    public bool Matches(string kind) => !IsReleased && string.Equals(Kind, kind, StringComparison.Ordinal);
+
+    /// <summary>The material, valid until <see cref="Release"/> is called; callers must not retain it.</summary>
+    public ReadOnlySpan<byte> Span => Volatile.Read(ref material) ?? throw new ObjectDisposedException(nameof(SecretValue));
+
+    public byte[] CopyMaterial() => ((byte[])Span.ToArray());
+
+    /// <summary>Zeroizes the material and marks the value released; a second call does nothing.</summary>
+    public void Release()
+    {
+        var buffer = Interlocked.Exchange(ref material, null);
+        if (buffer is not null)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer);
+        }
+    }
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "secret(redacted)";
+}
+
 public sealed class PathValue(string text) : Value
 {
     public string Text { get; } = text;

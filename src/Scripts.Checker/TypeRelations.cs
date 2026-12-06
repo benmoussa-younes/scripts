@@ -68,7 +68,7 @@ internal static class TypeRelations
         type switch
         {
             FunctionType => true,
-            NamedType { Name: "file_lock" } or NamedType { Name: "bytes" } => true,
+            NamedType { Name: "file_lock" } or NamedType { Name: "bytes" } or NamedType { Name: "secret" } => true,
             ListType list => ContainsNonJsonType(list.Element),
             MapType map => ContainsNonJsonType(map.Key) || ContainsNonJsonType(map.Value),
             ResultType result => ContainsNonJsonType(result.Success) || ContainsNonJsonType(result.Failure),

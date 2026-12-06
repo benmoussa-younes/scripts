@@ -134,10 +134,10 @@ public static class ScriptTypes
 
     public static bool IsRecordOrErrorName(string name) =>
         name is "process_result" or "pipeline_result" or "path_status" or "file_system_status" or "system_information" or "process_handle"
-            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "error";
+            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "aead_sealed" or "error";
 
     /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
-    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes";
+    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret";
 
     /// <summary>Every nominal (non-primitive, non-generic) built-in type name.</summary>
     public static bool IsNominalTypeName(string name) => IsRecordOrErrorName(name) || IsOpaqueTypeName(name);
@@ -199,6 +199,7 @@ public static class BuiltinTypes
             ("working_directory", ScriptTypes.Path), ("environment_overlay", new MapType(ScriptTypes.String, ScriptTypes.String)),
             ("timeout_milliseconds", ScriptTypes.Integer), ("standard_input_file", ScriptTypes.Path),
         ],
+        ["aead_sealed"] = [("ciphertext", new NamedType("bytes")), ("tag", new NamedType("bytes"))],
         ["error"] = [("kind", ScriptTypes.String), ("message", ScriptTypes.String), ("subject", ScriptTypes.String)],
     };
 
@@ -223,10 +224,10 @@ public static class BuiltinTypes
     };
 
     public static IReadOnlyList<string> RecordAndErrorTypeNames { get; } =
-        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error"];
+        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "aead_sealed", "error"];
 
     /// <summary>Opaque built-in value types with methods but no public fields.</summary>
-    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes"];
+    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret"];
 
     public static IReadOnlyList<(string Name, ScriptType Type)> FieldsOf(string typeName) =>
         FieldTable.TryGetValue(typeName, out var fields) ? fields : [];
@@ -264,11 +265,13 @@ public static class BuiltinTypes
         ["directory_entry"] = "directory entry: path and kind (file, directory, symlink, other)",
         ["walk_report"] = "partial directory walk: the entries read and the paths skipped",
         ["walk_skip"] = "path skipped by a partial walk: path and reason (permission_denied, invalid_encoding, other)",
+        ["aead_sealed"] = "sealed bytes of an authenticated encryption: the ciphertext and its 16-byte authentication tag",
         ["run_request"] = "execution request: program, arguments, standard input (a string or a file), working directory, environment overlay and deadline, for process.run, process.run_inherit, parallel.run_all, process.pipeline and process.pipeline_to_file_overwrite",
         ["error"] = "predefined error: kind (closed set), informational message and subject (context)",
         ["json_value"] = "decoded JSON value, opaque: read through its accessors kind/as_string/as_integer/as_float/as_boolean and its container accesses as_list/as_map",
         ["file_lock"] = "advisory exclusive lock handle, opaque: acquired by filesystem.acquire_file_lock and released by file_lock.release",
         ["bytes"] = "immutable binary string; length, indexed byte, slice, UTF-8/hex conversion and SHA-256, but no bytes literal",
+        ["secret"] = "opaque secret material, zeroized by crypto.release: no JSON, no interpolation, no to_string, no ordering, no equality",
     };
 
     public static string SummaryOf(string typeName) => Summaries.TryGetValue(typeName, out var summary) ? summary : string.Empty;
