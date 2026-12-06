@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `http`: a typed HTTPS client (HTTP/1.1 over TLS 1.2/1.3) — `http.new_request`,
-  `http.header`, `http.request`, `http.get`, `http.post` and the
+  `http.header`, `http.request`, `http.get`, `http.post`, `http.put`,
+  `http.patch`, `http.delete`, `http.head`, `http.options` and the
   `http_request` copy methods, with the `http_request`, `http_header` and
   `http_response` records and nine `http_error` kinds. Only `https://` URLs
   are accepted; a plain `http://` URL is `invalid_url`. A non-2xx status is
@@ -60,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The process launch guard refuses a program with more than one hard link, so
   a hard link to an interpreter or a launcher cannot hide behind a harmless
   basename.
+- Captured child stdout/stderr is bounded by `limits.captured_output_bytes`
+  (default 8 MiB per stream); a child that exceeds it is killed and the call
+  returns `too_large`. A `run_script` chain is capped at 8; a deeper call is
+  `invalid_argument`. Both close the OOM and process-exhaustion paths.
 
 ### Deferred
 

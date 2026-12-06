@@ -369,7 +369,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(303, StdlibCatalog.All.Count);
+        Assert.Equal(308, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -406,7 +406,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(303, reached.Count);
+        Assert.Equal(308, reached.Count);
     }
 
     /// <summary>

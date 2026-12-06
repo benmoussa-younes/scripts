@@ -93,6 +93,17 @@ the lexer; the end-to-end tests cover the `-S` and the direct forms.
 interpreter instead; it returns `script_launcher_refused` and names
 `process.run_script`.
 
+### D6. Captured output and run_script depth are bounded
+
+A captured child stream is bounded by `limits.captured_output_bytes` (default
+8 MiB per stream, 4096 to 268435456 bytes). Exceeding it kills the child and
+returns `too_large`; the `*_inherit` forms stream and do not buffer. This
+closes the OOM path where a child writing an endless stream filled the
+parent's memory. A `run_script` chain is capped at 8: the transport carries
+the depth, and a deeper call is `invalid_argument`, so a self-recursive child
+cannot exhaust the process limit. The limits are enforced before the fatal
+2^28 string/collection cap.
+
 ## Migration note
 
 The change is breaking in 0.6.0:

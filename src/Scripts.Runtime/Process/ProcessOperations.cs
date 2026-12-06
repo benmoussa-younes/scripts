@@ -1,3 +1,4 @@
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Processes;
@@ -47,7 +48,15 @@ internal static class ProcessOperations
 
         var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
         var childScript = ResolveChildScript(context, request);
-        if (!PolicyTransport.TryCreate(context.Policy!, out var policyFileDescriptor, out var reason))
+        var depth = context.Policy?.RunScriptDepth ?? 0;
+        if (depth >= ScriptsPolicy.MaximumRunScriptDepth)
+        {
+            throw ProcessFailureException.InvalidArgument(
+                request.Program,
+                $"the run_script depth limit ({ScriptsPolicy.MaximumRunScriptDepth}) is reached");
+        }
+
+        if (!PolicyTransport.TryCreate(context.Policy!, depth + 1, out var policyFileDescriptor, out var reason))
         {
             throw ProcessFailureException.Other(request.Program, reason);
         }
@@ -103,7 +112,15 @@ internal static class ProcessOperations
         context.FlushAll();
         var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
         var childScript = ResolveChildScript(context, request);
-        if (!PolicyTransport.TryCreate(context.Policy!, out var policyFileDescriptor, out var reason))
+        var depth = context.Policy?.RunScriptDepth ?? 0;
+        if (depth >= ScriptsPolicy.MaximumRunScriptDepth)
+        {
+            throw ProcessFailureException.InvalidArgument(
+                request.Program,
+                $"the run_script depth limit ({ScriptsPolicy.MaximumRunScriptDepth}) is reached");
+        }
+
+        if (!PolicyTransport.TryCreate(context.Policy!, depth + 1, out var policyFileDescriptor, out var reason))
         {
             throw ProcessFailureException.Other(request.Program, reason);
         }
@@ -139,6 +156,9 @@ internal static class ProcessOperations
         }
     }
 
+    private static long CapturedOutputLimit(RuntimeContext context) =>
+        context.Policy?.Limits.CapturedOutputBytes ?? PolicyLimits.Default.CapturedOutputBytes;
+
     private static RecordValue RunCaptured(
         RuntimeContext context,
         string program,
@@ -151,8 +171,8 @@ internal static class ProcessOperations
         var inputFile = StandardInputFile.Prepare(program, standardInput, standardInputFile, context.ThrowIfInterrupted);
         var usesInputFile = inputFile is not null;
         using var child = launch(inputFile);
-        var standardOutput = new BufferingSink(child.Kill);
-        var standardError = new BufferingSink(child.Kill);
+        var standardOutput = new BufferingSink(CapturedOutputLimit(context), child.Kill);
+        var standardError = new BufferingSink(CapturedOutputLimit(context), child.Kill);
         child.StartPumps(standardOutput, standardError);
         // A file input is already wired to fd 0 by the launch: scripts never reads its bytes. Otherwise an empty
         // standard input closes the child's stdin immediately: a dedicated feeder thread is only needed when
@@ -389,8 +409,8 @@ internal static class ProcessOperations
     public static RecordValue Spawn(RuntimeContext context, string program, IReadOnlyList<string> arguments)
     {
         var child = Launch(context, program, arguments, redirectInput: true, redirectOutputs: true);
-        var standardOutput = new BufferingSink(child.Kill);
-        var standardError = new BufferingSink(child.Kill);
+        var standardOutput = new BufferingSink(CapturedOutputLimit(context), child.Kill);
+        var standardError = new BufferingSink(CapturedOutputLimit(context), child.Kill);
         child.StartPumps(standardOutput, standardError);
         child.CloseStandardInput();
         context.SpawnedProcesses.Add(new SpawnedProcess(child, standardOutput, standardError, program));

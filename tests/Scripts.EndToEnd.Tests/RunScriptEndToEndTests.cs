@@ -258,6 +258,169 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
+    public void A_captured_child_over_the_output_limit_is_too_large()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
+            var script = Write(workspace, "capture-limit.scs", """
+                match process.run(process.request("/usr/bin/seq", ["1", "1000000"])) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_spawned_child_over_the_output_limit_is_too_large()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
+            var script = Write(workspace, "spawn-limit.scs", """
+                let handle = process.spawn("/usr/bin/seq", ["1", "1000000"])?
+                match process.wait_for_process(handle, 5000) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_pipeline_over_the_output_limit_is_too_large()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace, allowSeq: true, allowCat: true, capturedOutputBytes: 4096);
+            var script = Write(workspace, "pipeline-limit.scs", """
+                let requests = [
+                    process.request("/usr/bin/seq", ["1", "1000000"]),
+                    process.request("/usr/bin/cat", []),
+                ]
+                match process.pipeline(requests) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_parallel_child_over_the_output_limit_is_too_large()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
+            var script = Write(workspace, "parallel-limit.scs", """
+                let requests = [
+                    process.request("/usr/bin/seq", ["1", "1000000"]),
+                    process.request("/usr/bin/seq", ["1", "1000000"]),
+                ]
+                match parallel.run_all(requests, 2) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_run_script_child_over_the_output_limit_is_too_large()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace, capturedOutputBytes: 4096);
+            Write(workspace, "child-big.scs", """
+                io.write_standard_output_line("x".repeat(1000000)?)
+                """);
+            var script = Write(workspace, "parent-big.scs", """
+                match process.run_script(process.request("child-big.scs", [])) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_run_script_chain_reaches_the_depth_limit()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace);
+            var script = Write(workspace, "recursive.scs", """
+                match process.run_script(process.request("recursive.scs", [])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("invalid_argument", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+
+    [Fact]
     public void Run_script_child_inherits_the_network_policy()
     {
         var workspace = CreateWorkspace();
@@ -474,19 +637,40 @@ public sealed class RunScriptEndToEndTests
     private static string WriteRunPolicy(
         string workspace,
         bool allowEcho = false,
+        bool allowCat = false,
+        bool allowSeq = false,
         string? networkAllow = null,
-        string? audit = null)
+        string? audit = null,
+        long capturedOutputBytes = 8 * 1024 * 1024)
     {
-        var execute = allowEcho ? ",\n    \"execute\": [\"/usr/bin/echo\"]" : string.Empty;
-        var process = allowEcho ? ",\n  \"process\": { \"allow\": [\"/usr/bin/echo\"] }" : string.Empty;
+        var programs = new List<string>();
+        if (allowEcho)
+        {
+            programs.Add("/usr/bin/echo");
+        }
+
+        if (allowCat)
+        {
+            programs.Add("/usr/bin/cat");
+        }
+
+        if (allowSeq)
+        {
+            programs.Add("/usr/bin/seq");
+        }
+
+        var programList = programs.Count == 0 ? string.Empty : string.Join(", ", programs.Select(program => $"\"{program}\""));
+        var execute = programs.Count == 0 ? string.Empty : ",\n    \"execute\": [" + programList + "]";
+        var process = programs.Count == 0 ? string.Empty : ",\n  \"process\": { \"allow\": [" + programList + "] }";
         var network = networkAllow is null ? "false" : "{\n    \"allow\": [" + networkAllow + "]\n  }";
         var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
+        var limitsLine = ",\n  \"limits\": { \"captured_output_bytes\": " + capturedOutputBytes + " }";
         var policy = $$"""
             {
               "schema_version": 1,
               "filesystem": { "read": ["${workspace}"]{{execute}} }{{process}},
               "environment": { "allow": ["PATH", "HOME", "LANG", "SSL_CERT_FILE"] },
-              "network": {{network}}{{auditLine}}
+              "network": {{network}}{{auditLine}}{{limitsLine}}
             }
             """;
         return Write(workspace, "policy.json", policy);

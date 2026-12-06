@@ -14,11 +14,9 @@ internal interface IByteSink
     void Complete();
 }
 
-/// <summary>Accumulates raw bytes; more than 3 * 2^28 bytes necessarily decode to more than 2^28 UTF-16 units.</summary>
-internal sealed class BufferingSink(Action onOverflow) : IByteSink
+/// <summary>Accumulates raw bytes up to the policy's captured-output bound; the child is killed on overflow.</summary>
+internal sealed class BufferingSink(long maximumBytes, Action onOverflow) : IByteSink
 {
-    private const long MaximumBytes = 3L * SystemLimits.MaximumUnits;
-
     private readonly MemoryStream storage = new();
     private bool overflowed;
 
@@ -29,7 +27,7 @@ internal sealed class BufferingSink(Action onOverflow) : IByteSink
             return false;
         }
 
-        if (storage.Length + bytes.Length > MaximumBytes)
+        if (storage.Length + bytes.Length > maximumBytes)
         {
             overflowed = true;
             onOverflow();
@@ -44,12 +42,12 @@ internal sealed class BufferingSink(Action onOverflow) : IByteSink
     {
     }
 
-    /// <summary>Strict UTF-8 without BOM detection; invalid bytes are `invalid_encoding` (DESIGN §6). Fatal SCRIPTS-RUNTIME-0013 beyond 2^28 units.</summary>
+    /// <summary>Strict UTF-8 without BOM detection; invalid bytes are `invalid_encoding` (DESIGN §6). A bounded capture is `too_large`.</summary>
     public string ReadText(string program)
     {
         if (overflowed)
         {
-            throw SystemLimits.TextTooLong(SystemLimits.MaximumUnits + 1L);
+            throw ProcessFailureException.TooLarge(program, maximumBytes);
         }
 
         if (!NativeText.TryDecodeStrict(storage.GetBuffer().AsSpan(0, (int)storage.Length), out var text))

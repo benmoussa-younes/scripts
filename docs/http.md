@@ -33,8 +33,12 @@ match http.request(request) {
   `secret`. The value cannot be interpolated, printed, JSON-encoded or audited;
   a released secret makes the request `invalid_request`.
 - `http.request(request) -> result<http_response, error>`,
-  `http.get(url)` and `http.post(url, body)` send the request. `http.post` adds
-  no `Content-Type`; use `http.request` with a header when the server needs one.
+  `http.get(url)`, `http.post(url, body)`, `http.put(url, body)`,
+  `http.patch(url, body)`, `http.delete(url)`, `http.head(url)` and
+  `http.options(url)` send the request. The convenience forms use the named
+  method and no `Content-Type`; use `http.request` with a header when the
+  server needs one. `TRACE` and other methods use `http.new_request`;
+  `CONNECT` is `invalid_request`.
 - The client owns the request framing and the `Host` header; a script cannot
   set `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`,
   `Proxy-Connection`, `Upgrade` or `Expect`. A header value may contain

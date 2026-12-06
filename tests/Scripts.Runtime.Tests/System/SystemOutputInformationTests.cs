@@ -275,6 +275,7 @@ public sealed class SystemCoverageTests
         "process.pipeline_to_file_overwrite",
         "process.run_script", "process.run_script_inherit",
         "http.new_request", "http.header", "http.request", "http.get", "http.post",
+        "http.put", "http.patch", "http.delete", "http.head", "http.options",
         "time.unix_seconds", "time.monotonic_milliseconds", "time.sleep_milliseconds", "time.to_utc_iso8601", "time.to_local_iso8601", "time.parse_iso8601",
         "random.bytes_hex", "random.bytes_base64", "random.integer_below",
         "crypto.sha384", "crypto.sha512", "crypto.sha3_256", "crypto.sha3_384", "crypto.sha3_512",

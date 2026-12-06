@@ -594,7 +594,7 @@ public sealed class SystemPipelineTests
     }
 
     [Fact]
-    public void A_last_stage_that_exceeds_the_output_limit_is_fatal()
+    public void A_last_stage_that_exceeds_the_output_limit_is_too_large()
     {
         var run = InterpreterHarness.Run("""
             match process.pipeline([process.request("head", ["-c", "268435457", "/dev/zero"])]) {
@@ -604,9 +604,9 @@ public sealed class SystemPipelineTests
             io.write_standard_output_line("after")
             """);
 
-        Assert.Equal(253, run.ExitCode);
-        Assert.Equal("SCRIPTS-RUNTIME-0013", run.FailureCode);
-        Assert.DoesNotContain("after", run.StandardOutput);
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("error too_large", run.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("after", run.StandardOutput, StringComparison.Ordinal);
     }
 
     private static ListValue Requests(params RecordValue[] requests) => new([.. requests]);

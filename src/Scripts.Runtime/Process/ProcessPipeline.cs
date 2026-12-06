@@ -1,3 +1,4 @@
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 using Scripts.Runtime.Stdlib;
 
@@ -26,7 +27,7 @@ internal static class ProcessPipeline
     /// atomically, and the result is one <c>process_result</c> per request.
     /// </summary>
     public static Value RunToFile(RuntimeContext context, IReadOnlyList<PipelineStage> requests, string destinationPath) =>
-        Run(context, requests, () =>
+        Run(context, requests, _ =>
         {
             var target = FileContentOperations.AtomicFileTarget.Create(destinationPath);
             return new FileDestination(target, destinationPath);
@@ -37,13 +38,13 @@ internal static class ProcessPipeline
     /// a <c>pipeline_result</c>.
     /// </summary>
     public static Value RunToMemory(RuntimeContext context, IReadOnlyList<PipelineStage> requests) =>
-        Run(context, requests, static () => new MemoryDestination());
+        Run(context, requests, limit => new MemoryDestination(limit));
 
     /// <summary>
     /// The shared core. The destination is created only once the request list is known to be non-empty, so an empty
     /// pipeline is <c>invalid_argument</c> before any destination path is touched.
     /// </summary>
-    private static Value Run(RuntimeContext context, IReadOnlyList<PipelineStage> requests, Func<Destination> createDestination)
+    private static Value Run(RuntimeContext context, IReadOnlyList<PipelineStage> requests, Func<long, Destination> createDestination)
     {
         if (requests.Count == 0)
         {
@@ -53,10 +54,11 @@ internal static class ProcessPipeline
                 "the pipeline must contain at least one request"));
         }
 
+        var capturedOutputLimit = context.Policy?.Limits.CapturedOutputBytes ?? PolicyLimits.Default.CapturedOutputBytes;
         Destination destination;
         try
         {
-            destination = createDestination();
+            destination = createDestination(capturedOutputLimit);
         }
         catch (IoFailureException failure)
         {
@@ -106,7 +108,7 @@ internal static class ProcessPipeline
             for (var index = 0; index < children.Count; index++)
             {
                 var child = children[index];
-                var standardError = new BufferingSink(child.Kill);
+                var standardError = new BufferingSink(capturedOutputLimit, child.Kill);
                 standardErrors.Add(standardError);
                 child.StartPumps(
                     index + 1 < children.Count
@@ -182,7 +184,7 @@ internal static class ProcessPipeline
 
             // Argument validation (empty program, NUL in an argument) keeps its kind; a launch
             // failure becomes spawn_failed, whose message carries the cause once (no duplicated subject).
-            return failure.Kind is ProcessErrorKinds.InvalidArgument or ProcessErrorKinds.InvalidEncoding or ProcessErrorKinds.TimedOut
+            return failure.Kind is ProcessErrorKinds.InvalidArgument or ProcessErrorKinds.InvalidEncoding or ProcessErrorKinds.TimedOut or ProcessErrorKinds.TooLarge
                 ? SystemValues.ProcessFailure(failure)
                 : ResultValue.Error(ErrorValues.Error("spawn_failed", failure.Program, failure.Reason));
         }
@@ -353,11 +355,11 @@ internal static class ProcessPipeline
     /// the strict UTF-8 decoding (2^28 units, invalid bytes → <c>invalid_encoding</c>) happens at the end, once the
     /// bytes are complete.
     /// </summary>
-    private sealed class MemoryDestination : Destination
+    private sealed class MemoryDestination(long maximumBytes) : Destination
     {
         private BufferingSink? sink;
 
-        public override IByteSink CreateSink(Action abort) => sink = new BufferingSink(abort);
+        public override IByteSink CreateSink(Action abort) => sink = new BufferingSink(maximumBytes, abort);
 
         public override Value Complete(List<Value> stageResults, IReadOnlyList<PipelineStage> requests)
         {

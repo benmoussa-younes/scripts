@@ -518,6 +518,164 @@ public sealed class HttpPolicyEndToEndTests
     }
 
     [Fact]
+    public void The_convenience_actions_send_the_expected_method_and_body()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(workspace, _ => LocalHttpResponse.Text(200, "ok"));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "actions.scs", $$"""
+                let results = [
+                    http.get("https://127.0.0.1:{{server.Port}}/get"),
+                    http.post("https://127.0.0.1:{{server.Port}}/post", "post".to_bytes()),
+                    http.put("https://127.0.0.1:{{server.Port}}/put", "put".to_bytes()),
+                    http.patch("https://127.0.0.1:{{server.Port}}/patch", "patch".to_bytes()),
+                    http.delete("https://127.0.0.1:{{server.Port}}/delete"),
+                    http.head("https://127.0.0.1:{{server.Port}}/head"),
+                    http.options("https://127.0.0.1:{{server.Port}}/options"),
+                ]
+                for result in results {
+                    match result {
+                        ok(response) => io.write_standard_output_line("{response.status}")
+                        error(failure) => io.write_standard_output_line(failure.kind)
+                    }
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(string.Concat(Enumerable.Repeat("200\n", 7)), result.StandardOutput);
+            var requests = server.Requests;
+            Assert.Equal(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], requests.Select(request => request.Method));
+            Assert.Equal("post", Encoding.UTF8.GetString(requests[1].Body));
+            Assert.Equal("put", Encoding.UTF8.GetString(requests[2].Body));
+            Assert.Equal("patch", Encoding.UTF8.GetString(requests[3].Body));
+            Assert.Empty(requests[4].Body);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Non_success_statuses_are_values_not_errors()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path switch
+            {
+                "/missing" => LocalHttpResponse.Text(404, "missing"),
+                "/error" => LocalHttpResponse.Text(500, "boom"),
+                _ => LocalHttpResponse.Text(200, "ok"),
+            });
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "statuses.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/missing") {
+                    ok(response) => match response.body.to_string() {
+                        ok(text) => {
+                            io.write_standard_output_line("{response.status}")
+                            io.write_standard_output_line(text)
+                        }
+                        error(failure) => io.write_standard_output_line(failure.kind)
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/error") {
+                    ok(response) => match response.body.to_string() {
+                        ok(text) => {
+                            io.write_standard_output_line("{response.status}")
+                            io.write_standard_output_line(text)
+                        }
+                        error(failure) => io.write_standard_output_line(failure.kind)
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("404\nmissing\n500\nboom\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_204_response_has_an_empty_body()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(workspace, _ => new LocalHttpResponse(204, [], []));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "status-204.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(response) => io.write_standard_output_line("{response.status} {response.body.length()}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("204 0\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_303_turns_post_into_get_and_307_and_308_preserve_it()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path switch
+            {
+                "/303" => new LocalHttpResponse(303, [("Location", "/final")], []),
+                "/307" => new LocalHttpResponse(307, [("Location", "/final")], []),
+                "/308" => new LocalHttpResponse(308, [("Location", "/final")], []),
+                _ => LocalHttpResponse.Text(200, $"{request.Method}:{Encoding.UTF8.GetString(request.Body)}"),
+            });
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "redirect-methods.scs", $$"""
+                let paths = ["/303", "/307", "/308"]
+                for path in paths {
+                    match http.post("https://127.0.0.1:{{server.Port}}{path}", "payload".to_bytes()) {
+                        ok(response) => match response.body.to_string() {
+                            ok(text) => io.write_standard_output_line(text)
+                            error(failure) => io.write_standard_output_line(failure.kind)
+                        }
+                        error(failure) => io.write_standard_output_line(failure.kind)
+                    }
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("GET:\nPOST:payload\nPOST:payload\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void The_redirect_limit_is_enforced()
     {
         var workspace = CreateWorkspace();

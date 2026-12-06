@@ -11,7 +11,7 @@ public sealed partial class ScriptsPolicy
     /// The resolved policy as the inherited-policy descriptor: absolute paths, the pins and the
     /// digest. The child reconstructs this object without reading the policy file or resolving DNS.
     /// </summary>
-    internal byte[] ToTransportBytes()
+    internal byte[] ToTransportBytes(int runScriptDepth)
     {
         var writer = new JsonWriter();
         writer.BeginObject();
@@ -19,6 +19,7 @@ public sealed partial class ScriptsPolicy
         writer.WriteProperty("workspace", Workspace);
         writer.WriteProperty("policy_path", PolicyPath);
         writer.WriteProperty("policy_digest", PolicyDigest);
+        writer.WriteProperty("run_script_depth", runScriptDepth);
 
         writer.WriteName("filesystem");
         writer.BeginObject();
@@ -63,6 +64,7 @@ public sealed partial class ScriptsPolicy
         writer.WriteProperty("file_size_bytes", Limits.FileSizeBytes);
         writer.WriteProperty("open_files", Limits.OpenFiles);
         writer.WriteProperty("processes", Limits.Processes);
+        writer.WriteProperty("captured_output_bytes", Limits.CapturedOutputBytes);
         writer.EndObject();
 
         writer.EndObject();
@@ -100,6 +102,10 @@ public sealed partial class ScriptsPolicy
             }
 
             var policy = new ScriptsPolicy(policyPath, workspace) { PolicyDigest = digest };
+            if (root.TryGetProperty("run_script_depth", out var depth) && depth.TryGetInt32(out var depthValue))
+            {
+                policy.RunScriptDepth = Math.Clamp(depthValue, 0, MaximumRunScriptDepth);
+            }
             if (root.TryGetProperty("filesystem", out var filesystem))
             {
                 if (!ReadStringSet(filesystem, "read", policy.readPaths, out reason)
@@ -139,11 +145,15 @@ public sealed partial class ScriptsPolicy
 
             if (root.TryGetProperty("limits", out var limits))
             {
+                var capturedOutput = limits.TryGetProperty("captured_output_bytes", out var captured)
+                    ? captured.GetInt64()
+                    : PolicyLimits.Default.CapturedOutputBytes;
                 policy.Limits = new PolicyLimits(
                     limits.GetProperty("cpu_seconds").GetInt64(),
                     limits.GetProperty("file_size_bytes").GetInt64(),
                     limits.GetProperty("open_files").GetInt64(),
-                    limits.GetProperty("processes").GetInt64());
+                    limits.GetProperty("processes").GetInt64(),
+                    capturedOutput);
             }
 
             return policy;

@@ -12,6 +12,11 @@ internal static class HttpFunctions
         table["http.request"] = Request;
         table["http.get"] = Get;
         table["http.post"] = Post;
+        table["http.put"] = Put;
+        table["http.patch"] = Patch;
+        table["http.delete"] = Delete;
+        table["http.head"] = Head;
+        table["http.options"] = Options;
         table["http_request.with_header"] = WithHeader;
         table["http_request.with_headers"] = WithHeaders;
         table["http_request.with_body"] = WithBody;
@@ -38,6 +43,21 @@ internal static class HttpFunctions
 
     private static Value Post(RuntimeContext context, Value[] arguments) =>
         Execute(context, new HttpRequestData("POST", SystemValues.TextAt(arguments, 0), [], (BytesValue)arguments[1], 0));
+
+    private static Value Put(RuntimeContext context, Value[] arguments) =>
+        Execute(context, new HttpRequestData("PUT", SystemValues.TextAt(arguments, 0), [], (BytesValue)arguments[1], 0));
+
+    private static Value Patch(RuntimeContext context, Value[] arguments) =>
+        Execute(context, new HttpRequestData("PATCH", SystemValues.TextAt(arguments, 0), [], (BytesValue)arguments[1], 0));
+
+    private static Value Delete(RuntimeContext context, Value[] arguments) =>
+        Execute(context, new HttpRequestData("DELETE", SystemValues.TextAt(arguments, 0), [], new BytesValue([]), 0));
+
+    private static Value Head(RuntimeContext context, Value[] arguments) =>
+        Execute(context, new HttpRequestData("HEAD", SystemValues.TextAt(arguments, 0), [], new BytesValue([]), 0));
+
+    private static Value Options(RuntimeContext context, Value[] arguments) =>
+        Execute(context, new HttpRequestData("OPTIONS", SystemValues.TextAt(arguments, 0), [], new BytesValue([]), 0));
 
     private static Value Execute(RuntimeContext context, HttpRequestData request)
     {

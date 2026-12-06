@@ -18,11 +18,11 @@ internal static class PolicyTransport
     internal const int ChildFileDescriptor = 3;
     internal const int ChildAuditFileDescriptor = 4;
 
-    public static bool TryCreate(ScriptsPolicy policy, out int fileDescriptor, out string reason)
+    public static bool TryCreate(ScriptsPolicy policy, int runScriptDepth, out int fileDescriptor, out string reason)
     {
         fileDescriptor = -1;
         reason = string.Empty;
-        var payload = policy.ToTransportBytes();
+        var payload = policy.ToTransportBytes(runScriptDepth);
         var digest = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
         var header = Encoding.ASCII.GetBytes(HeaderName + " " + digest + "\n");
         var name = NativeText.ToNullTerminated("scripts-policy");

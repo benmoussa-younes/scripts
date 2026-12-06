@@ -137,6 +137,43 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void A_captured_output_limit_is_read_and_bounded()
+    {
+        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4096 } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
+            Assert.Equal(4096, policy.Limits.CapturedOutputBytes);
+        }
+        finally
+        {
+            DeletePolicy(valid);
+        }
+
+        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4095 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
+            Assert.Contains("4096", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooSmall);
+        }
+
+        var tooLarge = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 268435457 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooLarge, "/tmp", out _, out var reason));
+            Assert.Contains("268435456", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooLarge);
+        }
+    }
+
+    [Fact]
     public void Policy_without_environment_allow_keeps_the_minimal_default()
     {
         var path = WritePolicy("""{ "schema_version": 1 }""");

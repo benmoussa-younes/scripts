@@ -217,6 +217,7 @@ internal static class ParallelFunctions
         ProcessErrorKinds.InvalidArgument => Error("invalid_argument", failure.Program, failure.Reason),
         ProcessErrorKinds.TimedOut => Error("timed_out", failure.Program, failure.Reason),
         ProcessErrorKinds.InvalidEncoding => Error("invalid_encoding", failure.Program, failure.Reason),
+        ProcessErrorKinds.TooLarge => Error("too_large", failure.Program, failure.Reason),
         _ => Error("spawn_failed", string.Empty, failure.UserMessage),
     };
 

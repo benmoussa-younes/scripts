@@ -392,7 +392,7 @@ public sealed class SystemRequestRunTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void Exec_all_output_limit_is_fatal_for_every_worker_count(int workers)
+    public void Exec_all_output_limit_is_too_large_for_every_worker_count(int workers)
     {
         var run = InterpreterHarness.Run(
             $$"""
@@ -407,9 +407,9 @@ public sealed class SystemRequestRunTests
             io.write_standard_output_line("after")
             """);
 
-        Assert.Equal(253, run.ExitCode);
-        Assert.Equal("SCRIPTS-RUNTIME-0013", run.FailureCode);
-        Assert.DoesNotContain("after", run.StandardOutput);
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("error too_large", run.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("after", run.StandardOutput, StringComparison.Ordinal);
     }
 
     /// <summary>

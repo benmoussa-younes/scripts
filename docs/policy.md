@@ -25,7 +25,8 @@ kernel cannot enforce it.
     "cpu_seconds": 10,
     "file_size_bytes": 1048576,
     "open_files": 256,
-    "processes": 4096
+    "processes": 4096,
+    "captured_output_bytes": 8388608
   }
 }
 ```
@@ -58,8 +59,10 @@ directory when the script is read from standard input.
   resolved against the parent script's directory, must exist, be readable
   under the policy and end in `.scs`; the child receives the request's
   arguments, directory, environment and standard input, and its stdout/stderr
-  are captured (`process.run_script_inherit` shares them). The interpreter is
-  runnable only through this call; `process.run` of it stays refused.
+  are captured (`process.run_script_inherit` shares them). A nested chain
+  deeper than 8 is `invalid_argument`, so a self-recursive child cannot
+  exhaust the process limit. The interpreter is runnable only through this
+  call; `process.run` of it stays refused.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:
@@ -95,8 +98,12 @@ directory when the script is read from standard input.
   writable; keep it outside the script's write roots, because the audit is a
   log, not a tamper-proof record.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
-  `RLIMIT_NPROC`. `processes` must be at least 1024 and `open_files` at least
-  64 because the runtime itself needs threads and descriptors.
+  `RLIMIT_NPROC`, plus `captured_output_bytes`: the bound on **each** captured
+  stdout/stderr stream of a child (default 8 MiB, from 4096 to 268435456). A
+  child that exceeds it is killed and the call returns `too_large`; the
+  `run_inherit` form streams instead of capturing. `processes` must be at
+  least 1024 and `open_files` at least 64 because the runtime itself needs
+  threads and descriptors.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
 execution restrictions, and — for a network policy — TCP connect rules by

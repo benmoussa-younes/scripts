@@ -13,6 +13,7 @@ internal static class ProcessErrorKinds
     public const string InvalidArgument = "invalid_argument";
     public const string TimedOut = "timed_out";
     public const string InvalidEncoding = "invalid_encoding";
+    public const string TooLarge = "too_large";
     public const string LauncherRefused = "launcher_refused";
     public const string ScriptLauncherRefused = "script_launcher_refused";
     public const string Other = "other";
@@ -67,6 +68,9 @@ internal sealed class ProcessFailureException(string kind, string program, strin
 
     public static ProcessFailureException InvalidEncoding(string program) =>
         new(ProcessErrorKinds.InvalidEncoding, program, "the output is not valid UTF-8 text");
+
+    public static ProcessFailureException TooLarge(string program, long limitBytes) =>
+        new(ProcessErrorKinds.TooLarge, program, $"the captured output exceeds {limitBytes} bytes");
 
     public static ProcessFailureException LauncherRefused(string program, string reason) =>
         new(ProcessErrorKinds.LauncherRefused, program, reason);
