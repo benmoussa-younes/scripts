@@ -53,7 +53,7 @@ in-tree regression net.
 | F12 | **Unbounded captured child output caused an OOM crash.** `yes`/`seq` stdout filled the capture buffer; a 128 MiB container died in `BufferingSink.Append` with exit 139. CWE-400/CWE-770. | pre-fix Podman probe; e2e `A_captured_child_over_the_output_limit_is_too_large`, `A_spawned_child...`, `A_pipeline...`, `A_parallel...`, `A_run_script_child...` | **Fixed**: `limits.captured_output_bytes` (default 8 MiB/stream), typed `too_large`, child killed |
 | F13 | **`run_script` recursion had no depth cap, and killing a child under Landlock crashed the parent when `/proc` was unreadable.** The output-cap probe exposed `ProcessTree` throwing `UnauthorizedAccessException`; recursion reached the kernel’s nesting limit. CWE-400/CWE-703. | e2e `A_run_script_chain_reaches_the_depth_limit`; Podman 256 MiB recursion probe | **Fixed**: depth 8, `ProcessTree` falls back to the process group |
 
-## HTTPS feature matrix (head 8302833, Podman)
+## HTTPS feature matrix (Podman probes at 8302833 and 9d0510e)
 
 | Feature | Result |
 |---|---|
