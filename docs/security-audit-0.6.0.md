@@ -72,8 +72,10 @@ in-tree regression net.
 ## The 100-item register
 
 Status: **PASS** = probed or covered by an existing test, no finding;
-**FIXED** = finding closed in `8302833`; **COVERED** = in-tree suite, not rerun
-in Podman; **ACCEPTED** = documented boundary; **OPEN** = limitation/decision.
+**FIXED** = finding closed in the 0.6.0 security commits (`8302833`,
+`9d0510e`, `aa69076`); **COVERED** = in-tree suite, not rerun in Podman;
+**ACCEPTED** = documented boundary; **PLANNED** = trusted-input or design item
+not probed in this campaign; **OPEN** = limitation/decision.
 OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10`).
 
 ### HTTP request, URL and response (1–20)

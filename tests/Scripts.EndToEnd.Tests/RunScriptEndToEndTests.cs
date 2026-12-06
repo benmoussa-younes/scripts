@@ -400,7 +400,8 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace);
+            var audit = Path.Combine(workspace, "audit.jsonl");
+            var policy = WriteRunPolicy(workspace, audit: audit);
             var script = Write(workspace, "recursive.scs", """
                 match process.run_script(process.request("recursive.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
@@ -412,6 +413,10 @@ public sealed class RunScriptEndToEndTests
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("invalid_argument", result.StandardOutput, StringComparison.Ordinal);
+            var runScriptAllows = File.ReadAllLines(audit)
+                .Count(line => line.Contains("\"decision\":\"allow\"", StringComparison.Ordinal)
+                    && line.Contains("\"target\":\"run_script ", StringComparison.Ordinal));
+            Assert.Equal(8, runScriptAllows);
         }
         finally
         {
