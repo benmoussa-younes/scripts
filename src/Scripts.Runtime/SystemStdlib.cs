@@ -16,6 +16,7 @@ internal static class SystemStdlib
         TemporaryDirectoryFunctions.Register(table);
         SystemFileSystemEntriesFunctions.Register(table);
         SystemProcessFunctions.Register(table);
+        HttpFunctions.Register(table);
         SystemInformationFunctions.Register(table);
         TimeFunctions.Register(table);
         StandardModuleFunctions.Register(table);

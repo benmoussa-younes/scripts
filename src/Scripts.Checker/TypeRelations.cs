@@ -146,6 +146,7 @@ internal static class TypeRelations
             NamedType { Name: "process_result" } => "process_result",
             NamedType { Name: "pipeline_result" } => "pipeline_result",
             NamedType { Name: "run_request" } => "run_request",
+            NamedType { Name: "http_request" } => "http_request",
             NamedType { Name: "json_value" } => "json_value",
             NamedType { Name: "file_lock" } => "file_lock",
             NamedType { Name: "bytes" } => "bytes",

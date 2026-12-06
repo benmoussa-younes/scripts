@@ -220,6 +220,7 @@ internal sealed partial class ProgramExecution
         RecordValue { TypeName: "process_result" } => "process_result",
         RecordValue { TypeName: "pipeline_result" } => "pipeline_result",
         RecordValue { TypeName: "run_request" } => "run_request",
+        RecordValue { TypeName: "http_request" } => "http_request",
         JsonValue => "json_value",
         FileLockValue => "file_lock",
         BytesValue => "bytes",

@@ -1,0 +1,528 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using static Scripts.EndToEnd.Tests.HttpTestFiles;
+
+namespace Scripts.EndToEnd.Tests;
+
+public sealed class HttpPolicyEndToEndTests
+{
+    [Fact]
+    public void Plain_http_get_returns_status_headers_and_body()
+    {
+        using var server = new LocalHttpServer(
+            IPAddress.Loopback,
+            _ => LocalHttpResponse.Text(200, "hello", ("X-Test", "yes")));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "get.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/hello") {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line(response.body.to_string()?)
+                        io.write_standard_output_line(response.headers["X-Test"])
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("200\nhello\nyes\n", result.StandardOutput);
+            var request = Assert.Single(server.Requests);
+            Assert.Equal("GET", request.Method);
+            Assert.Equal("/hello", request.Path);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_secret_header_is_sent_but_never_audited_or_printed()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "ok"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var audit = Path.Combine(workspace, "audit.jsonl");
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), audit: audit);
+            var script = Write(workspace, "post.scs", $$"""
+                let marker = crypto.secret_from_bytes("MARKER-123".to_bytes())
+                let request = http.new_request("POST", "http://127.0.0.1:{{server.Port}}/submit")
+                    .with_body("payload".to_bytes())
+                    .with_header(http.header("x-marker", marker))
+                match http.request(request) {
+                    ok(response) => io.write_standard_output_line("{response.status}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("200\n", result.StandardOutput);
+            var request = Assert.Single(server.Requests);
+            Assert.Equal("POST", request.Method);
+            Assert.Equal("payload", Encoding.UTF8.GetString(request.Body));
+            Assert.Equal("MARKER-123", request.Headers["x-marker"]);
+
+            var auditText = File.ReadAllText(audit);
+            Assert.Contains("\"event\":\"http\"", auditText);
+            Assert.Contains("\"method\":\"POST\"", auditText);
+            Assert.Contains("\"status\":200", auditText);
+            Assert.DoesNotContain("MARKER-123", auditText);
+            Assert.DoesNotContain("http://", auditText);
+            Assert.DoesNotContain("MARKER-123", result.StandardOutput);
+            Assert.DoesNotContain("MARKER-123", result.StandardError);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_request_without_a_profile_is_denied_before_any_connection()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "no-profile.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("network_denied\n", result.StandardOutput);
+            Assert.Equal(0, server.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_port_outside_the_allowlist_is_denied_before_connect()
+    {
+        using var allowed = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "allowed"));
+        using var denied = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "denied"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var audit = Path.Combine(workspace, "audit.jsonl");
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", allowed.Port), audit: audit);
+            var script = Write(workspace, "wrong-port.scs", $$"""
+                match http.get("http://127.0.0.1:{{denied.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("network_denied\n", result.StandardOutput);
+            Assert.Equal(0, denied.ConnectionCount);
+            var auditText = File.ReadAllText(audit);
+            Assert.Contains("\"decision\":\"deny\"", auditText);
+            Assert.Contains($"\"port\":{denied.Port}", auditText);
+            Assert.DoesNotContain("http://", auditText);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_host_name_resolving_to_loopback_is_refused_at_policy_load()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("localhost", server.Port));
+            var script = Write(workspace, "ssrf.scs", $$"""
+                match http.get("http://localhost:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("SCRIPTS-RUNTIME-0023", result.StandardError);
+            Assert.Contains("not a public address", result.StandardError);
+            Assert.Equal(0, server.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_same_host_redirect_is_followed_and_the_final_url_is_reported()
+    {
+        using var server = new LocalHttpServer(
+            IPAddress.Loopback,
+            request => request.Path == "/start"
+                ? LocalHttpResponse.Redirect("/final")
+                : LocalHttpResponse.Text(200, "done"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "redirect.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/start") {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line(response.body.to_string()?)
+                        io.write_standard_output_line(response.url)
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal($"200\ndone\nhttp://127.0.0.1:{server.Port}/final\n", result.StandardOutput);
+            Assert.Equal(["/start", "/final"], server.Requests.Select(request => request.Path));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_cross_host_redirect_is_refused_by_default()
+    {
+        using var second = new LocalHttpServer(IPAddress.Parse("127.0.0.2"), _ => LocalHttpResponse.Text(200, "second"));
+        using var first = new LocalHttpServer(
+            IPAddress.Loopback,
+            _ => LocalHttpResponse.Redirect($"http://127.0.0.2:{second.Port}/final"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", first.Port) + "," + Allow("127.0.0.2", second.Port));
+            var script = Write(workspace, "cross.scs", $$"""
+                match http.get("http://127.0.0.1:{{first.Port}}/start") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("redirect_refused\n", result.StandardOutput);
+            Assert.Equal(0, second.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_cross_host_redirect_opted_in_drops_secret_headers()
+    {
+        using var second = new LocalHttpServer(IPAddress.Parse("127.0.0.2"), _ => LocalHttpResponse.Text(200, "second"));
+        using var first = new LocalHttpServer(
+            IPAddress.Loopback,
+            _ => LocalHttpResponse.Redirect($"http://127.0.0.2:{second.Port}/final"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", first.Port) + "," + Allow("127.0.0.2", second.Port),
+                crossHost: true);
+            var script = Write(workspace, "cross-opt-in.scs", $$"""
+                let marker = crypto.secret_from_bytes("MARKER-456".to_bytes())
+                let request = http.new_request("GET", "http://127.0.0.1:{{first.Port}}/start")
+                    .with_header(http.header("x-marker", marker))
+                match http.request(request) {
+                    ok(response) => io.write_standard_output_line(response.body.to_string()?)
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("second\n", result.StandardOutput);
+            Assert.Equal("MARKER-456", Assert.Single(first.Requests).Headers["x-marker"]);
+            Assert.False(Assert.Single(second.Requests).Headers.ContainsKey("x-marker"));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_redirect_limit_is_enforced()
+    {
+        using var server = new LocalHttpServer(
+            IPAddress.Loopback,
+            request => request.Path switch
+            {
+                "/a" => LocalHttpResponse.Redirect("/b"),
+                "/b" => LocalHttpResponse.Redirect("/c"),
+                _ => LocalHttpResponse.Text(200, "c"),
+            });
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), redirects: 1);
+            var script = Write(workspace, "redirect-limit.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/a") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("redirect_refused\n", result.StandardOutput);
+            Assert.Equal(["/a", "/b"], server.Requests.Select(request => request.Path));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_response_body_limit_is_enforced()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, new string('x', 32)));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), bodyLimit: 16);
+            var script = Write(workspace, "body-limit.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("body_too_large\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_request_body_limit_is_enforced_before_any_connection()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "request-limit.scs", $$"""
+                let body = "x".repeat(1048577)?
+                match http.post("http://127.0.0.1:{{server.Port}}/", body.to_bytes()) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_request\n", result.StandardOutput);
+            Assert.Equal(0, server.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_total_timeout_is_enforced()
+    {
+        using var server = new LocalHttpServer(
+            IPAddress.Loopback,
+            _ => LocalHttpResponse.Text(200, "late") with { Delay = TimeSpan.FromSeconds(2) });
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), totalMs: 200);
+            var script = Write(workspace, "timeout.scs", $$"""
+                match http.get("http://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("timeout\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Url_userinfo_is_stripped_from_the_final_url()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "ok"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "userinfo.scs", $$"""
+                match http.get("http://user:password@127.0.0.1:{{server.Port}}/echo") {
+                    ok(response) => io.write_standard_output_line(response.url)
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.DoesNotContain("user", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("password", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("/echo", Assert.Single(server.Requests).Path);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void An_invalid_url_is_typed_without_touching_the_network()
+    {
+        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "invalid-url.scs", $$"""
+                match http.get("ftp://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_url\n", result.StandardOutput);
+            Assert.Equal(0, server.ConnectionCount);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public async Task A_connection_closed_before_a_response_is_response_failed()
+    {
+        var workspace = CreateWorkspace();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var close = Task.Run(async () =>
+        {
+            while (true)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync();
+                }
+                catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+                {
+                    break;
+                }
+
+                using (client)
+                {
+                    try
+                    {
+                        client.Client.Shutdown(SocketShutdown.Both);
+                    }
+                    catch (SocketException)
+                    {
+                    }
+                }
+            }
+        });
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", port));
+            var script = Write(workspace, "closed.scs", $$"""
+                match http.get("http://127.0.0.1:{{port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("response_failed\n", result.StandardOutput);
+        }
+        finally
+        {
+            listener.Stop();
+            await close;
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Check_effects_reports_the_network_effect()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "effects.scs", """
+                match http.get("https://example.com") {
+                    ok(response) => io.write_standard_output_line("{response.status}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("check", "--effects", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("\"network\"", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+}

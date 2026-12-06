@@ -52,8 +52,7 @@ public sealed class EffectManifestTests
     }
 
     [Fact]
-    public void Dynamic_program_is_marked_unknown()
-    {
+    public void Dynamic_program_is_marked_unknown()    {
         var result = Checking.AssertClean("""
             let program = environment.get_variable("PROGRAM")?
             let request = process.request(program, [])
@@ -79,5 +78,21 @@ public sealed class EffectManifestTests
             """);
 
         Assert.True(result.Effects.Unknown);
+    }
+
+    [Fact]
+    public void Http_requests_contribute_the_network_effect()
+    {
+        var result = Checking.AssertClean("""
+            let request = http.new_request("GET", "https://example.com")
+            match http.request(request) {
+                ok(_) => io.write_standard_output_line("ok")
+                error(failure) => io.write_standard_output_line(failure.kind)
+            }
+            """);
+
+        Assert.Contains("network", result.Effects.Effects);
+        Assert.Contains("stdout", result.Effects.Effects);
+        Assert.False(result.Effects.Unknown);
     }
 }

@@ -56,6 +56,8 @@ internal static partial class NativeSandbox
         "/etc/passwd",
         "/etc/group",
         "/etc/nsswitch.conf",
+        "/etc/ssl/certs",
+        "/etc/ssl/openssl.cnf",
         "/dev/urandom",
     ];
 
