@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Scripts.Core;
@@ -15,7 +16,7 @@ public sealed partial class ScriptsPolicy
     /// Reads the <c>network</c> object. A missing field and <c>false</c> both deny; <c>true</c>
     /// is refused because it names no host; an object lists the hosts the run may reach.
     /// </summary>
-    private bool ReadNetwork(JsonElement root, out string reason)
+    private bool ReadNetwork(JsonElement root, Func<string, IPAddress[]> resolver, out string reason)
     {
         reason = string.Empty;
         if (!root.TryGetProperty("network", out var network))
@@ -100,8 +101,14 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        if (!TryPinNetworkEndpoints(endpoints, resolver, out var pins, out reason))
+        {
+            return false;
+        }
+
         NetworkCapability = new NetworkPolicy(
             endpoints,
+            pins,
             tls,
             connectTimeout,
             totalTimeout,
@@ -206,6 +213,72 @@ public sealed partial class ScriptsPolicy
         }
 
         normalizedHost = candidate.ToLowerInvariant();
+        return true;
+    }
+
+    /// <summary>
+    /// Resolves every allowlisted DNS name once, at policy load, and pins the addresses. A name
+    /// that resolves to a loopback, link-local, private, unique-local or metadata address refuses
+    /// the run unless the allowlist entry itself is an explicit IP literal; a name that resolves
+    /// to nothing refuses it too. A mixed answer is refused as a whole, never filtered down.
+    /// </summary>
+    private static bool TryPinNetworkEndpoints(
+        List<NetworkEndpoint> endpoints,
+        Func<string, IPAddress[]> resolver,
+        out List<NetworkPin> pins,
+        out string reason)
+    {
+        pins = [];
+        reason = string.Empty;
+        foreach (var endpoint in endpoints)
+        {
+            if (IPAddress.TryParse(endpoint.Host, out var literal))
+            {
+                pins.Add(new NetworkPin(endpoint, [literal], true));
+                continue;
+            }
+
+            IPAddress[] resolved;
+            try
+            {
+                resolved = resolver(endpoint.Host);
+            }
+            catch (Exception exception) when (exception is SocketException or ArgumentException or NotSupportedException)
+            {
+                reason = $"cannot resolve `{endpoint.Host}`: {exception.Message}";
+                return false;
+            }
+
+            var addresses = new List<IPAddress>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var address in resolved)
+            {
+                if (address.AddressFamily is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
+                {
+                    continue;
+                }
+
+                if (!NetworkAddress.IsPublic(address))
+                {
+                    reason = $"`network.allow` host `{endpoint.Host}` resolves to `{address}`, which is not a public address; list the IP literal explicitly if that is intended";
+                    return false;
+                }
+
+                if (seen.Add(address.ToString()))
+                {
+                    addresses.Add(address);
+                }
+            }
+
+            if (addresses.Count == 0)
+            {
+                reason = $"`network.allow` host `{endpoint.Host}` resolves to no address";
+                return false;
+            }
+
+            pins.Add(new NetworkPin(endpoint, addresses, false));
+        }
+
         return true;
     }
 

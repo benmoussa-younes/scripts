@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Scripts.Core;
 
 namespace Scripts.Cli.Tests.Policy;
@@ -160,7 +162,9 @@ public sealed class ScriptsPolicyTests
             """);
         try
         {
-            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.True(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse("1.1.1.1")], out var policy, out var reason),
+                reason);
             Assert.True(policy.Network);
             Assert.True(policy.NetworkCapability.IsEnabled);
             Assert.Equal(
@@ -180,6 +184,14 @@ public sealed class ScriptsPolicyTests
             Assert.True(policy.NetworkCapability.AllowCrossHostRedirects);
             Assert.NotNull(policy.NetworkCapability.FindEndpoint("api.example.com", 443));
             Assert.Null(policy.NetworkCapability.FindEndpoint("api.example.com", 80));
+            var dnsPin = policy.NetworkCapability.FindPin("api.example.com", 443);
+            Assert.NotNull(dnsPin);
+            Assert.False(dnsPin.IsLiteral);
+            Assert.Equal([IPAddress.Parse("1.1.1.1")], dnsPin.Addresses);
+            var literalPin = policy.NetworkCapability.FindPin("127.0.0.1", 8080);
+            Assert.NotNull(literalPin);
+            Assert.True(literalPin.IsLiteral);
+            Assert.Equal([IPAddress.Loopback], literalPin.Addresses);
         }
         finally
         {
@@ -337,4 +349,134 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(path);
         }
     }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("169.254.169.254")]
+    [InlineData("10.0.0.1")]
+    [InlineData("172.16.0.1")]
+    [InlineData("192.168.0.1")]
+    [InlineData("::1")]
+    [InlineData("fe80::1")]
+    [InlineData("fd00::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("224.0.0.1")]
+    [InlineData("0.0.0.0")]
+    [InlineData("2001:db8::1")]
+    public void Network_resolution_to_a_non_public_address_is_refused(string address)
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse(address)], out _, out var reason),
+                address);
+            Assert.Contains("not a public address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_resolution_to_nothing_is_refused()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", _ => [], out _, out var reason));
+            Assert.Contains("resolves to no address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_mixed_public_and_private_resolution_is_refused_as_a_whole()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("10.0.0.1")], out _, out var reason));
+            Assert.Contains("not a public address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_public_resolution_pins_every_address_and_normalizes_the_host()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            var requested = string.Empty;
+            Assert.True(
+                ScriptsPolicy.TryLoad(
+                    path,
+                    "/tmp",
+                    host =>
+                    {
+                        requested = host;
+                        return [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("2606:4700:4700::1111")];
+                    },
+                    out var policy,
+                    out var reason),
+                reason);
+            Assert.Equal("example.com", requested);
+            var pin = policy.NetworkCapability.FindPin("example.com", 443);
+            Assert.NotNull(pin);
+            Assert.False(pin.IsLiteral);
+            Assert.Equal([IPAddress.Parse("1.1.1.1"), IPAddress.Parse("2606:4700:4700::1111")], pin.Addresses);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_explicit_literal_skips_resolution_and_is_pinned()
+    {
+        var path = WriteNetworkPolicy("127.0.0.1", 8080);
+        try
+        {
+            Assert.True(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => throw new InvalidOperationException("the resolver must not run"), out var policy, out var reason),
+                reason);
+            var pin = policy.NetworkCapability.FindPin("127.0.0.1", 8080);
+            Assert.NotNull(pin);
+            Assert.True(pin.IsLiteral);
+            Assert.Equal([IPAddress.Loopback], pin.Addresses);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_unresolvable_host_is_refused()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => throw new SocketException((int)SocketError.HostNotFound), out _, out var reason));
+            Assert.Contains("cannot resolve", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    private static string WriteNetworkPolicy(string host = "example.com", int port = 443) =>
+        WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [{ "host": "{{host}}", "port": {{port}} }] } }""");
 }

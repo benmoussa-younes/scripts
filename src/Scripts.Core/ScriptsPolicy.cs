@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 namespace Scripts.Core;
@@ -94,7 +95,10 @@ public sealed partial class ScriptsPolicy
         return false;
     }
 
-    public static bool TryLoad(string policyPath, string workspace, out ScriptsPolicy policy, out string reason)
+    public static bool TryLoad(string policyPath, string workspace, out ScriptsPolicy policy, out string reason) =>
+        TryLoad(policyPath, workspace, Dns.GetHostAddresses, out policy, out reason);
+
+    internal static bool TryLoad(string policyPath, string workspace, Func<string, IPAddress[]> resolver, out ScriptsPolicy policy, out string reason)
     {
         policy = null!;
         reason = string.Empty;
@@ -147,7 +151,7 @@ public sealed partial class ScriptsPolicy
             if (!result.ReadFilesystem(root, policyDirectory, out reason)
                 || !result.ReadProcess(root, policyDirectory, out reason)
                 || !result.ReadEnvironment(root, out reason)
-                || !result.ReadNetwork(root, out reason)
+                || !result.ReadNetwork(root, resolver, out reason)
                 || !result.ReadLimits(root, out reason)
                 || !result.ReadAudit(root, policyDirectory, out reason))
             {

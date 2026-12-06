@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Scripts.Core;
 
 /// <summary>The TLS floor of a network policy: 1.2 is the default, 1.3 is the one upward choice.</summary>
@@ -9,6 +11,13 @@ public enum TlsMinimumVersion
 
 /// <summary>One allowlisted endpoint: a DNS name or an IP literal and its TCP port.</summary>
 public sealed record NetworkEndpoint(string Host, int Port);
+
+/// <summary>
+/// One allowlisted endpoint with the addresses resolved once at policy load. <see cref="IsLiteral"/>
+/// records the explicit-IP waiver of the public-address rule.
+/// </summary>
+public sealed record NetworkPin(NetworkEndpoint Endpoint, IReadOnlyList<IPAddress> Addresses, bool IsLiteral);
+
 
 /// <summary>
 /// The validated <c>network</c> object of a policy (schema 1). An empty allowlist means no
@@ -31,6 +40,7 @@ public sealed class NetworkPolicy
 
     public static readonly NetworkPolicy None = new(
         [],
+        [],
         TlsMinimumVersion.Tls12,
         DefaultConnectTimeoutMilliseconds,
         DefaultTotalTimeoutMilliseconds,
@@ -39,10 +49,12 @@ public sealed class NetworkPolicy
         false);
 
     private readonly NetworkEndpoint[] allow;
+    private readonly NetworkPin[] pins;
     private readonly int[] allowedPorts;
 
     public NetworkPolicy(
         IReadOnlyList<NetworkEndpoint> allow,
+        IReadOnlyList<NetworkPin> pins,
         TlsMinimumVersion tlsMinimumVersion,
         long connectTimeoutMilliseconds,
         long totalTimeoutMilliseconds,
@@ -51,6 +63,7 @@ public sealed class NetworkPolicy
         bool allowCrossHostRedirects)
     {
         this.allow = [.. allow];
+        this.pins = [.. pins];
         allowedPorts = [.. this.allow.Select(endpoint => endpoint.Port).Distinct().Order()];
         TlsMinimumVersion = tlsMinimumVersion;
         ConnectTimeoutMilliseconds = connectTimeoutMilliseconds;
@@ -61,6 +74,9 @@ public sealed class NetworkPolicy
     }
 
     public IReadOnlyList<NetworkEndpoint> Allow => allow;
+
+    /// <summary>The addresses each allowlisted endpoint resolved to at policy load.</summary>
+    public IReadOnlyList<NetworkPin> Pins => pins;
 
     public TlsMinimumVersion TlsMinimumVersion { get; }
 
@@ -87,6 +103,20 @@ public sealed class NetworkPolicy
             if (endpoint.Port == port && string.Equals(endpoint.Host, normalizedHost, StringComparison.Ordinal))
             {
                 return endpoint;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The pinned addresses for a normalized host and port, or null when the host is not allowed.</summary>
+    public NetworkPin? FindPin(string normalizedHost, int port)
+    {
+        foreach (var pin in pins)
+        {
+            if (pin.Endpoint.Port == port && string.Equals(pin.Endpoint.Host, normalizedHost, StringComparison.Ordinal))
+            {
+                return pin;
             }
         }
 
