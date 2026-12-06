@@ -64,16 +64,40 @@ internal static class TypeRelations
     /// element, a map key or value, or a result success or failure. Such a value has no JSON rendering (DESIGN §8.4),
     /// so a top-level return cannot carry it.
     /// </summary>
-    public static bool ContainsNonJsonType(ScriptType type) =>
-        type switch
+    public static bool ContainsNonJsonType(ScriptType type, Func<string, IReadOnlyList<ScriptType>?>? userRecordFields = null) =>
+        ContainsNonJsonType(type, userRecordFields, 0);
+
+    private static bool ContainsNonJsonType(ScriptType type, Func<string, IReadOnlyList<ScriptType>?>? userRecordFields, int depth)
+    {
+        if (depth > 32)
+        {
+            return true;
+        }
+
+        return type switch
         {
             FunctionType => true,
             NamedType { Name: "file_lock" } or NamedType { Name: "bytes" } or NamedType { Name: "secret" } => true,
-            ListType list => ContainsNonJsonType(list.Element),
-            MapType map => ContainsNonJsonType(map.Key) || ContainsNonJsonType(map.Value),
-            ResultType result => ContainsNonJsonType(result.Success) || ContainsNonJsonType(result.Failure),
+            ListType list => ContainsNonJsonType(list.Element, userRecordFields, depth + 1),
+            MapType map => ContainsNonJsonType(map.Key, userRecordFields, depth + 1) || ContainsNonJsonType(map.Value, userRecordFields, depth + 1),
+            ResultType result => ContainsNonJsonType(result.Success, userRecordFields, depth + 1) || ContainsNonJsonType(result.Failure, userRecordFields, depth + 1),
+            NamedType named => RecordFieldsContainNonJson(named.Name, userRecordFields, depth + 1),
+            RecordType record => RecordFieldsContainNonJson(record.Name, userRecordFields, depth + 1),
             _ => false,
         };
+    }
+
+    private static bool RecordFieldsContainNonJson(string name, Func<string, IReadOnlyList<ScriptType>?>? userRecordFields, int depth)
+    {
+        var builtinFields = BuiltinTypes.FieldsOf(name);
+        if (builtinFields.Count > 0)
+        {
+            return builtinFields.Any(field => ContainsNonJsonType(field.Type, userRecordFields, depth + 1));
+        }
+
+        return userRecordFields?.Invoke(name) is { } fields
+            && fields.Any(field => ContainsNonJsonType(field, userRecordFields, depth + 1));
+    }
 
     /// <summary>Lists, maps and results hide a failure that must be handled; function types do not.</summary>
     public static bool ContainsResult(ScriptType type) =>

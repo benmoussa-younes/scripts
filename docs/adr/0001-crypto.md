@@ -36,10 +36,12 @@ level. SHA-224 is out for the same 120-bit floor.
 
 ### D2. `secret` is opaque and cannot be rendered
 
-`secret` is a built-in opaque type (like `file_lock`). Interpolation, JSON,
+`secret` is a built-in opaque type (like `file_lock`). Interpolation,
 `to_string`, hashing, ordering, equality, `io.write_*`, process arguments and
-environment values are static errors. The only exits are
-`crypto.secret_to_bytes` (a deliberate export) and `crypto.release`
+environment values are static errors. JSON is refused too: `json.encode` of a
+`secret` is the runtime error `not_encodable`, and a top-level `return` of a
+value containing one is the static error `SCRIPTS-TYPE-0054`. The only exits
+are `crypto.secret_to_bytes` (a deliberate export) and `crypto.release`
 (zeroizing, idempotent). A released secret yields `error(released_secret)`.
 Redaction everywhere else: `secret(redacted)`.
 

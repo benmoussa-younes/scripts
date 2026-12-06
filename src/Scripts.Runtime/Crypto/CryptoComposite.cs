@@ -4,7 +4,6 @@ using Scripts.Core;
 
 namespace Scripts.Runtime.Crypto;
 
-/// <summary>Composite ML-DSA-65 + Ed25519, draft-ietf-lamps-pq-composite-sigs-19.</summary>
 internal static class CryptoComposite
 {
     public const string Algorithm = "ml_dsa_65_ed25519";
@@ -46,27 +45,43 @@ internal static class CryptoComposite
     {
         var mldsaSeed = privateKey[..SeedBytes].ToArray();
         var edSeed = privateKey[SeedBytes..PrivateKeyBytes].ToArray();
-        using var mldsa = MLDsa.ImportMLDsaPrivateSeed(MLDsaAlgorithm.MLDsa65, mldsaSeed);
-        var mldsaPublic = mldsa.ExportMLDsaPublicKey();
-        var edPublic = Ed25519Native.PublicKeyFromSeed(edSeed);
-        var publicKey = new byte[mldsaPublic.Length + edPublic.Length];
-        mldsaPublic.CopyTo(publicKey, 0);
-        edPublic.CopyTo(publicKey, mldsaPublic.Length);
-        return publicKey;
+        try
+        {
+            using var mldsa = MLDsa.ImportMLDsaPrivateSeed(MLDsaAlgorithm.MLDsa65, mldsaSeed);
+            var mldsaPublic = mldsa.ExportMLDsaPublicKey();
+            var edPublic = Ed25519Native.PublicKeyFromSeed(edSeed);
+            var publicKey = new byte[mldsaPublic.Length + edPublic.Length];
+            mldsaPublic.CopyTo(publicKey, 0);
+            edPublic.CopyTo(publicKey, mldsaPublic.Length);
+            return publicKey;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(mldsaSeed);
+            CryptographicOperations.ZeroMemory(edSeed);
+        }
     }
 
     public static byte[] SignWithPrivateKey(ReadOnlySpan<byte> privateKey, byte[] message, byte[] context)
     {
         var mldsaSeed = privateKey[..SeedBytes].ToArray();
         var edSeed = privateKey[SeedBytes..PrivateKeyBytes].ToArray();
-        var representative = Representative(context, message);
-        using var mldsa = MLDsa.ImportMLDsaPrivateSeed(MLDsaAlgorithm.MLDsa65, mldsaSeed);
-        var mldsaSignature = mldsa.SignData(representative, Label);
-        var edSignature = Ed25519Native.Sign(edSeed, representative);
-        var signature = new byte[mldsaSignature.Length + edSignature.Length];
-        mldsaSignature.CopyTo(signature, 0);
-        edSignature.CopyTo(signature, mldsaSignature.Length);
-        return signature;
+        try
+        {
+            var representative = Representative(context, message);
+            using var mldsa = MLDsa.ImportMLDsaPrivateSeed(MLDsaAlgorithm.MLDsa65, mldsaSeed);
+            var mldsaSignature = mldsa.SignData(representative, Label);
+            var edSignature = Ed25519Native.Sign(edSeed, representative);
+            var signature = new byte[mldsaSignature.Length + edSignature.Length];
+            mldsaSignature.CopyTo(signature, 0);
+            edSignature.CopyTo(signature, mldsaSignature.Length);
+            return signature;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(mldsaSeed);
+            CryptographicOperations.ZeroMemory(edSeed);
+        }
     }
 
     public static bool VerifyWithPublicKey(byte[] publicKey, byte[] message, byte[] signature, byte[] context)
@@ -105,7 +120,7 @@ internal static class CryptoComposite
         {
             _ = PublicKeyFromPrivateKey(material);
         }
-        catch (Exception exception) when (exception is CryptographicException or InvalidOperationException)
+        catch (Exception exception) when (exception is CryptographicException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
         {
             CryptographicOperations.ZeroMemory(material);
             return Failure("unsupported_platform", "crypto.composite_key_generate", "the platform cannot generate the composite key");
@@ -124,6 +139,10 @@ internal static class CryptoComposite
         try
         {
             return ResultValue.Ok(new BytesValue(PublicKeyFromPrivateKey(secret.Span)));
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return Failure("unsupported_platform", "crypto.composite_public_key", "libcrypto (OpenSSL) is not available on this host");
         }
         catch (Exception exception) when (exception is CryptographicException or InvalidOperationException)
         {
@@ -151,6 +170,10 @@ internal static class CryptoComposite
                 BytesAt(arguments, 1).Data.ToArray(),
                 signatureContext)));
         }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return Failure("unsupported_platform", "crypto.composite_sign", "libcrypto (OpenSSL) is not available on this host");
+        }
         catch (Exception exception) when (exception is CryptographicException or InvalidOperationException)
         {
             return Failure("invalid_format", "crypto.composite_sign", "the composite private key is malformed");
@@ -160,16 +183,23 @@ internal static class CryptoComposite
     private static Value Verify(RuntimeContext context, Value[] arguments)
     {
         var signatureContext = BytesAt(arguments, 3).Data.ToArray();
-        if (signatureContext.Length > 255)
+        if (BytesAt(arguments, 3).Data.Length > 255)
         {
             return Failure("invalid_length", "crypto.composite_verify", "the context is at most 255 bytes");
         }
 
-        return ResultValue.Ok(BooleanValue.From(VerifyWithPublicKey(
-            BytesAt(arguments, 0).Data.ToArray(),
-            BytesAt(arguments, 1).Data.ToArray(),
-            BytesAt(arguments, 2).Data.ToArray(),
-            signatureContext)));
+        try
+        {
+            return ResultValue.Ok(BooleanValue.From(VerifyWithPublicKey(
+                BytesAt(arguments, 0).Data.ToArray(),
+                BytesAt(arguments, 1).Data.ToArray(),
+                BytesAt(arguments, 2).Data.ToArray(),
+                signatureContext)));
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return Failure("unsupported_platform", "crypto.composite_verify", "libcrypto (OpenSSL) is not available on this host");
+        }
     }
 
     private static bool TrySecret(Value argument, string subject, out SecretValue secret, out Value failure)

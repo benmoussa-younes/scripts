@@ -89,9 +89,13 @@ source.
 
 Key material is a `secret`, not `bytes`. A `secret`:
 
-- cannot be interpolated, encoded as JSON, printed by `io.write_standard_*`,
-  compared with `==`, ordered, hashed, or passed as a process argument or
-  environment value — each of these is a static error;
+- cannot be interpolated, printed by `io.write_standard_*`, compared with `==`,
+  ordered, hashed, or passed as a process argument or environment value — each
+  of these is a static error;
+- is refused as a JSON value: `json.encode` of a `secret`, and a top-level
+  `return` of a value that contains one (a `secret`, `aead_sealed`,
+  `kem_sealed`, or a record with such a field), are errors — the first at run
+  time as `not_encodable`, the second at check time as `SCRIPTS-TYPE-0054`;
 - is created by `crypto.random_key`, or adopted explicitly with
   `crypto.secret_from_bytes`;
 - is read only through `crypto.secret_to_bytes`, a deliberate export;
@@ -107,7 +111,11 @@ printed is leaked.
 `crypto` functions return `result<_, error>` with these kinds: `released_secret`,
 `invalid_key_length`, `invalid_nonce_length`, `invalid_length`,
 `invalid_argument`, `invalid_format`, `authentication_failed`,
-`unsupported_platform`.
+`unsupported_algorithm`, `unsupported_platform`.
+
+A record that holds a `secret` is not comparable field by field in the way the
+type rules suggest: `==` on such a record compares the handles (identity), not
+the material. Compare the values you mean, not the key.
 
 ## Platform
 

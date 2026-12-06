@@ -124,7 +124,7 @@ internal static partial class CryptoNative
         }
 
         var hash = Encoding.UTF8.GetBytes(TextAt(arguments, 1));
-        if (!hash.AsSpan().StartsWith("$argon2id$"u8))
+        if (!IsArgon2idPhc(hash))
         {
             return Failure("invalid_format", "crypto.argon2id_verify", "the stored hash is not an Argon2id PHC string");
         }
@@ -133,6 +133,24 @@ internal static partial class CryptoNative
         hash.CopyTo(stored, 0);
         return ResultValue.Ok(BooleanValue.From(
             crypto_pwhash_str_verify(stored, password.Span.ToArray(), (nuint)password.Span.Length) == 0));
+    }
+
+    private static bool IsArgon2idPhc(byte[] hash)
+    {
+        if (Array.IndexOf(hash, (byte)0) >= 0)
+        {
+            return false;
+        }
+
+        var parts = Encoding.ASCII.GetString(hash).Split('$');
+        return parts.Length == 6
+            && parts[0].Length == 0
+            && parts[1] == "argon2id"
+            && parts[2].StartsWith("v=", StringComparison.Ordinal)
+            && parts[3].Contains("m=", StringComparison.Ordinal)
+            && parts[3].Contains("t=", StringComparison.Ordinal)
+            && parts[4].Length > 0
+            && parts[5].Length > 0;
     }
 
     private static Value XChaChaSeal(RuntimeContext context, Value[] arguments)
@@ -161,18 +179,26 @@ internal static partial class CryptoNative
         var plaintext = BytesAt(arguments, 2).Data.ToArray();
         var associated = BytesAt(arguments, 3).Data.ToArray();
         var combined = new byte[plaintext.Length + XChaCha20TagBytes];
-        if (crypto_aead_xchacha20poly1305_ietf_encrypt(
-            combined,
-            out _,
-            plaintext,
-            (ulong)plaintext.Length,
-            associated,
-            (ulong)associated.Length,
-            IntPtr.Zero,
-            nonce,
-            secret.Span.ToArray()) != 0)
+        var key = secret.Span.ToArray();
+        try
         {
-            return Failure("invalid_argument", "crypto.xchacha20_poly1305_seal", "the message could not be sealed");
+            if (crypto_aead_xchacha20poly1305_ietf_encrypt(
+                combined,
+                out _,
+                plaintext,
+                (ulong)plaintext.Length,
+                associated,
+                (ulong)associated.Length,
+                IntPtr.Zero,
+                nonce,
+                key) != 0)
+            {
+                return Failure("invalid_argument", "crypto.xchacha20_poly1305_seal", "the message could not be sealed");
+            }
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
         }
 
         var ciphertext = combined[..plaintext.Length];
@@ -220,18 +246,26 @@ internal static partial class CryptoNative
         ciphertext.CopyTo(combined, 0);
         tag.CopyTo(combined, ciphertext.Length);
         var plaintext = new byte[ciphertext.Length];
-        if (crypto_aead_xchacha20poly1305_ietf_decrypt(
-            plaintext,
-            out _,
-            IntPtr.Zero,
-            combined,
-            (ulong)combined.Length,
-            associated,
-            (ulong)associated.Length,
-            nonce,
-            secret.Span.ToArray()) != 0)
+        var key = secret.Span.ToArray();
+        try
         {
-            return Failure("authentication_failed", "crypto.xchacha20_poly1305_open", "the ciphertext or the associated data was modified");
+            if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+                plaintext,
+                out _,
+                IntPtr.Zero,
+                combined,
+                (ulong)combined.Length,
+                associated,
+                (ulong)associated.Length,
+                nonce,
+                key) != 0)
+            {
+                return Failure("authentication_failed", "crypto.xchacha20_poly1305_open", "the ciphertext or the associated data was modified");
+            }
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
         }
 
         return ResultValue.Ok(new BytesValue(plaintext));
