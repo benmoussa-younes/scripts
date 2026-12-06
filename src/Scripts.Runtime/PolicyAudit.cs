@@ -25,9 +25,9 @@ public sealed class PolicyAudit : IDisposable
     public int FileDescriptor => (int)stream.SafeFileHandle.DangerousGetHandle();
 
     /// <summary>
-    /// A fresh descriptor for a process.run_script child. It duplicates the audit description with
-    /// O_APPEND set at the kernel, so the parent, the child and a nested child append whole lines
-    /// instead of sharing one file position; the caller closes it after the spawn.
+    /// A fresh descriptor for a process.run_script child. The duplicate shares the open file
+    /// description, but O_APPEND is set at the kernel, so the parent, the child and a nested child
+    /// append whole lines; the caller closes the duplicate after the spawn.
     /// </summary>
     public int InheritedFileDescriptor => Libc.Duplicate(FileDescriptor);
 

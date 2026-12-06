@@ -9,7 +9,7 @@ public sealed class ProcessLaunchGuardTests
     [InlineData("#!/usr/bin/env -S /usr/local/bin/scripts run")]
     [InlineData("#!/usr/bin/scripts")]
     [InlineData("#!/usr/bin/env scripts")]
-    public void The_documented_scripts_shebangs_are_recognized(string line) =>
+    public void The_scripts_shebang_forms_are_recognized_for_the_refusal_message(string line) =>
         Assert.True(ProcessLaunchGuard.IsScriptsShebang(line));
 
     [Theory]

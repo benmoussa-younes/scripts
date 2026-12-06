@@ -48,8 +48,9 @@ internal static class ProcessLaunchGuard
     }
 
     /// <summary>
-    /// Accepts the documented scripts shebangs: <c>scripts</c> directly, <c>env scripts</c> and
-    /// <c>env -S scripts run</c>. Every other interpreter is refused.
+    /// Recognizes the scripts shebang forms for the refusal message: <c>scripts</c> directly,
+    /// <c>env scripts</c> and <c>env -S scripts run</c>. The CLI entry loader runs the <c>-S</c> and
+    /// the direct form (ADR 0004 D5); every other interpreter is refused.
     /// </summary>
     internal static bool IsScriptsShebang(string line)
     {
