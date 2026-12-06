@@ -20,8 +20,8 @@ no build step for the script.
 - **A typed standard library.** Files, processes, environment, JSON, CSV,
   encoding, regular expressions (the `NonBacktracking` engine) and bounded
   parallelism, each with typed errors.
-- **One binary, no runtime.** The Native AOT executable links only against
-  libc and libm.
+- **One binary, no .NET runtime.** The Native AOT executable links against
+  libc and libm and uses the system libsodium (Argon2id and XChaCha20 only).
 - **A capability profile for untrusted scripts.** `scripts run --profile
   policy.json` enforces a JSON policy with Landlock filesystem and execution
   rules, seccomp, rlimits and an environment allowlist; it fails closed when
@@ -31,9 +31,10 @@ no build step for the script.
 
 ## Requirements
 
-Linux x86-64, glibc 2.34 or newer. The binary links only against libc and
-libm; no .NET runtime is needed at run time. Building from source needs the
-.NET SDK 10.0.404 (see `global.json`), clang and zlib1g-dev.
+Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
+Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian package
+`libsodium23`); no .NET runtime is needed at run time. Building from source
+needs the .NET SDK 10.0.404 (see `global.json`), clang and zlib1g-dev.
 
 ## Install
 

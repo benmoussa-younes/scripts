@@ -1,0 +1,17 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: scripts-dependencies
+DocumentNamespace: https://github.com/benmoussa-younes/scripts/sbom/dependencies
+Creator: Tool: scripts-sbom
+Created: 2026-12-06T00:00:00Z
+
+PackageName: libsodium23
+SPDXID: SPDXRef-Package-libsodium23
+PackageVersion: 1.0.18-1+deb13u1
+PackageSupplier: Organization: libsodium23
+PackageDownloadLocation: https://github.com/jedisct1/libsodium
+FilesAnalyzed: false
+PackageLicenseConcluded: ISC
+PackageLicenseDeclared: ISC
+PackageCopyrightText: NOASSERTION

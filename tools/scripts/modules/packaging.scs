@@ -135,6 +135,30 @@ public function findings(root: path) -> list<string> {
         failures.append("packaging/debian/control: Version '{control_version}' != changelog '{version_text}'")
     }
 
+    let mutable depends = ""
+    for line in control.split("\n") {
+        if line.starts_with("Depends:") {
+            depends = line.split(":")[1].trim_whitespace()
+        }
+    }
+    if not depends.contains("libsodium23") {
+        failures.append("packaging/debian/control: Depends does not name libsodium23")
+    }
+
+    let dependencies = match filesystem.read_file(root / "packaging/scripts-dependencies.spdx") {
+        ok(text) => text
+        error(failure) => {
+            failures.append("packaging/scripts-dependencies.spdx: {failure.kind}")
+            ""
+        }
+    }
+    if not dependencies.contains("PackageName: libsodium23") {
+        failures.append("packaging/scripts-dependencies.spdx: no libsodium23 package")
+    }
+    if not dependencies.contains("PackageLicenseConcluded: ISC") {
+        failures.append("packaging/scripts-dependencies.spdx: no ISC licence")
+    }
+
     let mutable announced = ""
     for line in changelog_markdown.split("\n") {
         let trimmed = line.trim_whitespace()

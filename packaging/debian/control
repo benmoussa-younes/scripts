@@ -3,7 +3,7 @@ Version: 0.4.0
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libc6 (>= 2.34)
+Depends: libc6 (>= 2.34), libsodium23
 Maintainer: Younes BENMOUSSA <younes.benmoussa@pm.me>
 Homepage: https://github.com/benmoussa-younes/scripts
 Description: typed scripting language with a native interpreter

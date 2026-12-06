@@ -1,0 +1,9 @@
+libsodium
+=========
+
+Copyright (c) 2013-2024 Frank Denis <j at pureftpd dot org>
+
+libsodium is distributed under the ISC licence. The full text is in
+LICENSES/ISC.txt. It is a runtime dependency of scripts (Debian package
+libsodium23): `libsodium.so.23` is loaded for Argon2id and XChaCha20 only,
+never linked into the scripts binary and never shipped in the package.

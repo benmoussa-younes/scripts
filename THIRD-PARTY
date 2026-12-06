@@ -4,6 +4,7 @@
 |---|---|---|---|---|
 | Core subset (Results, Serialization.Values, Concurrency) | v0.1.1, commit 954aa50 | LGPL-3.0-or-later | https://github.com/benmoussa-younes/core | `src/Scripts.Core/Compatibility/Core/Results/**`, `src/Scripts.Core/Compatibility/Core/Serialization/Values/**`, `src/Scripts.Core/Compatibility/Core/Concurrency/**` |
 | .NET 10 runtime (Native AOT) | 10.0 (SDK 10.0.404) | MIT | https://github.com/dotnet/runtime | statically linked into `/usr/bin/scripts`; see `LICENSE.DOTNET` and `THIRD-PARTY-DOTNET.txt` |
+| libsodium | `libsodium23` 1.0.18-1+deb13u1 | ISC | https://github.com/jedisct1/libsodium | a runtime dependency, not linked or shipped: `libsodium.so.23` is loaded for Argon2id and XChaCha20 only; see `THIRD-PARTY-ISCSODIUM.txt`, `LICENSES/ISC.txt` and `docs/crypto.md` |
 | Test-only NuGet packages (`xunit.v3.aot` and transitive dependencies) | xunit.v3.aot 4.0.3 | MIT/Apache-2.0 (per package) | https://www.nuget.org | not distributed; used only to build and run the test suites |
 
 The Core subset is vendored by source, not as a binary. The v0.1.1 security fix

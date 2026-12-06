@@ -40,6 +40,11 @@ SPDX-FileCopyrightText = "Creative Commons"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
+path = ["THIRD-PARTY-ISCSODIUM.txt"]
+SPDX-FileCopyrightText = "Frank Denis"
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
 path = ["THIRD-PARTY-DOTNET.txt"]
 SPDX-FileCopyrightText = ".NET Foundation and Contributors"
 SPDX-License-Identifier = "MIT"
