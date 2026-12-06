@@ -57,8 +57,8 @@ A run without a profile has no network. With `--profile`, the policy's
 }
 ```
 
-- `allow` entries are exact host/port pairs; a missing list, `false` or `null`
-  means no network, and `true` is refused.
+- `allow` entries are exact host/port pairs; a missing `allow` list or `false`
+  means no network, and `true` or `null` is refused.
 - Every DNS name is resolved **once at policy load** and pinned. A name that
   resolves to loopback, link-local (including the metadata address), RFC1918,
   carrier-grade NAT, unique-local, documentation, multicast or an unspecified
