@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.0] - 2026-12-05
+## [0.4.0] - 2026-12-06
 
 ### Added
 
@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tight loops, calls and `for` loops are faster: identifiers resolve through
   frame slots, file-level calls skip the scope walk, and the interpreter keeps
-  its run state ready. `tools/scripts/binaries/bench` compares eight pinned
+  its run state ready. `tools/scripts/binaries/gate --bench` compares ten pinned
   workloads against `dd2a56f`.
 - `process.allow` is an exact canonical path; a symbolic link is resolved
   before the allowlist check, and `filesystem.execute` names executable files
