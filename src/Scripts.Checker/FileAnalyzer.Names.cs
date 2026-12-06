@@ -17,6 +17,22 @@ internal sealed partial class FileAnalyzer
         return null;
     }
 
+    private static int DepthBetween(SlotFrame? from, SlotFrame? target)
+    {
+        var depth = 0;
+        for (var frame = from; frame is not null; frame = frame.Parent)
+        {
+            if (ReferenceEquals(frame, target))
+            {
+                return depth;
+            }
+
+            depth++;
+        }
+
+        return -1;
+    }
+
     private RecordSymbol? FindRecordSymbol(string name)
     {
         if (FindSymbol(name) is RecordSymbol record)
@@ -267,7 +283,7 @@ internal sealed partial class FileAnalyzer
             CheckLocalDeclaration(name, nameSpan);
         }
 
-        var slotted = kind is VariableKind.Parameter or VariableKind.LambdaParameter
+        var slotted = kind is VariableKind.Parameter or VariableKind.LambdaParameter or VariableKind.ForVariable
             || ((kind is VariableKind.ScriptVariable or VariableKind.LocalVariable) && declaration is not null);
         var frame = slotted ? currentScope.Frame : null;
         var slot = -1;

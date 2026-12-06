@@ -31,7 +31,7 @@ internal sealed partial class FileAnalyzer
     {
         var enclosingScope = currentScope;
         var blockFrame = frame ?? (block.IntroducesBinding()
-            ? new SlotFrame()
+            ? new SlotFrame(enclosingScope.Frame)
             : (reusesEmptyScope ? enclosingScope.Frame : null));
         currentScope = new Scope(enclosingScope) { Frame = blockFrame };
         MarkPendingDeclarations(block.Statements, includeFunctions: true);
@@ -318,9 +318,14 @@ internal sealed partial class FileAnalyzer
             case VariableSymbol variable:
                 isMutable = variable.IsMutable;
                 variable.IsWritten = true;
-                if (variable.Slot >= 0 && ReferenceEquals(variable.Frame, currentScope.Frame))
+                if (variable.Slot >= 0)
                 {
-                    assignment.Slot = variable.Slot;
+                    var depth = DepthBetween(currentScope.Frame, variable.Frame);
+                    if (depth >= 0)
+                    {
+                        assignment.Slot = SlotEncoding.Pack(variable.Slot, depth);
+                        assignment.Depth = depth;
+                    }
                 }
 
                 if (!variable.IsMutable)
@@ -401,10 +406,19 @@ internal sealed partial class FileAnalyzer
         }
 
         var enclosingScope = currentScope;
-        currentScope = new Scope(enclosingScope);
-        DeclareVariable(forStatement.VariableName, forStatement.VariableSpan, VariableKind.ForVariable, false, elementType, null);
+        var bindsVariable = forStatement.VariableName != "_";
+        var frame = bindsVariable || forStatement.Body.IntroducesBinding()
+            ? new SlotFrame(enclosingScope.Frame)
+            : enclosingScope.Frame;
+        currentScope = new Scope(enclosingScope) { Frame = frame };
+        var variable = DeclareVariable(forStatement.VariableName, forStatement.VariableSpan, VariableKind.ForVariable, false, elementType, null);
+        if (variable is not null && variable.Slot >= 0)
+        {
+            forStatement.VariableSlot = variable.Slot;
+        }
+
         loopStack.Add(new LoopContext(forStatement.Body.Span));
-        CheckBlock(forStatement.Body);
+        CheckBlock(forStatement.Body, frame);
         loopStack.RemoveAt(loopStack.Count - 1);
         currentScope = enclosingScope;
     }
@@ -524,7 +538,7 @@ internal sealed partial class FileAnalyzer
         var savedLoops = loopStack;
         var savedLambdaDepth = lambdaDepth;
         var savedTopLevelName = enclosingTopLevelFunctionName;
-        currentScope = new Scope(parentScope) { Frame = new SlotFrame() };
+        currentScope = new Scope(parentScope) { Frame = new SlotFrame(parentScope.Frame) };
         currentFunction = new FunctionContext(declaration.Name, symbol.ReturnType);
         loopStack = [];
         lambdaDepth = 0;

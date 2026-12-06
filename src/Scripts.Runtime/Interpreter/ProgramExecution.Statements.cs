@@ -189,7 +189,15 @@ internal sealed partial class ProgramExecution
                 iterationScope = new Scope(scope, scope.FileEnvironment);
                 if (bindsVariable)
                 {
-                    iterationScope.Declare(forStatement.VariableName, new Binding(snapshot.Items[position], false));
+                    var binding = new Binding(snapshot.Items[position], false);
+                    if (forStatement.VariableSlot >= 0)
+                    {
+                        iterationScope.DeclareAt(forStatement.VariableSlot, forStatement.VariableName, binding);
+                    }
+                    else
+                    {
+                        iterationScope.Declare(forStatement.VariableName, binding);
+                    }
                 }
             }
 

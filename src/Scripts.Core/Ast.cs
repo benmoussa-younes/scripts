@@ -1,5 +1,14 @@
 namespace Scripts.Core;
 
+public static class SlotEncoding
+{
+    public const int None = -1;
+
+    public static int Pack(int slot, int depth) => depth == 0 ? slot : -slot - 2;
+
+    public static int SlotOf(int packed) => -packed - 2;
+}
+
 public enum Visibility
 {
     None,
@@ -137,7 +146,9 @@ public sealed record PathLiteral(Span Span, IReadOnlyList<StringPart> Parts) : E
 
 public sealed record IdentifierExpression(Span Span, string Name) : Expression(Span)
 {
-    public int Slot { get; set; } = -1;
+    public int Slot { get; set; } = SlotEncoding.None;
+
+    public int Depth { get; set; }
 }
 
 public sealed record ListLiteral(Span Span, IReadOnlyList<Expression> Elements) : Expression(Span);
@@ -183,7 +194,7 @@ public sealed record PropagateExpression(Span Span, Expression Operand) : Expres
 
 public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span)
 {
-    public int Slot { get; set; } = -1;
+    public int Slot { get; set; } = SlotEncoding.None;
 }
 
 public sealed record LambdaExpression(Span Span, IReadOnlyList<LambdaParameter> Parameters, Expression Body) : Expression(Span);
@@ -266,7 +277,7 @@ public sealed record LetStatement(
     /// <summary>Filled in by the checker: immutable top-level let with a constant initializer (DESIGN 4.4).</summary>
     public bool IsConstant { get; set; }
 
-    public int Slot { get; set; } = -1;
+    public int Slot { get; set; } = SlotEncoding.None;
 }
 
 /// <summary>target[index]...[index] op= value; Indexes is empty for a plain variable target.</summary>
@@ -279,7 +290,9 @@ public sealed record AssignmentStatement(
     Expression Value,
     Span OperatorSpan) : Statement(Span)
 {
-    public int Slot { get; set; } = -1;
+    public int Slot { get; set; } = SlotEncoding.None;
+
+    public int Depth { get; set; }
 }
 
 public sealed record IfBranch(Span Span, Expression Condition, BlockStatement Body) : Node(Span);
@@ -288,7 +301,10 @@ public sealed record IfStatement(Span Span, IReadOnlyList<IfBranch> Branches, Bl
 
 public sealed record WhileStatement(Span Span, Expression Condition, BlockStatement Body) : Statement(Span);
 
-public sealed record ForStatement(Span Span, string VariableName, Span VariableSpan, Expression Iterable, BlockStatement Body) : Statement(Span);
+public sealed record ForStatement(Span Span, string VariableName, Span VariableSpan, Expression Iterable, BlockStatement Body) : Statement(Span)
+{
+    public int VariableSlot { get; set; } = SlotEncoding.None;
+}
 
 public sealed record ReturnStatement(Span Span, Expression? Value) : Statement(Span);
 
@@ -298,7 +314,7 @@ public sealed record ContinueStatement(Span Span) : Statement(Span);
 
 public sealed record Parameter(Span Span, string Name, TypeSyntax Type) : Node(Span)
 {
-    public int Slot { get; set; } = -1;
+    public int Slot { get; set; } = SlotEncoding.None;
 }
 
 public sealed record FunctionDeclaration(

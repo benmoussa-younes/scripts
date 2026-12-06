@@ -10,7 +10,9 @@ internal sealed partial class ProgramExecution
     {
         var binding = assignment.Slot >= 0
             ? scope.GetAt(assignment.Slot)
-            : scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}");
+            : assignment.Slot == SlotEncoding.None
+                ? scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}")
+                : GetAtDepth(scope, assignment.Depth, SlotEncoding.SlotOf(assignment.Slot));
         if (assignment.Indexes.Count > 0)
         {
             return ExecuteIndexedAssignment(assignment, binding, scope);

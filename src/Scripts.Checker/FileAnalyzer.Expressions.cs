@@ -128,9 +128,14 @@ internal sealed partial class FileAnalyzer
         {
             case VariableSymbol variable:
                 variable.IsRead = true;
-                if (variable.Slot >= 0 && ReferenceEquals(variable.Frame, currentScope.Frame))
+                if (variable.Slot >= 0)
                 {
-                    identifier.Slot = variable.Slot;
+                    var depth = DepthBetween(currentScope.Frame, variable.Frame);
+                    if (depth >= 0)
+                    {
+                        identifier.Slot = SlotEncoding.Pack(variable.Slot, depth);
+                        identifier.Depth = depth;
+                    }
                 }
 
                 RejectCapturedReferenceInParallelWorker(variable.Type is FunctionType, identifier.Name, identifier.Span);

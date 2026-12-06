@@ -69,7 +69,11 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateIdentifier(IdentifierExpression identifier, Scope scope)
     {
-        var binding = identifier.Slot >= 0 ? scope.GetAt(identifier.Slot) : scope.Find(identifier.Name);
+        var binding = identifier.Slot >= 0
+            ? scope.GetAt(identifier.Slot)
+            : identifier.Slot == SlotEncoding.None
+                ? scope.Find(identifier.Name)
+                : GetAtDepth(scope, identifier.Depth, SlotEncoding.SlotOf(identifier.Slot));
         if (binding is not null)
         {
             // Reading a variable makes its string observable through another name, so any in-place append buffer is
@@ -85,6 +89,16 @@ internal sealed partial class ProgramExecution
         }
 
         throw InternalError($"unknown identifier {identifier.Name}");
+    }
+
+    private static Binding GetAtDepth(Scope scope, int depth, int slot)
+    {
+        for (var level = 0; level < depth; level++)
+        {
+            scope = scope.Parent ?? throw InternalError("slot depth escapes the scope chain");
+        }
+
+        return scope.GetAt(slot);
     }
 
     private string RenderParts(IReadOnlyList<StringPart> parts, Scope scope)

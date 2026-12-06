@@ -170,6 +170,114 @@ public sealed class SlotResolutionTests
     }
 
     [Fact]
+    public void A_nested_function_mutates_a_captured_slot()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            function outer(start: integer) -> integer {
+                let mutable total = start
+                function add(step: integer) -> integer {
+                    total += step
+                    return total
+                }
+                return add(1) + add(2)
+            }
+            io.write_standard_output_line("{outer(10)}")
+            """);
+
+        Assert.Equal("24\n", output);
+    }
+
+    [Fact]
+    public void A_deeply_captured_slot_decodes_its_index()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            function outer() -> integer {
+                let first = 1
+                let second = 2
+                function middle() -> integer {
+                    function inner() -> integer {
+                        return first + second
+                    }
+                    return inner()
+                }
+                return middle()
+            }
+            io.write_standard_output_line("{outer()}")
+            """);
+
+        Assert.Equal("3\n", output);
+    }
+
+    [Fact]
+    public void A_captured_mutable_slot_is_written_by_index()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            function outer() -> integer {
+                let mutable zero = 0
+                let mutable target = 10
+                function add(step: integer) -> integer {
+                    target += step
+                    return target
+                }
+                return add(5) + zero
+            }
+            io.write_standard_output_line("{outer()}")
+            """);
+
+        Assert.Equal("15\n", output);
+    }
+
+    [Fact]
+    public void A_for_variable_is_read_through_a_slot()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            let mutable total = 0
+            for value in range(0, 5) {
+                total += value
+            }
+            io.write_standard_output_line("{total}")
+            """);
+
+        Assert.Equal("10\n", output);
+    }
+
+    [Fact]
+    public void A_for_body_local_shares_the_iteration_frame()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            let mutable result = 0
+            for value in range(0, 3) {
+                let doubled = value * 2
+                result += doubled
+            }
+            io.write_standard_output_line("{result}")
+            """);
+
+        Assert.Equal("6\n", output);
+    }
+
+    [Fact]
+    public void An_unbound_for_variable_still_opens_a_frame_for_a_body_local()
+    {
+        var output = InterpreterHarness.Output(
+            """
+            let mutable count = 0
+            for _ in range(0, 3) {
+                let step = 1
+                count += step
+            }
+            io.write_standard_output_line("{count}")
+            """);
+
+        Assert.Equal("3\n", output);
+    }
+
+    [Fact]
     public void A_lambda_block_body_reads_a_parameter_by_name()
     {
         var output = InterpreterHarness.Output(

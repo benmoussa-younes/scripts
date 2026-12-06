@@ -96,8 +96,10 @@ internal sealed class AliasSymbol(string name, Span nameSpan, LoadedFile module,
     public ModuleInfo Info { get; } = info;
 }
 
-internal sealed class SlotFrame
+internal sealed class SlotFrame(SlotFrame? parent)
 {
+    public SlotFrame? Parent { get; } = parent;
+
     public int NextSlot { get; set; }
 }
 
