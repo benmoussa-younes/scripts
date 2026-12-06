@@ -12,11 +12,16 @@ internal static class FileLockFunctions
         table["file_lock.release"] = Release;
     }
 
-    private static Value Acquire(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(FileLocks.Acquire(
-            SystemValues.PathAt(arguments, 0),
-            SystemValues.IntegerAt(arguments, 1),
-            context.ThrowIfInterrupted)));
+    private static Value Acquire(RuntimeContext context, Value[] arguments)
+    {
+        var lockPath = SystemValues.PathAt(arguments, 0);
+        return SystemValues.GuardIo(() =>
+        {
+            var lockValue = FileLocks.Acquire(lockPath, SystemValues.IntegerAt(arguments, 1), context.ThrowIfInterrupted);
+            context.RegisterFileLock(lockPath);
+            return SystemValues.Success(lockValue);
+        });
+    }
 
     private static Value Release(RuntimeContext context, Value[] arguments)
     {
@@ -33,6 +38,7 @@ internal static class FileLockFunctions
                 IoFailureException.FromErrno(Marshal.GetLastPInvokeError(), lockValue.LockPath));
         }
 
+        context.UnregisterFileLock(lockValue.LockPath);
         return SystemValues.Success();
     }
 }

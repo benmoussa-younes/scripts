@@ -324,6 +324,29 @@ public sealed class PolicyEndToEndTests
     }
 
     [Fact]
+    public void Check_effects_names_the_temporary_directory_mutation()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "temporary.scs", """
+                let handle = filesystem.create_temporary_directory("scripts-effects-")?
+                handle.release()?
+                """);
+
+            var result = ScriptsProcess.Run("check", "--effects", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("\"filesystem_write\"", result.StandardOutput);
+            Assert.Contains("\"unknown\":false", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void Check_effects_with_deny_warnings_prints_the_warning_text()
     {
         var workspace = CreateWorkspace();

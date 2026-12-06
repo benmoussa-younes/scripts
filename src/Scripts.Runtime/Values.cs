@@ -635,6 +635,29 @@ public sealed class CliArgumentsValue : Value
     public override string ToString() => "cli_arguments";
 }
 
+/// <summary>Opaque handle to a temporary directory: its path and a deterministic release.</summary>
+public sealed class TemporaryDirectoryValue : Value
+{
+    private string? directoryPath;
+
+    public TemporaryDirectoryValue(string directoryPath) => this.directoryPath = directoryPath;
+
+    public bool IsReleased => Volatile.Read(ref directoryPath) is null;
+
+    public string DirectoryPath =>
+        Volatile.Read(ref directoryPath) ?? throw new ObjectDisposedException(nameof(TemporaryDirectoryValue));
+
+    public void MarkReleased() => Interlocked.Exchange(ref directoryPath, null);
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "temporary_directory";
+}
+
 /// <summary>User function or lambda closure; the interpreter derives from this. Stdlib code calls it through RuntimeContext.Invoke.</summary>
 public abstract class FunctionValue : Value
 {

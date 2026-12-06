@@ -224,6 +224,7 @@ internal sealed partial class ProgramExecution
         FileLockValue => "file_lock",
         BytesValue => "bytes",
         CliArgumentsValue => "cli_arguments",
+        TemporaryDirectoryValue => "temporary_directory",
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 

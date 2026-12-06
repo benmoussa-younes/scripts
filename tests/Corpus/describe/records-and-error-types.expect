@@ -2,8 +2,8 @@ exit: 0
 stream: stdout
 # Records and the error type share one `types` array with a `category` (DESIGN §3.4/§3.5/§10).
 check: all({"name", "syntax", "category", "description", "fields", "kinds"} <= set(t.keys()) for t in doc["types"] if "fields" in t)
-check: {t["name"] for t in doc["types"] if "fields" in t} == {"process_result", "pipeline_result", "process_handle", "path_status", "file_system_status", "system_information", "directory_entry", "walk_report", "walk_skip", "run_request", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error", "json_value", "file_lock", "bytes", "secret", "cli_arguments"}
-check: all(t["category"] == "record" for t in doc["types"] if "fields" in t and t["name"] not in ("error", "json_value", "file_lock", "bytes", "secret", "cli_arguments"))
+check: {t["name"] for t in doc["types"] if "fields" in t} == {"process_result", "pipeline_result", "process_handle", "path_status", "file_system_status", "system_information", "directory_entry", "walk_report", "walk_skip", "run_request", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error", "json_value", "file_lock", "bytes", "secret", "cli_arguments", "temporary_directory"}
+check: all(t["category"] == "record" for t in doc["types"] if "fields" in t and t["name"] not in ("error", "json_value", "file_lock", "bytes", "secret", "cli_arguments", "temporary_directory"))
 check: next(t for t in doc["types"] if t["name"] == "error")["category"] == "error"
 # run_request: the execution request of process.run, parallel.run_all and the pipeline (DESIGN §3.4/§7.3/§7.10.1).
 check: next(t for t in doc["types"] if t["name"] == "run_request")["fields"] == [{"name": "program", "type": "string"}, {"name": "arguments", "type": "list<string>"}, {"name": "standard_input", "type": "string"}, {"name": "working_directory", "type": "path"}, {"name": "environment_overlay", "type": "map<string, string>"}, {"name": "timeout_milliseconds", "type": "integer"}, {"name": "standard_input_file", "type": "path"}]
@@ -28,6 +28,9 @@ check: next(t for t in doc["types"] if t["name"] == "cli_option")["kinds"] == ["
 check: next(t for t in doc["types"] if t["name"] == "cli_definition")["fields"] == [{"name": "description", "type": "string"}, {"name": "options", "type": "list<cli_option>"}, {"name": "positionals", "type": "list<cli_option>"}]
 check: next(t for t in doc["types"] if t["name"] == "cli_arguments")["category"] == "opaque"
 check: next(t for t in doc["types"] if t["name"] == "cli_arguments")["fields"] == []
+# temporary_directory is opaque: its path and release are methods, not fields.
+check: next(t for t in doc["types"] if t["name"] == "temporary_directory")["category"] == "opaque"
+check: next(t for t in doc["types"] if t["name"] == "temporary_directory")["fields"] == []
 check: next(t for t in doc["types"] if t["name"] == "process_result")["fields"] == [{"name": "exit_code", "type": "integer"}, {"name": "standard_output", "type": "string"}, {"name": "standard_error", "type": "string"}, {"name": "program", "type": "string"}]
 check: next(t for t in doc["types"] if t["name"] == "process_handle")["fields"] == [{"name": "process_identifier", "type": "integer"}]
 check: next(t for t in doc["types"] if t["name"] == "pipeline_result")["fields"] == [{"name": "stage_results", "type": "list<process_result>"}, {"name": "standard_output", "type": "string"}]

@@ -77,7 +77,7 @@ internal static class TypeRelations
         return type switch
         {
             FunctionType => true,
-            NamedType { Name: "file_lock" } or NamedType { Name: "bytes" } or NamedType { Name: "secret" } or NamedType { Name: "cli_arguments" } => true,
+            NamedType { Name: "file_lock" } or NamedType { Name: "bytes" } or NamedType { Name: "secret" } or NamedType { Name: "cli_arguments" } or NamedType { Name: "temporary_directory" } => true,
             ListType list => ContainsNonJsonType(list.Element, userRecordFields, depth + 1),
             MapType map => ContainsNonJsonType(map.Key, userRecordFields, depth + 1) || ContainsNonJsonType(map.Value, userRecordFields, depth + 1),
             ResultType result => ContainsNonJsonType(result.Success, userRecordFields, depth + 1) || ContainsNonJsonType(result.Failure, userRecordFields, depth + 1),
@@ -150,6 +150,7 @@ internal static class TypeRelations
             NamedType { Name: "file_lock" } => "file_lock",
             NamedType { Name: "bytes" } => "bytes",
             NamedType { Name: "cli_arguments" } => "cli_arguments",
+            NamedType { Name: "temporary_directory" } => "temporary_directory",
             _ => null,
         };
 

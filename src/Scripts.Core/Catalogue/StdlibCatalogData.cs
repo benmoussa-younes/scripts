@@ -2031,5 +2031,26 @@ public static class StdlibCatalogData
             [], ["none"], false, false, false, true,
             "returns the generated help of {receiver}",
             "returns the generated help, in declaration order: the description, a `Usage:` line with the required and optional positionals, then each user option in declaration order, the `--help` line, the `--` terminator and each positional with its kind and whether it is required; an `enum` lists its allowed values and a `boolean` has no placeholder. The text has no trailing newline, so `io.write_standard_output_line(parsed.help_text())` prints it once."),
+        new(
+            "filesystem.create_temporary_directory", StdlibKind.ModuleFunction, null, "filesystem", "create_temporary_directory",
+            [new("name_prefix", "string")], "result<temporary_directory, error>", "filesystem.create_temporary_directory(name_prefix: string) -> result<temporary_directory, error>", "let handle = filesystem.create_temporary_directory(\"scripts-spec-handle-\")?\nlet directory_path = handle.path()?\nlet name = directory_path.base_name()\nlet has_prefix = name.starts_with(\"scripts-spec-handle-\")\nio.write_standard_output_line(\"{has_prefix}\")\nhandle.release()?", "true",
+            "creates a temporary directory and returns an opaque handle",
+            ["not_found", "permission_denied", "not_a_directory", "invalid_argument", "other"], ["filesystem_write", "environment_read"], false, false, false, false,
+            "creates a temporary directory whose name starts with {name_prefix} and returns its handle",
+            "creates a temporary directory and returns an opaque handle: a directory of mode `0700` under `$TMPDIR` (`/tmp` by default if the variable is absent or empty), named `name_prefix` followed by a random suffix of 8 characters `[a-z0-9]` (retried if the name exists); `name_prefix` MUST match `[A-Za-z0-9._-]{0,64}` otherwise `invalid_argument` (no system call); the returned `temporary_directory` is the handle. Nothing is removed automatically: `temporary_directory.release` removes the tree, and `process.defer` is the deterministic cleanup model. This is the handle-returning form added in 0.5.0; `filesystem.make_temporary_directory` stays the 0.4.0 path-returning form."),
+        new(
+            "temporary_directory.path", StdlibKind.Method, "temporary_directory", null, "path",
+            [], "result<path, error>", "temporary_directory.path() -> result<path, error>", "let handle = filesystem.create_temporary_directory(\"scripts-spec-path-\")?\nlet directory_path = handle.path()?\nlet is_absolute = directory_path.is_absolute()\nio.write_standard_output_line(\"{is_absolute}\")\nhandle.release()?", "true",
+            "returns the path of the temporary directory",
+            ["invalid_argument"], ["none"], false, false, false, false,
+            "returns the path of {receiver}",
+            "returns the path of the temporary directory as `ok(path)`; it is the path created at construction; after `release`, returns `error(kind=invalid_argument, subject=temporary_directory)`. The path is not resolved, normalised or checked against the file system, and an external removal does not change it, so a script that needs to know whether the tree still exists calls `filesystem.path_exists`."),
+        new(
+            "temporary_directory.release", StdlibKind.Method, "temporary_directory", null, "release",
+            [], "result<unit, error>", "temporary_directory.release() -> result<unit, error>", "let handle = filesystem.create_temporary_directory(\"scripts-spec-release-\")?\nhandle.release()?\nhandle.release()?\nmatch handle.path() {\n    ok(_) => io.write_standard_output_line(\"path\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "invalid_argument",
+            "removes the temporary directory tree and releases the handle",
+            ["invalid_argument", "not_found", "permission_denied", "not_a_directory", "directory_not_empty", "invalid_path", "other"], ["filesystem_write"], true, false, false, false,
+            "removes the tree of {receiver} and releases the handle",
+            "removes the temporary directory tree and releases the handle: it recursively removes the directory tree (never following a symbolic link, like `filesystem.remove_directory_tree`), marks the handle released and returns `ok(())`; the call is idempotent — a second call returns `ok(())` without touching the file system. A live `file_lock` acquired by this process on a path inside the tree refuses the release with `error(invalid_argument)` and the handle stays live, so the lock file is not unlinked under a holder; a lock held by another process is outside this guard. If the tree was removed externally, returns `error(not_found)` and the handle stays live, so a later call reports the same typed failure. Releasing is the only deterministic cleanup; `process.defer` can call it. Irreversible."),
     };
 }

@@ -343,6 +343,9 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "cli_arguments.has")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--v\"])?\nlet _r = _p.has(\"v\")",
         [SnippetKey(StdlibKind.Method, "cli_arguments.is_help")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.is_help()",
         [SnippetKey(StdlibKind.Method, "cli_arguments.help_text")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.help_text()",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.create_temporary_directory")] = "let _h = filesystem.create_temporary_directory(\"x-\")?",
+        [SnippetKey(StdlibKind.Method, "temporary_directory.path")] = "let _h = filesystem.create_temporary_directory(\"x-\")?\nlet _r = _h.path()?",
+        [SnippetKey(StdlibKind.Method, "temporary_directory.release")] = "let _h = filesystem.create_temporary_directory(\"x-\")?\n_h.release()?",
     };
 
     /// <summary>`(kind, qualified_name)` — unique across the catalogue.</summary>
@@ -355,7 +358,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(289, StdlibCatalog.All.Count);
+        Assert.Equal(292, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -392,7 +395,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(289, reached.Count);
+        Assert.Equal(292, reached.Count);
     }
 
     /// <summary>

@@ -1,0 +1,13 @@
+let handle = filesystem.create_temporary_directory("scripts-temp-lock-")?
+let directory_path = handle.path()?
+let lock = filesystem.acquire_file_lock(directory_path / "state.lock", 0)?
+match handle.release() {
+    ok(_) => io.write_standard_output_line("released")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+lock.release()?
+handle.release()?
+match handle.path() {
+    ok(_) => io.write_standard_output_line("path")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}

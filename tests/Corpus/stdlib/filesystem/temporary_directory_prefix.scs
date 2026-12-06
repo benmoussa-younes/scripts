@@ -1,0 +1,4 @@
+match filesystem.create_temporary_directory("bad/prefix") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}

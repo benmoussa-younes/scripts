@@ -9,7 +9,7 @@ public class PureRegistrationTests
     private static bool IsPureScope(StdlibEntry entry) => entry.Kind switch
     {
         // process_result, pipeline_result, run_request and file_lock methods live in the system scope (SystemStdlib).
-        StdlibKind.Method => entry.ReceiverTypeText is not ("process_result" or "pipeline_result" or "run_request" or "file_lock"),
+        StdlibKind.Method => entry.ReceiverTypeText is not ("process_result" or "pipeline_result" or "run_request" or "file_lock" or "temporary_directory"),
         StdlibKind.ModuleFunction => entry.ModuleName is "path" or "environment" or "json" or "encoding" or "csv" or "cli",
         _ => GlobalFunctionNames.Contains(entry.Name),
     };

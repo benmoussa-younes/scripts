@@ -13,6 +13,7 @@ internal static class SystemStdlib
         SystemOutputFunctions.Register(table);
         SystemFileSystemFunctions.Register(table);
         FileLockFunctions.Register(table);
+        TemporaryDirectoryFunctions.Register(table);
         SystemFileSystemEntriesFunctions.Register(table);
         SystemProcessFunctions.Register(table);
         SystemInformationFunctions.Register(table);

@@ -138,7 +138,7 @@ public static class ScriptTypes
             or "aead_sealed" or "kem_sealed" or "error";
 
     /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
-    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret" or "cli_arguments";
+    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret" or "cli_arguments" or "temporary_directory";
 
     /// <summary>Every nominal (non-primitive, non-generic) built-in type name.</summary>
     public static bool IsNominalTypeName(string name) => IsRecordOrErrorName(name) || IsOpaqueTypeName(name);
@@ -240,7 +240,7 @@ public static class BuiltinTypes
         ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error"];
 
     /// <summary>Opaque built-in value types with methods but no public fields.</summary>
-    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret", "cli_arguments"];
+    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret", "cli_arguments", "temporary_directory"];
 
     public static IReadOnlyList<(string Name, ScriptType Type)> FieldsOf(string typeName) =>
         FieldTable.TryGetValue(typeName, out var fields) ? fields : [];
@@ -284,6 +284,7 @@ public static class BuiltinTypes
         ["cli_option"] = "command-line argument declaration: name, kind (text, path, integer, enum, boolean), required, allowed values for an enum and whether it is positional",
         ["cli_definition"] = "command-line definition: description, named options and ordered positionals consumed by cli.parse",
         ["cli_arguments"] = "parsed command-line arguments, opaque: read through text, path, integer, has, is_help and help_text",
+        ["temporary_directory"] = "opaque handle to a temporary directory: its path and its deterministic release",
         ["error"] = "predefined error: kind (closed set), informational message and subject (context)",
         ["json_value"] = "decoded JSON value, opaque: read through its accessors kind/as_string/as_integer/as_float/as_boolean and its container accesses as_list/as_map",
         ["file_lock"] = "advisory exclusive lock handle, opaque: acquired by filesystem.acquire_file_lock and released by file_lock.release",

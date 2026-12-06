@@ -15,6 +15,8 @@ public interface IOutputChannel
 public sealed partial class RuntimeContext
 {
     private readonly List<FunctionValue> deferredActions = [];
+    private readonly object liveLockGate = new();
+    private readonly Dictionary<string, int> liveLockPaths = new(StringComparer.Ordinal);
 
     /// <summary>The capability policy of the run, or null when the script runs with ambient authority.</summary>
     public ScriptsPolicy? Policy { get; set; }
@@ -77,6 +79,57 @@ public sealed partial class RuntimeContext
     /// kill any child created during the drain. Called once when the drain starts.
     /// </summary>
     internal void AllowChildrenForDeferredActions() => ChildProcesses.AllowChildrenForDeferredActions();
+
+    /// <summary>Records a live file lock acquired by this run, so a temporary-directory release can refuse to unlink its inode.</summary>
+    public void RegisterFileLock(string lockPath)
+    {
+        lock (liveLockGate)
+        {
+            liveLockPaths[lockPath] = liveLockPaths.TryGetValue(lockPath, out var count) ? count + 1 : 1;
+        }
+    }
+
+    /// <summary>Forgets one live lock after its descriptor was closed; a repeated release is a no-op.</summary>
+    public void UnregisterFileLock(string lockPath)
+    {
+        lock (liveLockGate)
+        {
+            if (!liveLockPaths.TryGetValue(lockPath, out var count))
+            {
+                return;
+            }
+
+            if (count <= 1)
+            {
+                liveLockPaths.Remove(lockPath);
+            }
+            else
+            {
+                liveLockPaths[lockPath] = count - 1;
+            }
+        }
+    }
+
+    /// <summary>True when this run holds at least one live lock on a path inside <paramref name="directoryPath"/>.</summary>
+    public bool HasFileLockUnder(string directoryPath)
+    {
+        var directory = directoryPath.TrimEnd('/');
+        var prefix = directory + "/";
+        lock (liveLockGate)
+        {
+            foreach (var lockPath in liveLockPaths.Keys)
+            {
+                var candidate = lockPath.TrimEnd('/');
+                if (string.Equals(candidate, directory, StringComparison.Ordinal)
+                    || candidate.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>Stdlib implementation: arguments are the receiver first (methods only) then the parameters in catalog order.</summary>
