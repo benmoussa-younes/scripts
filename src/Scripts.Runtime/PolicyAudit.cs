@@ -53,6 +53,38 @@ public sealed class PolicyAudit : IDisposable
         }
     }
 
+    /// <summary>
+    /// Writes an HTTP decision with the host, port, method and status only: the URL, its query and
+    /// its headers (which may carry a secret) never enter the audit file.
+    /// </summary>
+    public void RecordHttp(string decision, string host, int port, string method, int status, string? error = null)
+    {
+        lock (gate)
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            var document = new JsonWriter();
+            document.BeginObject();
+            document.WriteProperty("event", "http");
+            document.WriteProperty("decision", decision);
+            document.WriteProperty("host", host);
+            document.WriteProperty("port", port);
+            document.WriteProperty("method", method);
+            document.WriteProperty("status", status);
+            if (error is not null)
+            {
+                document.WriteProperty("error", error);
+            }
+
+            document.EndObject();
+            writer.WriteLine(document.ToString());
+            writer.Flush();
+        }
+    }
+
     public void Dispose()
     {
         lock (gate)
