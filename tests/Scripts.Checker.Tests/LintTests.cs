@@ -22,10 +22,13 @@ public sealed class LintTests
     [InlineData("/bin/sh")]
     [InlineData("/usr/bin/env")]
     [InlineData("./tools/python3")]
-    public void Launcher_programs_are_flagged_on_the_literal(string program)
+    [InlineData("ld.so")]
+    [InlineData("/lib64/ld-linux-x86-64.so.2")]
+    [InlineData("libc.so.6")]
+    public void Refused_programs_are_errors_on_the_literal(string program)
     {
-        var result = Checking.AssertMarkedWarnings($"let outcome = process.run(process.request({Checking.Mark}\"{program}\", []))?\nio.write_standard_output_line(outcome.standard_output)", "SCRIPTS-LINT-0001");
-        Assert.Contains(program, result.Warnings[0].Message, StringComparison.Ordinal);
+        var result = Checking.AssertMarked($"let outcome = process.run(process.request({Checking.Mark}\"{program}\", []))?\nio.write_standard_output_line(outcome.standard_output)", "SCRIPTS-PROCESS-0001");
+        Assert.Contains(program, result.Errors[0].Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -34,15 +37,15 @@ public sealed class LintTests
     [InlineData("let request = process.request({0}\"bash\", [])\nio.write_standard_output_line(request.program)")]
     public void Every_program_launching_function_is_checked(string template)
     {
-        Checking.AssertMarkedWarnings(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, Checking.Mark), "SCRIPTS-LINT-0001");
+        Checking.AssertMarked(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, Checking.Mark), "SCRIPTS-PROCESS-0001");
     }
 
     [Fact]
     public void Exec_request_checks_its_program_argument()
     {
-        Checking.AssertMarkedWarnings(
+        Checking.AssertMarked(
             "let _request = process.request(‸\"sh\", [\"-c\", \"x\"])",
-            "SCRIPTS-LINT-0001");
+            "SCRIPTS-PROCESS-0001");
         Checking.AssertMarkedWarnings(
             "let program = \"true\"\nlet _request = process.request(‸program, [])",
             "SCRIPTS-LINT-0004");
@@ -70,10 +73,10 @@ public sealed class LintTests
     [Fact]
     public void An_interpolated_program_with_a_literal_launcher_basename_is_flagged()
     {
-        var result = Checking.AssertMarkedWarnings(
+        var result = Checking.AssertMarked(
             "let dir = \"/tmp\"\nlet outcome = process.run(process.request(‸\"{dir}/bash\", [\"-c\", \"true\"]))?\nio.write_standard_output_line(outcome.standard_output)",
-            "SCRIPTS-LINT-0001");
-        Assert.Contains("`bash`", result.Warnings[0].Message, StringComparison.Ordinal);
+            "SCRIPTS-PROCESS-0001");
+        Assert.Contains("`bash`", result.Errors[0].Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -91,9 +94,9 @@ public sealed class LintTests
     [Fact]
     public void A_raw_launcher_program_is_flagged()
     {
-        Checking.AssertMarkedWarnings(
+        Checking.AssertMarked(
             "let outcome = process.run(process.request(‸r\"/bin/bash\", [\"-c\", \"true\"]))?\nio.write_standard_output_line(outcome.standard_output)",
-            "SCRIPTS-LINT-0001");
+            "SCRIPTS-PROCESS-0001");
     }
 
     [Theory]
@@ -224,9 +227,9 @@ public sealed class LintTests
     public void Warnings_are_ordered_and_never_count_as_errors()
     {
         var result = Checking.AssertMarkedWarnings(
-            "let name = \"echo\"\nlet a = process.run(process.request(‸name, []))?\nlet b = process.run(process.request(‸\"sh\", []))?\nio.write_standard_output_line(a.standard_output + b.standard_output)",
+            "let name = \"echo\"\nlet a = process.run(process.request(‸name, []))?\nio.write_standard_output_line(a.standard_output)\nio.write_standard_output_line(\"cost is ‸$name\")",
             "SCRIPTS-LINT-0004",
-            "SCRIPTS-LINT-0001");
+            "SCRIPTS-LINT-0003");
         Assert.Empty(result.Errors);
     }
 
@@ -324,9 +327,9 @@ public sealed class LintTests
     [Fact]
     public void Warnings_are_still_reported_next_to_errors()
     {
-        var result = Checking.Check("let a = process.run(process.request(\"sh\", []))?\nlet n: integer = \"a\"\nio.write_standard_output_line(a.standard_output)");
-        Assert.Equal(["SCRIPTS-TYPE-0012 2:18"], Checking.ErrorPositions(result));
-        Assert.Equal(["SCRIPTS-LINT-0001 1:37"], Checking.WarningPositions(result));
+        var result = Checking.Check("let program = \"echo\"\nlet a = process.run(process.request(program, []))?\nlet n: integer = \"a\"\nio.write_standard_output_line(a.standard_output)");
+        Assert.Equal(["SCRIPTS-TYPE-0012 3:18"], Checking.ErrorPositions(result));
+        Assert.Equal(["SCRIPTS-LINT-0004 2:37"], Checking.WarningPositions(result));
     }
 
     [Fact]

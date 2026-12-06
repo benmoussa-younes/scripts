@@ -58,6 +58,7 @@ internal static partial class CheckerCases
             .Select(info => info.Code)
             .Where(code => code.StartsWith("SCRIPTS-TYPE-", StringComparison.Ordinal)
                 || code.StartsWith("SCRIPTS-LINT-", StringComparison.Ordinal)
+                || code.StartsWith("SCRIPTS-PROCESS-", StringComparison.Ordinal)
                 || (code.StartsWith("SCRIPTS-MODULE-", StringComparison.Ordinal) && code is not (ErrorCodes.Module0001 or ErrorCodes.Module0002 or ErrorCodes.Module0003 or ErrorCodes.Module0005 or ErrorCodes.Module0007)))
             .Where(code => !SkippedCodes.Contains(code))
             .Order(StringComparer.Ordinal)];
@@ -100,6 +101,7 @@ internal static partial class CheckerCases
     private static bool IsSemanticCase(string name) =>
         name.StartsWith("SCRIPTS-TYPE-", StringComparison.Ordinal)
         || name.StartsWith("SCRIPTS-LINT-", StringComparison.Ordinal)
+        || name.StartsWith("SCRIPTS-PROCESS-", StringComparison.Ordinal)
         || (name.StartsWith("SCRIPTS-MODULE-", StringComparison.Ordinal) && !LoadPhaseModuleCodes.Contains(name));
 
     [GeneratedRegex(@"^#\s*expect-skip\s*:\s*(?<code>SCRIPTS-[A-Z]+-\d{4})")]
@@ -116,8 +118,8 @@ public sealed class ConformanceTests
     {
         var expected = CheckerCases.SemanticCodes();
         // Active semantic codes: TYPE 74 (76 minus the reserved SCRIPTS-TYPE-0060/0061),
-        // LINT 11 (14 minus the retired SCRIPTS-LINT-0002/0008/0009), MODULE 5.
-        Assert.Equal(74 + 11 + 5, expected.Count);
+        // LINT 10 (14 minus the retired SCRIPTS-LINT-0001/0002/0008/0009), MODULE 5, PROCESS 1.
+        Assert.Equal(74 + 10 + 5 + 1, expected.Count);
         Assert.Equal(expected, CheckerCases.AllNames());
     }
 

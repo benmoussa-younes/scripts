@@ -1,2 +1,3 @@
 #!/usr/bin/scripts run
-let _ = process.run(process.request("sh", ["-c", "echo hi"]))?
+let program = "sh"
+let _ = process.run(process.request(program, ["-c", "echo hi"]))?

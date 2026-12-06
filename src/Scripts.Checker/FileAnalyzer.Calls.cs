@@ -27,8 +27,6 @@ internal readonly record struct MethodCallSite(
 
 internal sealed partial class FileAnalyzer
 {
-    private const string LauncherTargetPlaceholder = "target_program";
-
     private static Span ClosingParenthesisOf(Expression expression) => new(expression.Span.End - 1, expression.Span.End);
 
     private static ScriptType? HintFor(ScriptType expectedType) => expectedType is TypeVariable ? null : expectedType;
@@ -861,10 +859,10 @@ internal sealed partial class FileAnalyzer
         var firstArgument = first.Expression;
         if (LintRules.StaticProgramBaseName(firstArgument) is { } baseName)
         {
-            if (LintRules.IsLauncherBaseName(baseName))
+            if (LintRules.IsRefusedProgramBaseName(baseName))
             {
                 var display = firstArgument is StringLiteral literal ? literal.Value : baseName;
-                Report(ErrorCodes.Lint0001, firstArgument.Span, ("program", display), ("target", LauncherTargetPlaceholder));
+                Report(ErrorCodes.Process0001, firstArgument.Span, ("program", display));
             }
         }
         else

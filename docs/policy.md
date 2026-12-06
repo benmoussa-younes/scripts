@@ -36,9 +36,12 @@ directory when the script is read from standard input.
 - `filesystem.read` and `filesystem.write` are path roots. A write root must
   not contain a symbolic link. `filesystem.execute` names executable files,
   not directories; the ELF interpreter of each file is granted automatically.
-- `process.allow` names exact canonical executable paths. Every entry must
-  also appear in `filesystem.execute`. A symbolic link is resolved before the
-  allowlist check.
+- `process.allow` names exact canonical executable paths. It must be the same
+  set as `filesystem.execute`: every allowlist entry must appear in the execute
+  list, and every execute entry must appear in the allowlist. A path granted
+  for execution but absent from the runnable set would let an allowed program
+  execute it (for example `find -exec`); the policy is refused. A symbolic
+  link is resolved before the allowlist check.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:

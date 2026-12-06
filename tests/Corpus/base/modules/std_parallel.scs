@@ -39,8 +39,8 @@ match parallel.transform([1, 2, 3, 4, 5], 4, risky) {
 
 # run_all: input order despite reversed completion order, a non-zero exit code = value
 let requests = [
-    process.request("sh", ["-c", "sleep 0.3; echo premier"]),
-    process.request("sh", ["-c", "echo deuxieme"]),
+    process.request("sleep", ["0.3"]),
+    process.request("echo", ["deuxieme"]),
     process.request("false", []),
 ]
 let results = parallel.run_all(requests, 4)?

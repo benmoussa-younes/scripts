@@ -2,14 +2,9 @@ using Scripts.Core;
 
 namespace Scripts.Checker;
 
-/// <summary>Lint rules of DESIGN 8.5 (SCRIPTS-LINT-0001 to SCRIPTS-LINT-0012).</summary>
+/// <summary>Lint rules of DESIGN 8.5 (SCRIPTS-LINT-0002 to SCRIPTS-LINT-0014) and the process launcher refusal.</summary>
 internal static class LintRules
 {
-    private static readonly HashSet<string> LauncherPrograms = new(StringComparer.Ordinal)
-    {
-        "sh", "bash", "dash", "zsh", "csh", "scripts", "ksh", "tcsh", "env", "xargs", "busybox", "python", "python3", "perl", "ruby", "node",
-    };
-
     private static readonly HashSet<string> ProgramLaunchingModuleFunctions = new(StringComparer.Ordinal)
     {
         "process.request", "process.spawn",
@@ -94,6 +89,6 @@ internal static class LintRules
         return null;
     }
 
-    /// <summary>True when a statically known basename is an interpreter or a launcher (SCRIPTS-LINT-0001).</summary>
-    public static bool IsLauncherBaseName(string baseName) => LauncherPrograms.Contains(baseName);
+    /// <summary>True when a statically known basename is refused as a program (SCRIPTS-PROCESS-0001).</summary>
+    public static bool IsRefusedProgramBaseName(string baseName) => ProcessProgramRules.IsRefusedProgramBaseName(baseName);
 }

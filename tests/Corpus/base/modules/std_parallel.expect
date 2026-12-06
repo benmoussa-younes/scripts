@@ -6,7 +6,7 @@ zero=invalid_worker_count
 trop=invalid_worker_count
 negatif=invalid_worker_count
 echec=transform_failed
-run 0 [premier]
+run 0 []
 run 0 [deuxieme]
 run 1 []
 run_all seq=3

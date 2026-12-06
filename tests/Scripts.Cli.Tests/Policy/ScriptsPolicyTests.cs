@@ -107,6 +107,21 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Policy_with_execute_outside_process_allow_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "filesystem": { "execute": ["/usr/bin/echo"] } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("process.allow", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
     public void Policy_with_too_few_processes_is_refused_before_the_runtime_breaks()
     {
         var path = WritePolicy("""{ "schema_version": 1, "limits": { "processes": 64 } }""");

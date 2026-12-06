@@ -122,7 +122,8 @@ public sealed class PolicyEndToEndTests
         {
             var policy = WritePolicy(workspace);
             var script = Write(workspace, "shell.scs", """
-                let outcome = process.run(process.request("sh", ["-c", "echo shell-ran"]))?
+                let program = "sh"
+                let outcome = process.run(process.request(program, ["-c", "echo shell-ran"]))?
                 io.write_standard_output_line(outcome.standard_output)
                 """);
 
@@ -227,7 +228,8 @@ public sealed class PolicyEndToEndTests
         {
             var policy = WritePolicy(workspace, execute: "/usr/bin/python3");
             var script = Write(workspace, "python.scs", """
-                let outcome = process.run(process.request("python3", ["-c", "import os; print(os.system('sh -c \"echo child-shell-ran\"'))"]))?
+                let program = "python3"
+                let outcome = process.run(process.request(program, ["-c", "import os; print(os.system('sh -c \"echo child-shell-ran\"'))"]))?
                 io.write_standard_output_line("exit={outcome.exit_code}")
                 io.write_standard_output_line(outcome.standard_output.trim_whitespace())
                 """);
@@ -353,7 +355,8 @@ public sealed class PolicyEndToEndTests
         try
         {
             var script = Write(workspace, "warn.scs", """
-                let outcome = process.run(process.request("bash", ["-c", "printf ok"]))?
+                let program = "printf"
+                let outcome = process.run(process.request(program, ["ok"]))?
                 io.write_standard_output_line(outcome.standard_output)
                 """);
 
@@ -361,7 +364,7 @@ public sealed class PolicyEndToEndTests
 
             Assert.Equal(251, result.ExitCode);
             Assert.Contains("\"denied_warnings\":true", result.StandardOutput);
-            Assert.Contains("warning[SCRIPTS-LINT-0001]", result.StandardError);
+            Assert.Contains("warning[SCRIPTS-LINT-0004]", result.StandardError);
         }
         finally
         {

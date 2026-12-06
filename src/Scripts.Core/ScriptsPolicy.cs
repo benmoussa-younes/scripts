@@ -150,6 +150,7 @@ public sealed partial class ScriptsPolicy
             var policyDirectory = Path.GetDirectoryName(fullPolicyPath) ?? fullWorkspace;
             if (!result.ReadFilesystem(root, policyDirectory, out reason)
                 || !result.ReadProcess(root, policyDirectory, out reason)
+                || !result.ValidateRunnableSet(out reason)
                 || !result.ReadEnvironment(root, out reason)
                 || !result.ReadNetwork(root, resolver, out reason)
                 || !result.ReadLimits(root, out reason)
@@ -263,6 +264,25 @@ public sealed partial class ScriptsPolicy
             if (!executePaths.Contains(program))
             {
                 reason = $"`process.allow` names `{program}` but `filesystem.execute` does not grant it";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The runnable set is the executable set: an execute path outside `process.allow` would let an
+    /// allowed program run a program the policy never enumerated (for example `find -exec`).
+    /// </summary>
+    private bool ValidateRunnableSet(out string reason)
+    {
+        reason = string.Empty;
+        foreach (var path in executePaths)
+        {
+            if (!allowedPrograms.Contains(path))
+            {
+                reason = $"`filesystem.execute` names `{path}` but `process.allow` does not grant it; every executable path must be runnable through the allowlist";
                 return false;
             }
         }

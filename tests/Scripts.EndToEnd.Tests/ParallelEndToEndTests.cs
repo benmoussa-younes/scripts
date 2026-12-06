@@ -32,8 +32,9 @@ public sealed class ParallelEndToEndTests
                 $$"""
                 let mutable sleepers: list<run_request> = []
                 let mutable index = 0
+                let shell = "sh"
                 while index < 12 {
-                    sleepers.append(process.request("sh", ["-c", "sleep 30 # {{marker}}"]))
+                    sleepers.append(process.request(shell, ["-c", "sleep 30 # {{marker}}"]))
                     index += 1
                 }
                 let requests = [process.request("no-such-program-scripts-test", [])] + sleepers
@@ -79,8 +80,9 @@ public sealed class ParallelEndToEndTests
                 directory,
                 "kill-last.scs",
                 $$"""
+                let shell = "sh"
                 let requests = [
-                    process.request("sh", ["-c", "sleep 30 # {{marker}}"]),
+                    process.request(shell, ["-c", "sleep 30 # {{marker}}"]),
                     process.request("no-such-program-scripts-test", []),
                 ]
                 match parallel.run_all(requests, 4) {
@@ -222,8 +224,9 @@ public sealed class ParallelEndToEndTests
                 $$"""
                 let mutable sleepers: list<run_request> = []
                 let mutable index = 0
+                let shell = "sh"
                 while index < 6 {
-                    sleepers.append(process.request("sh", ["-c", "sleep 30 # {{marker}}"]))
+                    sleepers.append(process.request(shell, ["-c", "sleep 30 # {{marker}}"]))
                     index += 1
                 }
                 match parallel.run_all(sleepers, 6) {

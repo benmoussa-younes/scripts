@@ -4,10 +4,10 @@ other subject=false message=the program `false` exited with code 1
 other subject=/bin/sh message=the program `/bin/sh` exited with code 3: boom
 exit: 0
 stderr:
-warning[SCRIPTS-LINT-0001]: the program `/bin/sh` is an interpreter or a launcher: it can bypass the "an argument is an argument" discipline
-   --> require_success.scs:11:41
+warning[SCRIPTS-LINT-0004]: the program `shell` is computed: scripts cannot check it against the launcher list of `SCRIPTS-PROCESS-0001`
+   --> require_success.scs:12:41
     |
- 11 | let noisy = process.run(process.request("/bin/sh", ["-c", "echo boom >&2; exit 3"]))?
-    |                                         ^^^^^^^^^
-    = cause: `process.request` or `process.spawn` receives a program whose basename ∈ {`sh bash dash zsh csh scripts ksh tcsh env xargs busybox python python3 perl ruby node`}; the basename is a literal string, or the literal tail of an interpolated string after its last `/`
-    = suggestion: call the program you meant directly, with its arguments: `process.run(process.request(program, […]))`
+ 12 | let noisy = process.run(process.request(shell, ["-c", "echo boom >&2; exit 3"]))?
+    |                                         ^^^^^
+    = cause: the program's basename is not determined syntactically: the argument is neither a literal nor an interpolated string with a non-empty literal basename after its last `/`; a computed program can bypass the « an argument is an argument » discipline and the launcher list of `SCRIPTS-PROCESS-0001`
+    = suggestion: pass the program as a literal (`process.request("program", …)`), pass a `run_request` built where the program is literal, or call the target program directly with its arguments
