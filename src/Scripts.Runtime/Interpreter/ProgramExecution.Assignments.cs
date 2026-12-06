@@ -14,7 +14,7 @@ internal sealed partial class ProgramExecution
                 ? scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}")
                 : GetAtDepth(scope, assignment.Depth, SlotEncoding.SlotOf(assignment.Slot));
 #if SCRIPTS_VERIFY_SLOTS
-        if (assignment.Slot >= 0)
+        if (SlotEncoding.RequiresVerification(assignment.Slot))
         {
             SlotVerification.Check(scope, assignment.TargetName, binding);
         }

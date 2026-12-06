@@ -1,0 +1,36 @@
+let kem = crypto.kem_generate("ml_kem_768")?
+let kem_public = crypto.kem_public_key(kem)?
+let sealed = crypto.kem_encapsulate(kem_public)?
+let receiver = crypto.kem_decapsulate(kem, sealed.ciphertext)?
+io.write_standard_output_line("{sealed.ciphertext.length()}")
+io.write_standard_output_line("{crypto.secret_to_bytes(receiver)?.constant_time_equal(crypto.secret_to_bytes(sealed.shared_secret)?)}")
+let signing = crypto.signing_key_generate("ml_dsa_65")?
+let signing_public = crypto.signing_public_key(signing)?
+let signature = crypto.sign(signing, "message".to_bytes(), "".to_bytes())?
+io.write_standard_output_line("{signature.length()}")
+io.write_standard_output_line("{crypto.verify(signing_public, "message".to_bytes(), signature, "".to_bytes())?}")
+io.write_standard_output_line("{crypto.verify(signing_public, "other".to_bytes(), signature, "".to_bytes())?}")
+let bound = crypto.sign(signing, "message".to_bytes(), "ctx".to_bytes())?
+io.write_standard_output_line("{crypto.verify(signing_public, "message".to_bytes(), bound, "other".to_bytes())?}")
+let slh = crypto.signing_key_generate("slh_dsa_shake_192s")?
+let slh_public = crypto.signing_public_key(slh)?
+let slh_signature = crypto.sign(slh, "message".to_bytes(), "ctx".to_bytes())?
+io.write_standard_output_line("{slh_signature.length()}")
+io.write_standard_output_line("{crypto.verify(slh_public, "message".to_bytes(), slh_signature, "ctx".to_bytes())?}")
+match crypto.kem_generate("ml_kem_512") {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match crypto.signing_key_generate("ml_dsa_44") {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match crypto.kem_decapsulate(kem, "short".to_bytes()) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+crypto.release(kem)
+crypto.release(receiver)
+crypto.release(sealed.shared_secret)
+crypto.release(signing)
+crypto.release(slh)

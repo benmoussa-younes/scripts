@@ -64,6 +64,17 @@ public static class DiagnosticReporter
 
     public static void WriteDiagnosticJson(JsonWriter writer, Diagnostic diagnostic)
     {
+        WriteDiagnosticJson(writer, diagnostic, compact: false);
+    }
+
+    public static void WriteDiagnosticJson(JsonWriter writer, Diagnostic diagnostic, bool compact)
+    {
+        if (compact)
+        {
+            WriteCompactDiagnosticJson(writer, diagnostic);
+            return;
+        }
+
         var hasPosition = diagnostic.File is not null;
         var (startLine, startColumn) = diagnostic.Start;
         var (endLine, endColumn) = diagnostic.End;
@@ -109,13 +120,13 @@ public static class DiagnosticReporter
     /// <c>errors.Count == 0</c>, or <c>false</c> when <paramref name="denyWarnings"/> and a warning exists
     /// (the <c>check --deny-warnings</c> switch, DESIGN 8.5).
     /// </summary>
-    public static string RenderErrorsJsonDocument(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool denyWarnings = false)
+    public static string RenderErrorsJsonDocument(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool denyWarnings = false, bool compact = false)
     {
         var writer = new JsonWriter();
         writer.BeginObject();
         writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
         writer.WriteProperty("success", errors.Count == 0 && !(denyWarnings && warnings.Count > 0));
-        WriteDiagnosticArrays(writer, errors, warnings);
+        WriteDiagnosticArrays(writer, errors, warnings, compact);
         writer.EndObject();
         return writer.ToString();
     }
@@ -157,13 +168,13 @@ public static class DiagnosticReporter
         return writer.ToString();
     }
 
-    private static void WriteDiagnosticArrays(JsonWriter writer, IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
+    private static void WriteDiagnosticArrays(JsonWriter writer, IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool compact = false)
     {
         writer.WriteName("errors");
         writer.BeginArray();
         foreach (var error in errors)
         {
-            WriteDiagnosticJson(writer, error);
+            WriteDiagnosticJson(writer, error, compact);
         }
 
         writer.EndArray();
@@ -171,10 +182,25 @@ public static class DiagnosticReporter
         writer.BeginArray();
         foreach (var warning in warnings)
         {
-            WriteDiagnosticJson(writer, warning);
+            WriteDiagnosticJson(writer, warning, compact);
         }
 
         writer.EndArray();
+    }
+
+    private static void WriteCompactDiagnosticJson(JsonWriter writer, Diagnostic diagnostic)
+    {
+        var hasPosition = diagnostic.File is not null;
+        var (startLine, startColumn) = diagnostic.Start;
+        writer.BeginObject();
+        writer.WriteProperty("code", diagnostic.Code);
+        writer.WriteProperty("severity", diagnostic.Severity == Severity.Error ? "error" : "warning");
+        writer.WriteProperty("message", diagnostic.Message);
+        writer.WriteProperty("file", hasPosition ? diagnostic.FilePath : null);
+        writer.WriteProperty("line", hasPosition ? startLine : (long?)null);
+        writer.WriteProperty("column", hasPosition ? startColumn : (long?)null);
+        writer.WriteProperty("suggestion", diagnostic.Suggestion);
+        writer.EndObject();
     }
 
     /// <summary>

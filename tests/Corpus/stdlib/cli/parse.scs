@@ -1,0 +1,17 @@
+let definition = cli.definition(
+    "greet",
+    [
+        cli.option("name", "text", true, []),
+        cli.option("count", "integer", false, []),
+        cli.option("verbose", "boolean", false, []),
+        cli.option("colour", "enum", false, ["red", "green"]),
+    ],
+    [cli.positional("source", "path", true, [])])
+let parsed = cli.parse(definition, ["--name=Ada", "--count", "3", "--verbose", "--colour", "green", "file.txt"])?
+io.write_standard_output_line(parsed.text("name")?)
+let count = parsed.integer("count")?
+io.write_standard_output_line("{count}")
+let verbose = parsed.has("verbose")
+io.write_standard_output_line("{verbose}")
+io.write_standard_output_line(parsed.text("colour")?)
+io.write_standard_output_line(parsed.path("source")?.to_string())

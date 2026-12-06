@@ -476,6 +476,9 @@ internal sealed partial class FileAnalyzer
         }
     }
 
+    private IReadOnlyList<ScriptType>? RecordFieldTypes(string name) =>
+        FindRecordSymbol(name)?.Fields.Select(field => field.Type).ToList();
+
     private void CheckTopLevelReturn(ReturnStatement returnStatement)
     {
         if (returnStatement.Value is null)
@@ -484,7 +487,7 @@ internal sealed partial class FileAnalyzer
         }
 
         var actualType = TypeOf(returnStatement.Value, null);
-        if (TypeRelations.ContainsNonJsonType(actualType))
+        if (TypeRelations.ContainsNonJsonType(actualType, RecordFieldTypes))
         {
             Report(ErrorCodes.Type0054, returnStatement.Value.Span);
         }

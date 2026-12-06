@@ -13,6 +13,7 @@ internal static class SystemStdlib
         SystemOutputFunctions.Register(table);
         SystemFileSystemFunctions.Register(table);
         FileLockFunctions.Register(table);
+        TemporaryDirectoryFunctions.Register(table);
         SystemFileSystemEntriesFunctions.Register(table);
         SystemProcessFunctions.Register(table);
         SystemInformationFunctions.Register(table);
@@ -20,5 +21,9 @@ internal static class SystemStdlib
         StandardModuleFunctions.Register(table);
         RandomFunctions.Register(table);
         ParallelFunctions.Register(table);
+        Crypto.CryptoFunctions.Register(table);
+        Crypto.CryptoPqc.Register(table);
+        Crypto.CryptoNative.Register(table);
+        Crypto.CryptoComposite.Register(table);
     }
 }

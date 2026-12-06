@@ -1,0 +1,24 @@
+let definition = cli.definition(
+    "reject",
+    [
+        cli.option("count", "integer", false, []),
+        cli.option("colour", "enum", false, ["red", "green"]),
+        cli.option("verbose", "boolean", false, []),
+    ],
+    [cli.positional("source", "path", true, [])])
+
+function report(definitions: cli_definition, arguments: list<string>) {
+    match cli.parse(definitions, arguments) {
+        ok(_) => io.write_standard_output_line("accepted")
+        error(failure) => io.write_standard_output_line("{failure.kind} {failure.subject}")
+    }
+}
+
+report(definition, ["--bogus", "x", "file"])
+report(definition, ["--count", "nope", "file"])
+report(definition, ["--count", "1", "--count", "2", "file"])
+report(definition, ["--colour", "blue", "file"])
+report(definition, ["--verbose=true", "file"])
+report(definition, ["--count"])
+report(definition, [])
+report(definition, ["file", "extra"])

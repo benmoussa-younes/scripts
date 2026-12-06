@@ -7,4 +7,7 @@
     <ProjectReference Include="..\..\src\Scripts.Runtime\Scripts.Runtime.csproj" />
     <ProjectReference Include="..\..\src\Scripts.Syntax\Scripts.Syntax.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Crypto\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

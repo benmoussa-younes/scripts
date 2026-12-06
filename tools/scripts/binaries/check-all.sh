@@ -166,6 +166,7 @@ fi
 run_script_helpers() {
   "$scripts_binary" run tools/scripts/binaries/test-scripts.scs || return 1
   "$scripts_binary" run tools/scripts/binaries/test-release.scs || return 1
+  "$scripts_binary" run tools/sbom.scs --check || return 1
 }
 run_step "script helpers (version fallback, release tool)" \
   run_script_helpers || fail_fast "script helpers"

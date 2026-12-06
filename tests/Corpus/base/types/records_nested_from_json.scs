@@ -1,0 +1,51 @@
+enum Health {
+    healthy,
+    degraded
+}
+
+record Endpoint {
+    host: string,
+    port: integer,
+    health: Health
+}
+
+record Service {
+    name: string,
+    endpoint: Endpoint,
+    labels: map<string, string>,
+    replicas: list<Endpoint>
+}
+
+let service = Service(
+    name = "api",
+    endpoint = Endpoint(host = "api.internal", port = 8443, health = Health.healthy),
+    labels = {"tier": "front", "region": "eu"},
+    replicas = [Endpoint(host = "api-1.internal", port = 8443, health = Health.degraded)]
+)
+let encoded = json.encode(service)?
+io.write_standard_output_line(encoded)
+let decoded = Service.from_json(encoded)?
+io.write_standard_output_line("{decoded.name}:{decoded.endpoint.host}:{decoded.endpoint.port}:{decoded.endpoint.health}")
+io.write_standard_output_line("{decoded.labels["tier"]}:{decoded.labels["region"]}")
+io.write_standard_output_line("{decoded.replicas[0].host}:{decoded.replicas[0].health}")
+io.write_standard_output_line("{decoded == service}")
+match Service.from_json("\{\"name\":\"api\"\}") {
+    ok(_) => io.write_standard_output_line("missing-nested:unexpected")
+    error(failure) => io.write_standard_output_line("missing-nested:{failure.kind}")
+}
+match Service.from_json("\{\"name\":\"api\",\"endpoint\":\{\"host\":\"h\",\"port\":1,\"health\":\"gone\"\},\"labels\":\{\},\"replicas\":[]\}") {
+    ok(_) => io.write_standard_output_line("bad-enum:unexpected")
+    error(failure) => io.write_standard_output_line("bad-enum:{failure.kind}")
+}
+match Service.from_json("\{\"name\":\"api\",\"endpoint\":\{\"host\":\"h\",\"port\":1,\"health\":\"healthy\"\},\"labels\":\{\"tier\":7\},\"replicas\":[]\}") {
+    ok(_) => io.write_standard_output_line("bad-map:unexpected")
+    error(failure) => io.write_standard_output_line("bad-map:{failure.kind}")
+}
+match Service.from_json("\{\"name\":\"api\",\"endpoint\":\{\"host\":\"h\",\"port\":1,\"health\":\"healthy\"\},\"labels\":\{\},\"replicas\":[\{\"host\":\"h\",\"port\":\"x\",\"health\":\"healthy\"\}]\}") {
+    ok(_) => io.write_standard_output_line("bad-list:unexpected")
+    error(failure) => io.write_standard_output_line("bad-list:{failure.kind}")
+}
+match Service.from_json("[1, 2]") {
+    ok(_) => io.write_standard_output_line("not-an-object:unexpected")
+    error(failure) => io.write_standard_output_line("not-an-object:{failure.kind}")
+}

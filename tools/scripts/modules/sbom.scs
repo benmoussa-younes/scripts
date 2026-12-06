@@ -1,0 +1,24 @@
+public function render(manifest: string) -> result<string, string> {
+    let mutable packages: list<string> = []
+    for line in manifest.split("\n") {
+        let trimmed = line.trim_whitespace()
+        if trimmed == "" or trimmed.starts_with("#") {
+            continue
+        }
+        let fields = trimmed.split("\t")
+        if fields.length() != 4 {
+            return error("DEPENDENCIES: expected name, version, licence and source separated by tabs")
+        }
+        let name = fields[0]
+        let version = fields[1]
+        let licence = fields[2]
+        let source = fields[3]
+        packages.append("PackageName: {name}\nSPDXID: SPDXRef-Package-{name}\nPackageVersion: {version}\nPackageSupplier: Organization: {name}\nPackageDownloadLocation: {source}\nFilesAnalyzed: false\nPackageLicenseConcluded: {licence}\nPackageLicenseDeclared: {licence}\nPackageCopyrightText: NOASSERTION")
+    }
+    if packages.length() == 0 {
+        return error("DEPENDENCIES: no dependency declared")
+    }
+    let header = "SPDXVersion: SPDX-2.3\nDataLicense: CC0-1.0\nSPDXID: SPDXRef-DOCUMENT\nDocumentName: scripts-dependencies\nDocumentNamespace: https://github.com/benmoussa-younes/scripts/sbom/dependencies\nCreator: Tool: scripts-sbom\nCreated: 2026-12-06T00:00:00Z"
+    let body = packages.join("\n\n")
+    return ok("{header}\n\n{body}\n")
+}

@@ -48,6 +48,8 @@ public static class HelpText
         lines.Add("OPTIONS");
         lines.Add("  --errors-json   (run, check) Diagnostics as JSON on one line: check writes them to");
         lines.Add("                  stdout, run to stderr (last line, only if there is a diagnostic).");
+        lines.Add("                  --compact keeps code, severity, message, file, line, column and");
+        lines.Add("                  suggestion only; the full document is the default.");
         lines.Add("  --json-out      (run, explain) No human output: a single JSON document on stdout.");
         lines.Add("                  run:   schema_version, exit_code, success, termination, stdout,");
         lines.Add("                  stderr, result, errors, warnings.");
@@ -82,6 +84,8 @@ public static class HelpText
         lines.Add("                  --name filesystem.read_file.");
         lines.Add("  --compact       (describe) Emits only the requested functions with their signatures,");
         lines.Add("                  summary, effects and risk flags; no examples, grammar or error table.");
+        lines.Add("                  (run, check) Shortens each diagnostic of --errors-json to code,");
+        lines.Add("                  severity, message, file, line, column and suggestion.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
         lines.Add("  --help          Prints this help and exits.");
         lines.Add(string.Empty);

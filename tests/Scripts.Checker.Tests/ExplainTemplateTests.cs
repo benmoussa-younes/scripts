@@ -298,6 +298,54 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "csv.parse_row")] = "let _r = csv.parse_row(\"a,b\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "csv.encode_row")] = "let _r = csv.encode_row([\"a\", \"b\"])",
         [SnippetKey(StdlibKind.ModuleFunction, "csv.encode")] = "let _r = csv.encode([[\"a\", \"b\"]])",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sha384")] = "let _r = crypto.sha384(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sha512")] = "let _r = crypto.sha512(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sha3_256")] = "let _r = crypto.sha3_256(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sha3_384")] = "let _r = crypto.sha3_384(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sha3_512")] = "let _r = crypto.sha3_512(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.hmac_sha384")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hmac_sha384(_k, \"a\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.hmac_sha512")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hmac_sha512(_k, \"a\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha256")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha256(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha384")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha384(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha512")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha512(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.aes_256_gcm_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _r = crypto.aes_256_gcm_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.aes_256_gcm_open")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _s = crypto.aes_256_gcm_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?\nlet _r = crypto.aes_256_gcm_open(_k, _n, _s, \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.chacha20_poly1305_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _r = crypto.chacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.chacha20_poly1305_open")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _s = crypto.chacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?\nlet _r = crypto.chacha20_poly1305_open(_k, _n, _s, \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.random_bytes")] = "let _r = crypto.random_bytes(16)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.random_key")] = "let _r = crypto.random_key(32)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.secret_from_bytes")] = "let _r = crypto.secret_from_bytes(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.secret_to_bytes")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.secret_to_bytes(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.release")] = "let _k = crypto.random_key(32)?\ncrypto.release(_k)",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_generate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_public_key")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _r = crypto.kem_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_encapsulate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _r = crypto.kem_encapsulate(crypto.kem_public_key(_k)?)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_decapsulate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _s = crypto.kem_encapsulate(crypto.kem_public_key(_k)?)?\nlet _r = crypto.kem_decapsulate(_k, _s.ciphertext)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.signing_key_generate")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.signing_public_key")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.signing_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sign")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.sign(_k, \"a\".to_bytes(), \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.verify")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.verify(crypto.signing_public_key(_k)?, \"a\".to_bytes(), crypto.sign(_k, \"a\".to_bytes(), \"\".to_bytes())?, \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.argon2id_hash")] = "let _p = crypto.secret_from_bytes(\"a\".to_bytes())\nlet _r = crypto.argon2id_hash(_p, 3, 67108864)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.argon2id_verify")] = "let _p = crypto.secret_from_bytes(\"a\".to_bytes())\nlet _h = crypto.argon2id_hash(_p, 3, 67108864)?\nlet _r = crypto.argon2id_verify(_p, _h)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.xchacha20_poly1305_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789abcdefghijklmn\".to_bytes()\nlet _r = crypto.xchacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.xchacha20_poly1305_open")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789abcdefghijklmn\".to_bytes()\nlet _s = crypto.xchacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?\nlet _r = crypto.xchacha20_poly1305_open(_k, _n, _s, \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_key_generate")] = "let _k = crypto.composite_key_generate()?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_public_key")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_sign")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_verify")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_verify(crypto.composite_public_key(_k)?, \"a\".to_bytes(), crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?, \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.option")] = "let _o = cli.option(\"name\", \"text\", false, [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.positional")] = "let _o = cli.positional(\"source\", \"path\", false, [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.definition")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.parse")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _r = cli.parse(_d, [\"--v\"])?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.text")] = "let _d = cli.definition(\"x\", [cli.option(\"name\", \"text\", true, [])], [])\nlet _p = cli.parse(_d, [\"--name\", \"a\"])?\nlet _r = _p.text(\"name\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.path")] = "let _d = cli.definition(\"x\", [cli.option(\"out\", \"path\", true, [])], [])\nlet _p = cli.parse(_d, [\"--out\", \"/tmp/x\"])?\nlet _r = _p.path(\"out\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.integer")] = "let _d = cli.definition(\"x\", [cli.option(\"n\", \"integer\", true, [])], [])\nlet _p = cli.parse(_d, [\"--n\", \"1\"])?\nlet _r = _p.integer(\"n\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.has")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--v\"])?\nlet _r = _p.has(\"v\")",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.is_help")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.is_help()",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.help_text")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.help_text()",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.create_temporary_directory")] = "let _h = filesystem.create_temporary_directory(\"x-\")?",
+        [SnippetKey(StdlibKind.Method, "temporary_directory.path")] = "let _h = filesystem.create_temporary_directory(\"x-\")?\nlet _r = _h.path()?",
+        [SnippetKey(StdlibKind.Method, "temporary_directory.release")] = "let _h = filesystem.create_temporary_directory(\"x-\")?\n_h.release()?",
     };
 
     /// <summary>`(kind, qualified_name)` — unique across the catalogue.</summary>
@@ -310,7 +358,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(244, StdlibCatalog.All.Count);
+        Assert.Equal(292, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -347,7 +395,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(244, reached.Count);
+        Assert.Equal(292, reached.Count);
     }
 
     /// <summary>

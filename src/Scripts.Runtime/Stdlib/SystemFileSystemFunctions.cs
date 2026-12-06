@@ -34,6 +34,7 @@ internal static class SystemFileSystemFunctions
         table["filesystem.get_current_directory"] = CurrentDirectory;
         table["filesystem.set_current_directory"] = (_, arguments) => Mutate(() => FileSystemMutations.ChangeDirectory(SystemValues.PathAt(arguments, 0)));
         table["filesystem.make_temporary_directory"] = MakeTemporaryDirectory;
+        table["filesystem.create_temporary_directory"] = CreateTemporaryDirectory;
         table["filesystem.copy_directory_tree"] = CopyDirectoryTree;
         table["filesystem.make_symbolic_link"] = MakeSymbolicLink;
         table["filesystem.make_hard_link"] = (_, arguments) => Mutate(() =>
@@ -265,6 +266,10 @@ internal static class SystemFileSystemFunctions
 
     private static Value MakeTemporaryDirectory(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() => SystemValues.Success(new PathValue(FileSystemMutations.MakeTemporaryDirectory(SystemValues.TextAt(arguments, 0)))));
+
+    private static Value CreateTemporaryDirectory(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() => SystemValues.Success(
+            new TemporaryDirectoryValue(FileSystemMutations.MakeTemporaryDirectory(SystemValues.TextAt(arguments, 0)))));
 
     private static Value CopyDirectoryTree(RuntimeContext context, Value[] arguments) =>
         Mutate(() => FileSystemMutations.CopyDirectoryTree(

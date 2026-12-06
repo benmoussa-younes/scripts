@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.4.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.4.0)
+[![Release](https://img.shields.io/badge/release-0.5.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.5.0)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -18,10 +18,11 @@ no build step for the script.
   the checker rejects a discarded value and an unreachable branch, and warns on
   a binding that is never read and on two paths passed by position.
 - **A typed standard library.** Files, processes, environment, JSON, CSV,
-  encoding, regular expressions (the `NonBacktracking` engine) and bounded
-  parallelism, each with typed errors.
-- **One binary, no runtime.** The Native AOT executable links only against
-  libc and libm.
+  encoding, cryptography, command-line parsing, regular expressions (the
+  `NonBacktracking` engine) and bounded parallelism, each with typed errors.
+- **One binary, no .NET runtime.** The Native AOT executable links against
+  libc and libm and uses the system libsodium (Argon2id and XChaCha20) and
+  OpenSSL (the .NET cryptography).
 - **A capability profile for untrusted scripts.** `scripts run --profile
   policy.json` enforces a JSON policy with Landlock filesystem and execution
   rules, seccomp, rlimits and an environment allowlist; it fails closed when
@@ -31,9 +32,12 @@ no build step for the script.
 
 ## Requirements
 
-Linux x86-64, glibc 2.34 or newer. The binary links only against libc and
-libm; no .NET runtime is needed at run time. Building from source needs the
-.NET SDK 10.0.404 (see `global.json`), clang and zlib1g-dev.
+Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
+Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian
+`libsodium23`); the .NET cryptography uses the system OpenSSL
+(`libcrypto.so.3`, Debian `libssl3t64`); no .NET runtime is needed at run
+time. Building from source needs the .NET SDK 10.0.404 (see `global.json`),
+clang and zlib1g-dev.
 
 ## Install
 
@@ -41,7 +45,7 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3 and 0.4.0 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0 and 0.5.0 have none, and the release workflow
 produces none.
 
 Origin rests on two facts. `v0.3.3` is the first release signed with the
@@ -69,15 +73,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.4.0_amd64.deb
+sudo apt install ./scripts_0.5.0_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.4.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.4.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.5.0_linux-x64.tar.gz
+sudo install -m 755 scripts-0.5.0/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -148,7 +152,7 @@ io.write_standard_output_line(outcome.standard_output)
 
 ## Project status
 
-Scripts 0.4.0 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.5.0 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.
@@ -200,6 +204,9 @@ filesystem corpus is generated at test time.
 - [`docs/policy.md`](docs/policy.md): the capability policy schema and its limits.
 - [`docs/agents.md`](docs/agents.md): the compact guide for agent-generated scripts.
 - [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
+- [`docs/governance.md`](docs/governance.md): the compatibility promise, the deprecation policy and the release checklist.
+- [`docs/crypto.md`](docs/crypto.md): the crypto allowlist, the `secret` type and the native dependencies.
+- [`docs/security-audit-crypto.md`](docs/security-audit-crypto.md): the recorded crypto security audit.
 - `scripts describe --format json`: the complete language and standard library.
 - `scripts explain <file>`: an explanation of one script.
 - [`CHANGELOG.md`](CHANGELOG.md): notable changes per release; the project

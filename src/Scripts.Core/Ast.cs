@@ -7,6 +7,8 @@ public static class SlotEncoding
     public static int Pack(int slot, int depth) => depth == 0 ? slot : -slot - 2;
 
     public static int SlotOf(int packed) => -packed - 2;
+
+    public static bool RequiresVerification(int encoded) => encoded != None;
 }
 
 public enum Visibility
@@ -254,6 +256,11 @@ public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statemen
             }
 
             if (statements[position] is LetStatement { Name: not "_" })
+            {
+                return true;
+            }
+
+            if (statements[position] is DestructuringLetStatement)
             {
                 return true;
             }

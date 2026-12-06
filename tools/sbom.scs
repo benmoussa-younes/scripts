@@ -1,0 +1,56 @@
+#!/usr/bin/env -S scripts run
+import "scripts/modules/sbom.scs" as sbom
+
+let root = process.script_path().parent().parent()
+let manifest_path = root / "packaging" / "DEPENDENCIES"
+let sbom_path = root / "packaging" / "scripts-dependencies.spdx"
+
+let mutable check = false
+for argument in process.arguments() {
+    if argument == "--check" {
+        check = true
+    } else {
+        io.write_standard_error_line("sbom: unknown argument '{argument}' (usage: scripts run tools/sbom.scs [--check])")
+        process.exit_with_code(2)
+    }
+}
+
+let manifest = match filesystem.read_file(manifest_path) {
+    ok(text) => text
+    error(failure) => {
+        io.write_standard_error_line("sbom: cannot read {manifest_path}: {failure.kind}")
+        process.exit_with_code(1)
+    }
+}
+let rendered = match sbom.render(manifest) {
+    ok(text) => text
+    error(message) => {
+        io.write_standard_error_line("sbom: {message}")
+        process.exit_with_code(1)
+    }
+}
+
+if check {
+    let current = match filesystem.read_file(sbom_path) {
+        ok(text) => text
+        error(failure) => {
+            io.write_standard_error_line("sbom: cannot read {sbom_path}: {failure.kind}")
+            process.exit_with_code(1)
+        }
+    }
+    if current != rendered {
+        io.write_standard_error_line("sbom: {sbom_path} is stale; run scripts run tools/sbom.scs")
+        process.exit_with_code(1)
+    }
+    io.write_standard_output_line("sbom: PASS ({sbom_path.base_name()})")
+    process.exit_with_code(0)
+}
+
+match filesystem.write_file_overwrite(rendered, sbom_path) {
+    ok(_) => io.write_standard_output_line("sbom: wrote {sbom_path.base_name()}")
+    error(failure) => {
+        io.write_standard_error_line("sbom: cannot write {sbom_path}: {failure.kind}")
+        process.exit_with_code(1)
+    }
+}
+process.exit_with_code(0)

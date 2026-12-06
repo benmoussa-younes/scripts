@@ -66,16 +66,16 @@ public sealed class CommandLineParserTests
         Assert.Equal("SCRIPTS-CLI-0003", diagnostic.Code);
         Assert.Equal("option `--verbose` unknown or not accepted by `scripts run`", diagnostic.Message);
         Assert.Equal(
-            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings, --brief, --profile; for a script starting with `-`, write `./-x.scs`",
+            "options accepted by `scripts run`: --errors-json, --json-out, --no-warnings, --brief, --profile, --compact; for a script starting with `-`, write `./-x.scs`",
             diagnostic.Suggestion);
     }
 
     [Theory]
-    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects")]
+    [InlineData("check", "--json-out", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects, --compact")]
     [InlineData("explain", "--errors-json", "--json-out")]
-    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings, --brief, --profile")]
-    [InlineData("check", "-x", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects")]
-    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --brief, --profile")]
+    [InlineData("run", "-x.scs", "--errors-json, --json-out, --no-warnings, --brief, --profile, --compact")]
+    [InlineData("check", "-x", "--errors-json, --deny-warnings, --no-warnings, --brief, --fix, --module, --effects, --compact")]
+    [InlineData("run", "--deny-warnings", "--errors-json, --json-out, --no-warnings, --brief, --profile, --compact")]
     [InlineData("explain", "--deny-warnings", "--json-out")]
     [InlineData("describe", "--verbose", "--format, --name, --compact")]
     [InlineData("describe", "--json-out", "--format, --name, --compact")]
@@ -94,6 +94,7 @@ public sealed class CommandLineParserTests
     [InlineData("run", "--json-out")]
     [InlineData("run", "--no-warnings")]
     [InlineData("run", "--brief")]
+    [InlineData("run", "--compact")]
     public void Scripts_option_after_the_script_of_run_is_cli_0004(string command, string option)
     {
         var diagnostic = Rejected(command, "script.scs", option);
@@ -420,6 +421,20 @@ public sealed class CommandLineParserTests
         Assert.Equal(new VersionCommand(), Accepted("--version"));
         Assert.Equal(new HelpCommand(), Accepted("--help"));
         Assert.Equal(new HelpCommand(), Accepted("help"));
+    }
+
+    [Fact]
+    public void Compact_is_accepted_only_with_errors_json()
+    {
+        var check = Assert.IsType<CheckCommand>(Accepted("check", "--errors-json", "--compact", "s.scs"));
+        Assert.True(check.Compact);
+        var run = Assert.IsType<RunCommand>(Accepted("run", "--errors-json", "--compact", "s.scs"));
+        Assert.True(run.Compact);
+        Assert.False(Assert.IsType<CheckCommand>(Accepted("check", "s.scs")).Compact);
+        Assert.False(Assert.IsType<RunCommand>(Accepted("run", "s.scs")).Compact);
+        Assert.Equal("SCRIPTS-CLI-0017", Rejected("check", "--compact", "s.scs").Code);
+        Assert.Equal("SCRIPTS-CLI-0017", Rejected("run", "--compact", "s.scs").Code);
+        Assert.Equal("SCRIPTS-CLI-0017", Rejected("check", "--effects", "--compact", "s.scs").Code);
     }
 
     [Fact]

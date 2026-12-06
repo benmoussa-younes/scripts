@@ -1,0 +1,12 @@
+stdout:
+{"name":"api","endpoint":{"host":"api.internal","port":8443,"health":"healthy"},"labels":{"tier":"front","region":"eu"},"replicas":[{"host":"api-1.internal","port":8443,"health":"degraded"}]}
+api:api.internal:8443:healthy
+front:eu
+api-1.internal:degraded
+true
+missing-nested:invalid_format
+bad-enum:invalid_format
+bad-map:invalid_format
+bad-list:invalid_format
+not-an-object:invalid_format
+exit: 0

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Scripts.Runtime.Platform;
 using Scripts.Runtime.Signals;
 using static Scripts.Runtime.Tests.SystemFunctions.SystemCalls;
@@ -6,8 +7,13 @@ using static Scripts.Runtime.Tests.SystemFunctions.SystemCalls;
 namespace Scripts.Runtime.Tests.SystemFunctions;
 
 [Collection(SystemTestCollection.Name)]
-public sealed class SystemInterruptionMonitorTests
+public sealed partial class SystemInterruptionMonitorTests
 {
+    private const nint SignalIgnore = 1;
+
+    [LibraryImport("libc", EntryPoint = "signal", SetLastError = true)]
+    private static partial nint Signal(int signalNumber, nint handler);
+
     private static RuntimeContext ContextWithRecordedForcedExit(List<int> forcedExits, TimeSpan watchdogDelay) =>
         new(
             new Scripts.Runtime.Output.MemoryOutputChannel(),
@@ -190,19 +196,24 @@ public sealed class SystemInterruptionMonitorTests
     [Fact]
     public void An_ignored_sighup_is_kept_ignored_instead_of_being_handled()
     {
-        Assert.SkipUnless(
-            SignalDispositions.IsIgnored(Libc.SignalHangUp),
-            "SIGHUP is not ignored at startup, so the inherited-disposition path cannot be exercised");
+        var previous = Signal(Libc.SignalHangUp, SignalIgnore);
+        Assert.NotEqual((nint)(-1), previous);
+        try
+        {
+            var forcedExits = new List<int>();
+            using var context = ContextWithRecordedForcedExit(forcedExits, TimeSpan.FromSeconds(30));
+            context.Interruption.ListenForSignals();
 
-        var forcedExits = new List<int>();
-        using var context = ContextWithRecordedForcedExit(forcedExits, TimeSpan.FromSeconds(30));
-        context.Interruption.ListenForSignals();
+            Assert.Equal(0, Libc.Kill(Environment.ProcessId, Libc.SignalHangUp));
 
-        Assert.Equal(0, Libc.Kill(Environment.ProcessId, Libc.SignalHangUp));
-
-        Assert.False(WaitUntil(() => context.Interruption.IsInterrupted, 200));
-        Assert.Null(context.Interruption.Pending);
-        Assert.Empty(forcedExits);
+            Assert.False(WaitUntil(() => context.Interruption.IsInterrupted, 200));
+            Assert.Null(context.Interruption.Pending);
+            Assert.Empty(forcedExits);
+        }
+        finally
+        {
+            Signal(Libc.SignalHangUp, previous);
+        }
     }
 
     [Fact]

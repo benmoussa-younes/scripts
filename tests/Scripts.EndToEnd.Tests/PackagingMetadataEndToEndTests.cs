@@ -8,7 +8,8 @@ public sealed class PackagingMetadataEndToEndTests
     private const string Changelog =
         "scripts (0.2.0) unstable; urgency=medium\n\n  * A change.\n\n -- Test <test@example.com>  Sat, 21 Nov 2026 00:00:00 +0000\n";
 
-    private const string Control = "Package: scripts\nVersion: 0.2.0\nArchitecture: amd64\n";
+    private const string Control = "Package: scripts\nVersion: 0.2.0\nArchitecture: amd64\nDepends: libc6 (>= 2.34), libsodium23, libssl3t64\n";
+    private const string DependencySbom = "PackageName: libsodium23\nPackageLicenseConcluded: ISC\nPackageName: libssl3t64\nPackageLicenseConcluded: Apache-2.0\n";
     private const string ChangelogMarkdown = "# Changelog\n\n## [0.2.0] - 2026-11-21\n\n- A change.\n";
     private const string Readme =
         "Scripts 0.2.0 is the current release.\n\nsudo apt install ./scripts_0.2.0_amd64.deb\ntar -xzf scripts_0.2.0_linux-x64.tar.gz\nsudo install -m 755 scripts-0.2.0/scripts /usr/local/bin/scripts\ngit verify-tag v0.2.0\ngh attestation verify scripts_0.2.0_amd64.deb --repo example/scripts\n";
@@ -225,6 +226,7 @@ public sealed class PackagingMetadataEndToEndTests
         File.WriteAllText(Path.Combine(root, "CHANGELOG.md"), markdown);
         File.WriteAllText(Path.Combine(root, "README.md"), readme);
         File.WriteAllText(Path.Combine(root, "packaging", "verify-release.sh"), checker ?? ReleaseChecker);
+        File.WriteAllText(Path.Combine(root, "packaging", "scripts-dependencies.spdx"), DependencySbom);
         var workflows = Path.Combine(root, ".github", "workflows");
         Directory.CreateDirectory(workflows);
         File.WriteAllText(Path.Combine(workflows, "release.yml"), workflow ?? ReleaseWorkflow);

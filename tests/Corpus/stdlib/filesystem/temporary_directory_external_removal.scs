@@ -1,0 +1,11 @@
+let handle = filesystem.create_temporary_directory("scripts-temp-external-")?
+let directory_path = handle.path()?
+filesystem.remove_directory_tree(directory_path)?
+match handle.release() {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match handle.release() {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}

@@ -1,0 +1,10 @@
+let key = crypto.composite_key_generate()?
+let public_key = crypto.composite_public_key(key)?
+io.write_standard_output_line("{public_key.length()}")
+let signature = crypto.composite_sign(key, "message".to_bytes(), "ctx".to_bytes())?
+io.write_standard_output_line("{signature.length()}")
+io.write_standard_output_line("{crypto.composite_verify(public_key, "message".to_bytes(), signature, "ctx".to_bytes())?}")
+io.write_standard_output_line("{crypto.composite_verify(public_key, "message".to_bytes(), signature, "".to_bytes())?}")
+io.write_standard_output_line("{crypto.composite_verify(public_key, "other".to_bytes(), signature, "ctx".to_bytes())?}")
+io.write_standard_output_line("{crypto.composite_verify(public_key, "message".to_bytes(), "short".to_bytes(), "ctx".to_bytes())?}")
+crypto.release(key)

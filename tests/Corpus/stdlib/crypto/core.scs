@@ -1,0 +1,42 @@
+let key = crypto.secret_from_bytes("0123456789abcdef0123456789abcdef".to_bytes())
+let nonce = "0123456789ab".to_bytes()
+io.write_standard_output_line(crypto.sha384("abc".to_bytes()).to_hex())
+io.write_standard_output_line(crypto.sha3_256("abc".to_bytes()).to_hex())
+io.write_standard_output_line(crypto.hmac_sha384(key, "message".to_bytes())?.to_hex())
+let derived = crypto.hkdf_sha256(key, "salt".to_bytes(), "info".to_bytes(), 32)?
+io.write_standard_output_line("{derived.length()} {derived.to_hex().length()}")
+let sealed = crypto.aes_256_gcm_seal(key, nonce, "secret text".to_bytes(), "header".to_bytes())?
+io.write_standard_output_line("{sealed.ciphertext.length()} {sealed.tag.length()}")
+io.write_standard_output_line(crypto.aes_256_gcm_open(key, nonce, sealed, "header".to_bytes())?.to_string()?)
+let tampered = crypto.aes_256_gcm_seal(key, nonce, "secret text".to_bytes(), "other header".to_bytes())?
+match crypto.aes_256_gcm_open(key, nonce, tampered, "header".to_bytes()) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match crypto.aes_256_gcm_seal(key, "0123456789".to_bytes(), "x".to_bytes(), "".to_bytes()) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+let short_key = crypto.secret_from_bytes("short".to_bytes())
+match crypto.aes_256_gcm_seal(short_key, nonce, "x".to_bytes(), "".to_bytes()) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+let sealed_for_key = crypto.chacha20_poly1305_seal(key, nonce, "secret text".to_bytes(), "".to_bytes())?
+io.write_standard_output_line(crypto.chacha20_poly1305_open(key, nonce, sealed_for_key, "".to_bytes())?.to_string()?)
+match crypto.hkdf_sha256(key, "".to_bytes(), "".to_bytes(), 9000) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+io.write_standard_output_line("{crypto.random_bytes(16)?.length()}")
+let generated = crypto.random_key(32)?
+io.write_standard_output_line("{crypto.secret_to_bytes(generated)?.length()}")
+crypto.release(generated)
+match crypto.secret_to_bytes(generated) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+crypto.release(generated)
+io.write_standard_output_line("released twice")
+crypto.release(key)
+crypto.release(short_key)

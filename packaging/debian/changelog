@@ -1,3 +1,19 @@
+scripts (0.5.0) unstable; urgency=medium
+
+  * An allowlisted `crypto` module: SHA-384/512, SHA3, HMAC, HKDF,
+    AES-256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, Argon2id, ML-KEM,
+    ML-DSA, SLH-DSA and composite ML-DSA-65 + Ed25519, with the opaque
+    `secret` type, published-vector tests and OpenSSL interop tests.
+  * A declarative `cli` parser: typed options and positionals, a builtin
+    `cli_arguments` result and generated help; `--help` is a value.
+  * A scoped `temporary_directory` handle with `path()` and an idempotent
+    `release()` that refuses while a live file lock is inside the tree.
+  * `--errors-json --compact` on `check` and `run` for one-line diagnostics.
+  * The Debian package depends on `libsodium23`; the dependency is listed in
+    `packaging/scripts-dependencies.spdx`.
+
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Sun, 06 Dec 2026 12:00:00 +0000
+
 scripts (0.4.0) unstable; urgency=medium
 
   * Capability profiles (`run --profile`), effect manifests (`check --effects`)

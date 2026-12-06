@@ -1,0 +1,17 @@
+stdout:
+true
+greet
+
+Usage: [options] <source>
+
+Options:
+  --verbose
+  --name <text> (required)
+  --help                prints this help
+
+Common:
+  --                    ends option parsing; every later token is positional
+
+Positionals:
+  source <path> (required)
+exit: 0

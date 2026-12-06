@@ -1,0 +1,8 @@
+let definition = cli.definition("negative", [], [cli.positional("count", "integer", true, [])])
+match cli.parse(definition, ["-5"]) {
+    ok(_) => io.write_standard_output_line("accepted")
+    error(failure) => io.write_standard_output_line("{failure.kind} {failure.subject}")
+}
+let parsed = cli.parse(definition, ["--", "-5"])?
+let count = parsed.integer("count")?
+io.write_standard_output_line("{count}")

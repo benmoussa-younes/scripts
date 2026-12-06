@@ -1,4 +1,5 @@
 using System.Globalization;
+using Scripts.Runtime;
 using static Scripts.Runtime.Tests.SystemFunctions.SystemCalls;
 
 namespace Scripts.Runtime.Tests.SystemFunctions;
@@ -11,21 +12,18 @@ public sealed class SystemFileSystemStatusTests
     {
         using var workspace = new SystemTestWorkspace();
         using var context = NewContext();
+        var before = ReadStatFields(context, workspace.Root);
         var status = Ok<RecordValue>(Call(context, "filesystem.get_file_system_status", PathOf(workspace.Root)));
-        var text = SystemScripts.Exec(context, "stat", "-f", "-c", "%s %S %b %f %a %c %d %l", workspace.Root)
-            .GetText("standard_output")
-            .Trim();
-        var fields = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(8, fields.Length);
+        var after = ReadStatFields(context, workspace.Root);
 
-        Assert.Equal(Parse(fields[0]), status.GetInteger("block_size"));
-        Assert.Equal(Parse(fields[1]), status.GetInteger("fragment_size"));
-        Assert.Equal(Parse(fields[2]), status.GetInteger("blocks"));
-        Assert.Equal(Parse(fields[3]), status.GetInteger("free_blocks"));
-        Assert.Equal(Parse(fields[4]), status.GetInteger("available_blocks"));
-        Assert.Equal(Parse(fields[5]), status.GetInteger("total_inodes"));
-        Assert.Equal(Parse(fields[6]), status.GetInteger("free_inodes"));
-        Assert.Equal(Parse(fields[7]), status.GetInteger("maximum_name_length"));
+        Assert.Equal(after[0], status.GetInteger("block_size"));
+        Assert.Equal(after[1], status.GetInteger("fragment_size"));
+        AssertBetween(before[2], after[2], status.GetInteger("blocks"));
+        AssertBetween(before[3], after[3], status.GetInteger("free_blocks"));
+        AssertBetween(before[4], after[4], status.GetInteger("available_blocks"));
+        AssertBetween(before[5], after[5], status.GetInteger("total_inodes"));
+        AssertBetween(before[6], after[6], status.GetInteger("free_inodes"));
+        Assert.Equal(after[7], status.GetInteger("maximum_name_length"));
     }
 
     [Fact]
@@ -37,4 +35,27 @@ public sealed class SystemFileSystemStatusTests
     }
 
     private static long Parse(string text) => long.Parse(text, CultureInfo.InvariantCulture);
+
+    private static long[] ReadStatFields(RuntimeContext context, string path)
+    {
+        var text = SystemScripts.Exec(context, "stat", "-f", "-c", "%s %S %b %f %a %c %d %l", path)
+            .GetText("standard_output")
+            .Trim();
+        var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(8, parts.Length);
+        var fields = new long[parts.Length];
+        for (var position = 0; position < parts.Length; position++)
+        {
+            fields[position] = Parse(parts[position]);
+        }
+
+        return fields;
+    }
+
+    private static void AssertBetween(long first, long second, long reported)
+    {
+        var lowest = Math.Min(first, second);
+        var highest = Math.Max(first, second);
+        Assert.InRange(reported, lowest, highest);
+    }
 }

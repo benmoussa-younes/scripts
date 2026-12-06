@@ -1805,6 +1805,67 @@ public sealed class CommandEndToEndTests
     }
 
     [Fact]
+    public void Check_errors_json_compact_keeps_only_the_short_fields()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(directory, "broken.scs", "let value: integer = \"text\"\n");
+
+            var full = ScriptsProcess.Run("check", "--errors-json", script);
+            Assert.Equal(251, full.ExitCode);
+            using var fullDocument = JsonDocument.Parse(full.StandardOutput);
+            var fullError = fullDocument.RootElement.GetProperty("errors")[0];
+            Assert.True(fullError.TryGetProperty("cause", out _));
+            Assert.True(fullError.TryGetProperty("end_line", out _));
+
+            var compact = ScriptsProcess.Run("check", "--errors-json", "--compact", script);
+            Assert.Equal(251, compact.ExitCode);
+            using var compactDocument = JsonDocument.Parse(compact.StandardOutput);
+            var compactError = compactDocument.RootElement.GetProperty("errors")[0];
+            var keys = compactError.EnumerateObject().Select(property => property.Name).ToArray();
+            Assert.Equal(
+                ["code", "severity", "message", "file", "line", "column", "suggestion"],
+                keys);
+            Assert.Equal("SCRIPTS-TYPE-0012", compactError.GetProperty("code").GetString());
+            Assert.Equal(1, compactError.GetProperty("line").GetInt64());
+            Assert.Equal(22, compactError.GetProperty("column").GetInt64());
+            Assert.EndsWith("broken.scs", compactError.GetProperty("file").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Run_errors_json_compact_keeps_only_the_short_fields()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(directory, "runtime-slip.scs", "let values = [1, 2, 3]\nio.write_standard_output_line(\"{values[7]}\")\n");
+
+            var full = ScriptsProcess.Run("run", "--errors-json", script);
+            Assert.Equal(253, full.ExitCode);
+            var compact = ScriptsProcess.Run("run", "--errors-json", "--compact", script);
+            Assert.Equal(253, compact.ExitCode);
+            var jsonLine = compact.StandardError.Split('\n')[^2];
+            using var document = JsonDocument.Parse(jsonLine);
+            var compactError = document.RootElement.GetProperty("errors")[0];
+            Assert.Equal(
+                ["code", "severity", "message", "file", "line", "column", "suggestion"],
+                compactError.EnumerateObject().Select(property => property.Name).ToArray());
+            using var fullDocument = JsonDocument.Parse(full.StandardError.Split('\n')[^2]);
+            Assert.True(fullDocument.RootElement.GetProperty("errors")[0].TryGetProperty("cause", out _));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Check_deny_warnings_fails_on_a_warning_and_keeps_it_in_warnings()
     {
         var directory = ScriptsProcess.NewTemporaryDirectory();

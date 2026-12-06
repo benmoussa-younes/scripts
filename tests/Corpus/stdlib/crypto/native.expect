@@ -1,0 +1,10 @@
+stdout:
+true true
+true
+false
+invalid_format
+invalid_format
+11 16
+secret text
+authentication_failed
+exit: 0

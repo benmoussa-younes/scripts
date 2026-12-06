@@ -1,0 +1,30 @@
+let definition = cli.definition(
+    "mismatch",
+    [
+        cli.option("name", "text", true, []),
+        cli.option("count", "integer", true, []),
+        cli.option("output", "path", true, []),
+    ],
+    [])
+let parsed = cli.parse(definition, ["--name", "Ada", "--count", "3", "--output", "/tmp/out"])?
+
+match parsed.integer("name") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match parsed.integer("output") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match parsed.text("count") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match parsed.path("name") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match parsed.text("absent") {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}

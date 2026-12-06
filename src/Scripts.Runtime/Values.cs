@@ -143,6 +143,44 @@ public sealed class BytesValue(byte[] data) : Value
     }
 }
 
+public sealed class SecretValue : Value
+{
+    private byte[]? material;
+
+    public SecretValue(string kind, byte[] material)
+    {
+        Kind = kind;
+        this.material = material;
+    }
+
+    public string Kind { get; }
+
+    public bool IsReleased => Volatile.Read(ref material) is null;
+
+    public bool Matches(string kind) => !IsReleased && string.Equals(Kind, kind, StringComparison.Ordinal);
+
+    public ReadOnlySpan<byte> Span => Volatile.Read(ref material) ?? throw new ObjectDisposedException(nameof(SecretValue));
+
+    public byte[] CopyMaterial() => ((byte[])Span.ToArray());
+
+    public void Release()
+    {
+        var buffer = Interlocked.Exchange(ref material, null);
+        if (buffer is not null)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer);
+        }
+    }
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "secret(redacted)";
+}
+
 public sealed class PathValue(string text) : Value
 {
     public string Text { get; } = text;
@@ -558,6 +596,66 @@ public sealed class FileLockValue(int descriptor, string lockPath) : Value
     public override bool Equals(object? other) => ReferenceEquals(this, other);
 
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+}
+
+/// <summary>Parsed command-line arguments, opaque: read through cli_arguments.text/path/integer/has.</summary>
+public sealed class CliArgumentsValue : Value
+{
+    private readonly IReadOnlyDictionary<string, string> values;
+    private readonly IReadOnlyDictionary<string, string> kinds;
+
+    public CliArgumentsValue(
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlyDictionary<string, string> kinds,
+        string helpText,
+        bool isHelp)
+    {
+        this.values = values;
+        this.kinds = kinds;
+        HelpText = helpText;
+        IsHelp = isHelp;
+    }
+
+    public string HelpText { get; }
+
+    public bool IsHelp { get; }
+
+    public bool Has(string name) => values.ContainsKey(name);
+
+    public bool TryGet(string name, out string value) => values.TryGetValue(name, out value!);
+
+    public string? KindOf(string name) => kinds.TryGetValue(name, out var kind) ? kind : null;
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "cli_arguments";
+}
+
+/// <summary>Opaque handle to a temporary directory: its path and a deterministic release.</summary>
+public sealed class TemporaryDirectoryValue : Value
+{
+    private string? directoryPath;
+
+    public TemporaryDirectoryValue(string directoryPath) => this.directoryPath = directoryPath;
+
+    public bool IsReleased => Volatile.Read(ref directoryPath) is null;
+
+    public string DirectoryPath =>
+        Volatile.Read(ref directoryPath) ?? throw new ObjectDisposedException(nameof(TemporaryDirectoryValue));
+
+    public void MarkReleased() => Interlocked.Exchange(ref directoryPath, null);
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "temporary_directory";
 }
 
 /// <summary>User function or lambda closure; the interpreter derives from this. Stdlib code calls it through RuntimeContext.Invoke.</summary>
