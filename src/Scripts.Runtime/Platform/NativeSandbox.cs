@@ -18,6 +18,7 @@ internal static partial class NativeSandbox
     private const int PrSetNoNewPrivileges = 38;
     private const int PrSetSeccomp = 22;
     private const uint SeccompModeFilter = 2;
+    private const int CloneNewUser = 0x10000000;
 
     private const int ResourceCpu = 0;
     private const int ResourceFileSize = 1;
@@ -108,6 +109,9 @@ internal static partial class NativeSandbox
     [LibraryImport("libc", EntryPoint = "prctl", SetLastError = true)]
     private static partial int Prctl(int option, nuint argument2, nuint argument3, nuint argument4, nuint argument5);
 
+    [LibraryImport("libc", EntryPoint = "unshare", SetLastError = true)]
+    private static partial int Unshare(int flags);
+
     [LibraryImport("libc", EntryPoint = "setrlimit", SetLastError = true)]
     private static partial int SetResourceLimit(int resource, ref ResourceLimit limit);
 
@@ -125,8 +129,27 @@ internal static partial class NativeSandbox
         reason = string.Empty;
         return TryApplyLandlock(policy, out reason)
             && TryApplyFilter(SeccompFilters.Hardening(), out reason)
+            && TryProbeHardening(out reason)
             && TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
             && TryApplyLimits(policy.Limits, out reason);
+    }
+
+    /// <summary>
+    /// Proves the hardening filter is installed: unshare(CLONE_NEWUSER) must be denied. A success
+    /// fails the run closed, so a filter that was skipped cannot silently return namespace
+    /// creation. On a kernel without user namespaces the syscall fails for a kernel reason and the
+    /// probe passes; the capability is then unavailable anyway.
+    /// </summary>
+    private static bool TryProbeHardening(out string reason)
+    {
+        reason = string.Empty;
+        if (Unshare(CloneNewUser) == 0)
+        {
+            reason = "the hardening seccomp filter did not deny unshare(CLONE_NEWUSER)";
+            return false;
+        }
+
+        return true;
     }
 
     private static bool TryApplyLimits(PolicyLimits limits, out string reason)

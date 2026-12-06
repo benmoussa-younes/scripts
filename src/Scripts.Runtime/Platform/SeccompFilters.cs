@@ -35,11 +35,14 @@ internal static class SeccompFilters
     private const uint AddressFamilyInet6 = 10;
     private const uint SocketTypeMask = 0xf;
     private const uint SocketStream = 1;
+    private const uint IpProtocolDefault = 0;
+    private const uint IpProtocolTcp = 6;
 
     private const uint ArchitectureOffset = 4;
     private const uint SyscallNumberOffset = 0;
     private const uint SocketDomainOffset = 16;
     private const uint SocketTypeOffset = 24;
+    private const uint SocketProtocolOffset = 32;
 
     /// <summary>
     /// The always-on denials: namespaces, mounts, tracing, keyrings, io_uring and the newer
@@ -131,18 +134,21 @@ internal static class SeccompFilters
         AddArchitectureGuard(builder);
         AddSyscallNumberGuard(builder);
         builder.AddJump(JumpEqualConstant, SyscallSocket, 13, 7);
-        builder.AddJump(JumpEqualConstant, SyscallConnect, 19, 8);
-        builder.AddJump(JumpEqualConstant, SyscallBind, 20, 9);
-        builder.AddJump(JumpEqualConstant, SyscallListen, 20, 10);
-        builder.AddJump(JumpEqualConstant, SyscallAccept, 20, 11);
-        builder.AddJump(JumpEqualConstant, SyscallAccept4, 20, 12);
-        builder.AddJump(JumpEqualConstant, SyscallSocketPair, 20, 19);
+        builder.AddJump(JumpEqualConstant, SyscallConnect, 22, 8);
+        builder.AddJump(JumpEqualConstant, SyscallBind, 23, 9);
+        builder.AddJump(JumpEqualConstant, SyscallListen, 23, 10);
+        builder.AddJump(JumpEqualConstant, SyscallAccept, 23, 11);
+        builder.AddJump(JumpEqualConstant, SyscallAccept4, 23, 12);
+        builder.AddJump(JumpEqualConstant, SyscallSocketPair, 23, 22);
         builder.Add(LoadWordAbsolute, SocketDomainOffset);
         builder.AddJump(JumpEqualConstant, AddressFamilyInet, 16, 15);
-        builder.AddJump(JumpEqualConstant, AddressFamilyInet6, 16, 20);
+        builder.AddJump(JumpEqualConstant, AddressFamilyInet6, 16, 23);
         builder.Add(LoadWordAbsolute, SocketTypeOffset);
         builder.Add(BitwiseAndConstant, SocketTypeMask);
-        builder.AddJump(JumpEqualConstant, SocketStream, 19, 20);
+        builder.AddJump(JumpEqualConstant, SocketStream, 19, 23);
+        builder.Add(LoadWordAbsolute, SocketProtocolOffset);
+        builder.AddJump(JumpEqualConstant, IpProtocolDefault, 22, 21);
+        builder.AddJump(JumpEqualConstant, IpProtocolTcp, 22, 23);
         builder.Add(ReturnConstant, Allow);
         builder.Add(ReturnConstant, DenyAccess);
         return builder.Build();

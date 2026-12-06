@@ -13,6 +13,7 @@ public sealed class SeccompFilterTests
         uint syscall,
         uint argument0 = 0,
         uint argument1 = 0,
+        uint argument2 = 0,
         uint architecture = SeccompFilters.AuditArchX8664)
     {
         var data = new uint[16];
@@ -20,6 +21,7 @@ public sealed class SeccompFilterTests
         data[1] = architecture;
         data[4] = argument0;
         data[6] = argument1;
+        data[8] = argument2;
         var accumulator = 0u;
         var pointer = 0;
         while (true)
@@ -108,12 +110,21 @@ public sealed class SeccompFilterTests
     }
 
     [Fact]
-    public void Allowed_network_filter_permits_inet_stream_sockets()
+    public void Allowed_network_filter_permits_inet_stream_sockets_with_the_tcp_protocol()
     {
-        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1));
-        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 10, 1));
-        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1 | 0x80000));
-        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 10, 1 | 0x80000));
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1, 0));
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1, 6));
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 10, 1, 0));
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 10, 1, 6));
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1 | 0x80000, 6));
+    }
+
+    [Fact]
+    public void Allowed_network_filter_denies_sctp_and_mptcp_stream_protocols()
+    {
+        Assert.Equal(SeccompFilters.DenyAccess, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1, 132));
+        Assert.Equal(SeccompFilters.DenyAccess, Evaluate(SeccompFilters.AllowedNetwork(), 41, 2, 1, 262));
+        Assert.Equal(SeccompFilters.DenyAccess, Evaluate(SeccompFilters.AllowedNetwork(), 41, 10, 1, 132));
     }
 
     [Fact]
