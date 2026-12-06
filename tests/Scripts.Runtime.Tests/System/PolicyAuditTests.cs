@@ -22,6 +22,8 @@ public sealed class PolicyAuditTests
             {
                 openAudit.RecordHttp("allow", "api.example.com", 443, "GET", 200);
                 openAudit.RecordHttp("deny", "api.example.com", 443, "POST", 0, "network_denied");
+                Assert.Throws<ArgumentException>(
+                    () => openAudit.RecordHttp("error", "api.example.com", 443, "GET", 0, "http://secret.example/path"));
             }
 
             var allLines = File.ReadAllLines(auditPath);

@@ -52,7 +52,8 @@ public sealed class EffectManifestTests
     }
 
     [Fact]
-    public void Dynamic_program_is_marked_unknown()    {
+    public void Dynamic_program_is_marked_unknown()
+    {
         var result = Checking.AssertClean("""
             let program = environment.get_variable("PROGRAM")?
             let request = process.request(program, [])
