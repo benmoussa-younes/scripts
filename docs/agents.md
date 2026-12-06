@@ -59,10 +59,11 @@ literal.
 let outcome = process.run(process.request("git", ["status", "--short"]))?
 ```
 
-`process.run` never uses a shell, and a literal launcher (`sh`, `env`, `xargs`,
-a `#!` program, the loader) is refused at check time. Run a helper as a `.scs`
-child with `process.run_script`; the child inherits the parent's policy. For
-untrusted or generated scripts, use a capability policy:
+`process.run` never uses a shell. A literal launcher (`sh`, `env`, `xargs`,
+the loader) is refused at check time; a `#!` program is refused at run time
+under a policy. Run a helper as a `.scs` child with `process.run_script`; the
+child inherits the parent's policy. For untrusted or generated scripts, use a
+capability policy:
 
 ```sh
 scripts run --profile agent.json --json-out script.scs

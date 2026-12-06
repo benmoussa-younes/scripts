@@ -76,6 +76,10 @@ internal static class ProcessOperations
         finally
         {
             Libc.Close(policyFileDescriptor);
+            if (auditFileDescriptor >= 0)
+            {
+                Libc.Close(auditFileDescriptor);
+            }
         }
     }
 
@@ -128,6 +132,10 @@ internal static class ProcessOperations
         finally
         {
             Libc.Close(policyFileDescriptor);
+            if (auditFileDescriptor >= 0)
+            {
+                Libc.Close(auditFileDescriptor);
+            }
         }
     }
 
@@ -346,6 +354,8 @@ internal static class ProcessOperations
             throw ProcessFailureException.Other(childScript, "cannot locate the running scripts binary");
         }
 
+        ProgramResolver.ValidateArguments(childScript, request.Arguments);
+        ValidateEnvironment(childScript, request.LaunchContext.EnvironmentOverlay);
         var workingDirectory = ResolveWorkingDirectory(childScript, request.LaunchContext.WorkingDirectory);
         var arguments = new List<string>(request.Arguments.Count + 6)
         {

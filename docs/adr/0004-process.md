@@ -83,11 +83,15 @@ child with the same running binary:
 
 ### D5. Shebang acceptance
 
-The CLI entry loader accepts `#!/usr/bin/env -S scripts run` (and
-`#!/usr/bin/scripts`, `#!/usr/bin/env scripts`): the shebang line is a comment
-to the lexer and the existing end-to-end test covers it. `process.run` never
-execs a shebang program because the kernel would run the interpreter instead;
-it returns `script_launcher_refused` and names `process.run_script`.
+The CLI entry loader accepts `#!/usr/bin/env -S scripts run` and the direct
+form `#!/path/to/scripts run` (the kernel passes the one argument `run`). The
+form `#!/usr/bin/env scripts run` does **not** work: the kernel passes the
+whole `scripts run` as a single argument and `env` looks for a program with a
+space in its name; `-S` is what splits it. The shebang line is a comment to
+the lexer; the end-to-end tests cover the `-S` and the direct forms.
+`process.run` never execs a shebang program because the kernel would run the
+interpreter instead; it returns `script_launcher_refused` and names
+`process.run_script`.
 
 ## Migration note
 

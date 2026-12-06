@@ -46,6 +46,41 @@ public sealed class CommandEndToEndTests
     }
 
     [Fact]
+    public void The_direct_scripts_shebang_with_run_runs_a_script()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = Path.Combine(directory, "direct.scs");
+            File.WriteAllText(script, $"#!{ScriptsProcess.Binary} run\nio.write_standard_output_line(\"direct-shebang\")\n");
+            File.SetUnixFileMode(
+                script,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+            var startInfo = new ProcessStartInfo(script)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(startInfo)!;
+            var standardOutput = process.StandardOutput.ReadToEnd();
+            var standardError = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal("direct-shebang\n", standardOutput);
+            Assert.Equal(string.Empty, standardError);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Run_resolves_a_name_without_extension_to_the_scs_source()
     {
         var directory = Directory.CreateTempSubdirectory("scripts-e2e-resolve-");

@@ -48,6 +48,10 @@ public sealed class RunScriptEndToEndTests
                 .ToList();
             Assert.Equal(2, digests.Count);
             Assert.Equal(digests[0], digests[1]);
+            foreach (var line in File.ReadAllLines(audit))
+            {
+                using var document = JsonDocument.Parse(line);
+            }
             Assert.Contains("run_script", auditText, StringComparison.Ordinal);
             Assert.Contains(child, auditText, StringComparison.Ordinal);
         }
@@ -332,6 +336,97 @@ public sealed class RunScriptEndToEndTests
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("7\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Run_script_nested_child_keeps_the_audit_outside_the_write_roots()
+    {
+        var workspace = CreateWorkspace();
+        var auditDirectory = Directory.CreateTempSubdirectory("scripts-run-script-audit-");
+        try
+        {
+            var audit = Path.Combine(auditDirectory.FullName, "audit.jsonl");
+            var policy = WriteRunPolicy(workspace, audit: audit);
+            Write(workspace, "grandchild.scs", """io.write_standard_output_line("grandchild-ran")""");
+            Write(workspace, "child.scs", """
+                match process.run_script(process.request("grandchild.scs", [])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+            var script = Write(workspace, "parent.scs", """
+                match process.run_script(process.request("child.scs", [])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("grandchild-ran\n", result.StandardOutput);
+            var lines = File.ReadAllLines(audit);
+            Assert.True(lines.Length >= 8, $"expected the parent, child and grandchild starts, got {lines.Length} lines");
+            foreach (var line in lines)
+            {
+                using var document = JsonDocument.Parse(line);
+            }
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+            auditDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Run_script_refuses_a_nul_argument()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace);
+            Write(workspace, "child.scs", """io.write_standard_output_line("child-ran")""");
+            var script = Write(workspace, "parent.scs", """
+                let request = process.request("child.scs", ["a\0b"])
+                match process.run_script(request) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_argument\n", result.StandardOutput);
+            Assert.DoesNotContain("child-ran", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void An_invalid_inherited_audit_descriptor_fails_closed()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace);
+            var script = Write(workspace, "parent.scs", """io.write_standard_output_line("should-not-run")""");
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, "--audit-fd", "999", script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("SCRIPTS-RUNTIME-0023", result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("internal error", result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("should-not-run", result.StandardOutput, StringComparison.Ordinal);
         }
         finally
         {

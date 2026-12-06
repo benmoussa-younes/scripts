@@ -854,7 +854,15 @@ public static class ScriptsApplication
                 return null;
             }
 
-            return PolicyAudit.FromInheritedDescriptor(auditDescriptor, policy);
+            try
+            {
+                return PolicyAudit.FromInheritedDescriptor(auditDescriptor, policy);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException)
+            {
+                failure = CreatePolicyFailure($"cannot use the inherited audit descriptor {auditDescriptor}: {exception.Message}");
+                return null;
+            }
         }
 
         if (policy?.AuditPath is not { } auditPath)

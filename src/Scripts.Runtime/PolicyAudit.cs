@@ -11,27 +11,25 @@ namespace Scripts.Runtime;
 public sealed class PolicyAudit : IDisposable
 {
     private readonly FileStream stream;
-    private readonly FileStream? inheritedStream;
     private readonly StreamWriter writer;
     private readonly object gate = new();
     private bool disposed;
 
-    private PolicyAudit(FileStream stream, StreamWriter writer, FileStream? inheritedStream = null)
+    private PolicyAudit(FileStream stream, StreamWriter writer)
     {
         this.stream = stream;
         this.writer = writer;
-        this.inheritedStream = inheritedStream;
     }
 
     /// <summary>The open audit descriptor used by this process.</summary>
     public int FileDescriptor => (int)stream.SafeFileHandle.DangerousGetHandle();
 
     /// <summary>
-    /// The independent append descriptor inherited by a process.run_script child. A second open of the
-    /// audit file has its own position, so the parent's and the child's lines append atomically; a
-    /// descriptor dup would share one position and interleave the lines.
+    /// A fresh descriptor for a process.run_script child. It duplicates the audit description with
+    /// O_APPEND set at the kernel, so the parent, the child and a nested child append whole lines
+    /// instead of sharing one file position; the caller closes it after the spawn.
     /// </summary>
-    public int InheritedFileDescriptor => inheritedStream is null ? -1 : (int)inheritedStream.SafeFileHandle.DangerousGetHandle();
+    public int InheritedFileDescriptor => Libc.Duplicate(FileDescriptor);
 
     /// <summary>
     /// Wraps the parent's audit descriptor: the child inherits the parent's Landlock domain, so it cannot
@@ -56,10 +54,8 @@ public sealed class PolicyAudit : IDisposable
         {
             var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             ForceAppend(stream);
-            var inheritedStream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-            ForceAppend(inheritedStream);
             var writer = new StreamWriter(stream, new UTF8Encoding(false));
-            audit = new PolicyAudit(stream, writer, inheritedStream);
+            audit = new PolicyAudit(stream, writer);
             audit.Record("start", "policy", policy.PolicyPath);
             audit.Record("start", "digest", policy.PolicyDigest.Length > 0 ? policy.PolicyDigest : Digest(policy.PolicyPath));
             return true;
@@ -149,7 +145,6 @@ public sealed class PolicyAudit : IDisposable
 
             disposed = true;
             writer.Dispose();
-            inheritedStream?.Dispose();
         }
     }
 
