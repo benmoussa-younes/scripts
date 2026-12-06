@@ -75,7 +75,8 @@ jobs:
         run: |
           mkdir -p artifacts
           cp packaging/*.deb packaging/*.tar.gz packaging/SHA256SUMS \
-            packaging/tarballs.sha256 packaging/RELEASE-EVIDENCE artifacts/
+            packaging/tarballs.sha256 packaging/RELEASE-EVIDENCE \
+            packaging/scripts-dependencies.spdx artifacts/
           pipx run reuse==5.0.2 spdx > artifacts/scripts.spdx
 
       - name: Attest build provenance

@@ -10,6 +10,11 @@ The Release key is
 `packaging/maintainer-key.asc`. The release workflow imports that file and
 `packaging/verify-release.sh --require-tag` requires the signed tag.
 
+The repository rules refuse a direct push to `main`: a release branch reaches
+`main` through a pull request with the required status checks. After the merge,
+fetch and reset `main` to `origin/main`; the preflight and the tag run from
+there.
+
 ## Preflight
 
 ```sh
@@ -19,7 +24,7 @@ scripts run tools/release.scs prepare vX.Y.Z
 `prepare` fails with exit 1 on any finding and exit 2 on usage. It checks:
 
 - the tree is clean (tracked changes and untracked files);
-- `HEAD` is exactly `origin/main` (`git fetch` first);
+- `HEAD` is exactly `origin/main` (`git fetch` first, after the release PR merge);
 - `vX.Y.Z` is absent locally and on `origin`;
 - the version metadata names `X.Y.Z` in `packaging/debian/changelog`,
   `packaging/debian/control`, `CHANGELOG.md` (top release, `[X.Y.Z]` link and
@@ -38,9 +43,20 @@ git tag -s -u 5E8FE6CD18C9BAA30D41DA83E732797757001785 vX.Y.Z -m "Scripts X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-The push triggers `.github/workflows/release.yml`: the gate, the tag/version
-check, the Debian package and tarballs, the release evidence, the smoke test,
-the SBOM, the provenance attestation and the GitHub release.
+The tag push triggers `.github/workflows/release.yml`: the gate, the
+tag/version check, the Debian package and tarballs, the release evidence, the
+smoke test, the licence SBOM, the dependency SBOM
+(`packaging/scripts-dependencies.spdx`), the provenance attestation and the
+GitHub release.
+
+## Reproducibility
+
+Two clean builds with the same toolchain and `SOURCE_DATE_EPOCH` produce the
+same bytes; the 0.5.1 candidate was checked this way for the binary and the
+Debian package. A different toolchain (compiler, libc, SDK) may produce a
+different binary. The release artifact's provenance is the build attestation,
+and the source tarball plus `verify-release.sh` prove coherence with the tagged
+tree. A byte-identical cross-toolchain rebuild is not claimed.
 
 Use `--repository <path>` to check another checkout. Use
 `--skip-packaging-check` only for a fixture; the real preflight runs the
@@ -70,7 +86,9 @@ scripts run tools/release.scs next X.Y.Z
 `next` renames the current `packaging/debian/changelog` entry in place; it does
 not insert a new one. After a release the top entry is the previous release,
 so the rename is wrong for Debian: restore that entry and write the new one by
-hand, as `0.5.0` did, then run `next` for the other surfaces.
+hand, as `0.5.0` did, then run `next` for the other surfaces. The new Debian
+entry must carry a date later than the previous entry; lintian rejects a
+duplicate date (`latest-changelog-entry-without-new-date`).
 
 It verifies the new surfaces before writing and is idempotent. It refuses a
 version that is not greater than the current one and refuses a malformed

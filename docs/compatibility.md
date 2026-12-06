@@ -1,0 +1,31 @@
+# Compatibility matrix
+
+The released lines and their machine contracts. `scripts describe` carries
+`schema_version` and the capability policy carries its own `schema_version`; a
+reader refuses a number it does not know. Scripts is `0.y.z`: a minor may add a
+reserved namespace, named in the changelog; a patch does not change the grammar
+or the standard-library catalogue.
+
+| Release | New in this line | `describe` schema | policy schema | Platform / runtime |
+|---|---|---|---|---|
+| v0.3.3 | the 0.3 language and library baseline | 1 | 1 | Linux x86-64, glibc 2.34 |
+| v0.4.0 | capability profiles, effect manifests, compact `describe`, brief diagnostics, records/enums/destructuring, `bytes` | 1 | 1 | Linux x86-64, glibc 2.34 |
+| v0.5.1 | `crypto` + `secret`, `cli`, `temporary_directory`, compact errors, dependency SBOM | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
+
+## Source compatibility
+
+- A script that checks with `--deny-warnings` on a release is expected to check
+  on the next patch.
+- A minor may add a reserved namespace. 0.5.1 reserves `crypto` and `cli`; a
+  script that used either as a variable must rename it.
+- `v0.5.0` was tagged but not released; 0.5.1 is the first published 0.5
+  release and fixes the Debian changelog date.
+
+## Evidence
+
+- v0.4.0 release artifacts verified offline on 2026-12-06:
+  `packaging/verify-release.sh --require-tag` → OK; tag `v0.4.0`, built from
+  `8be4aea`, checksums and source match.
+- v0.5.1: the same verification → OK; tag `v0.5.1`, built from `f315681`; the
+  `.deb` depends on `libsodium23` and `libssl3t64`; two same-toolchain builds
+  are byte-identical.
