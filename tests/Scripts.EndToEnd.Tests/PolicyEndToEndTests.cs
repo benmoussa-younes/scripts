@@ -314,6 +314,29 @@ public sealed class PolicyEndToEndTests
     }
 
     [Fact]
+    public void Check_effects_with_deny_warnings_prints_the_warning_text()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "warn.scs", """
+                let outcome = process.run(process.request("bash", ["-c", "printf ok"]))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("check", "--effects", "--deny-warnings", script);
+
+            Assert.Equal(251, result.ExitCode);
+            Assert.Contains("\"denied_warnings\":true", result.StandardOutput);
+            Assert.Contains("warning[SCRIPTS-LINT-0001]", result.StandardError);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void Invalid_policy_fails_closed()
     {
         var workspace = CreateWorkspace();

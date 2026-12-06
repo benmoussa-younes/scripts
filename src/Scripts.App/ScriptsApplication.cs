@@ -464,6 +464,12 @@ public static class ScriptsApplication
             }
 
             var effectsDocument = RenderEffects(result, command.DenyWarnings);
+            if (command.DenyWarnings && result.Warnings.Count > 0 &&
+                !WriteStandardError(RenderDiagnostics([], result.Warnings, command.Brief)))
+            {
+                return ExitCodes.RuntimeFailure;
+            }
+
             var effectsWritten = WriteStandardOutput(effectsDocument + "\n");
             var effectsExit = command.DenyWarnings && result.Warnings.Count > 0 ? ExitCodes.StaticError : ExitCodes.Success;
             return effectsWritten ? effectsExit : FailedOutputExitCode;
