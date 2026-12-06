@@ -50,6 +50,17 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "string.trim_start")] = "let _r = \" a\".trim_start()",
         [SnippetKey(StdlibKind.Method, "string.trim_end")] = "let _r = \"a \".trim_end()",
         [SnippetKey(StdlibKind.Method, "string.sha256")] = "let _r = \"a\".sha256()",
+        [SnippetKey(StdlibKind.Method, "string.to_bytes")] = "let _r = \"a\".to_bytes()",
+        [SnippetKey(StdlibKind.Method, "bytes.length")] = "let _r = \"a\".to_bytes().length()",
+        [SnippetKey(StdlibKind.Method, "bytes.get_at_index")] = "let _r = \"a\".to_bytes().get_at_index(0)?",
+        [SnippetKey(StdlibKind.Method, "bytes.slice")] = "let _r = \"a\".to_bytes().slice(0, 1)?",
+        [SnippetKey(StdlibKind.Method, "bytes.to_string")] = "let _r = \"a\".to_bytes().to_string()?",
+        [SnippetKey(StdlibKind.Method, "bytes.to_hex")] = "let _r = \"a\".to_bytes().to_hex()",
+        [SnippetKey(StdlibKind.Method, "bytes.sha256")] = "let _r = \"a\".to_bytes().sha256()",
+        [SnippetKey(StdlibKind.Method, "bytes.hmac_sha256")] = "let _r = \"a\".to_bytes().hmac_sha256(\"b\".to_bytes())",
+        [SnippetKey(StdlibKind.Method, "bytes.constant_time_equal")] = "let _r = \"a\".to_bytes().constant_time_equal(\"a\".to_bytes())",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.read_bytes")] = "let _r = filesystem.read_bytes(p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.write_bytes")] = "filesystem.write_bytes(\"a\".to_bytes(), p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.Method, "string.parse_integer_radix")] = "let _r = \"1\".parse_integer_radix(2)?",
         [SnippetKey(StdlibKind.Method, "integer.bit_and")] = "let _r = 1.bit_and(1)",
         [SnippetKey(StdlibKind.Method, "integer.bit_or")] = "let _r = 1.bit_or(1)",
@@ -299,7 +310,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(233, StdlibCatalog.All.Count);
+        Assert.Equal(244, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -336,7 +347,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(233, reached.Count);
+        Assert.Equal(244, reached.Count);
     }
 
     /// <summary>

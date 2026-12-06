@@ -1,0 +1,5 @@
+let mutable total = 0
+for value in range(0, 1000000) {
+    total += value
+}
+io.write_standard_output_line("{total}")

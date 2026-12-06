@@ -1,0 +1,4 @@
+public record Service {
+    name: string,
+    port: integer
+}

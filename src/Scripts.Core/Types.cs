@@ -95,6 +95,16 @@ public sealed record NamedType(string Name) : ScriptType
     internal override void Render(StringBuilder builder) => builder.Append(Name);
 }
 
+public sealed record RecordType(string Name) : ScriptType
+{
+    internal override void Render(StringBuilder builder) => builder.Append(Name);
+}
+
+public sealed record EnumType(string Name) : ScriptType
+{
+    internal override void Render(StringBuilder builder) => builder.Append(Name);
+}
+
 /// <summary>Type variable of a stdlib signature (T, U, K, V, E, F); never appears in user programs.</summary>
 public sealed record TypeVariable(string Name) : ScriptType
 {
@@ -127,7 +137,7 @@ public static class ScriptTypes
             or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "error";
 
     /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
-    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock";
+    public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes";
 
     /// <summary>Every nominal (non-primitive, non-generic) built-in type name.</summary>
     public static bool IsNominalTypeName(string name) => IsRecordOrErrorName(name) || IsOpaqueTypeName(name);
@@ -216,7 +226,7 @@ public static class BuiltinTypes
         ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "error"];
 
     /// <summary>Opaque built-in value types with methods but no public fields.</summary>
-    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock"];
+    public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes"];
 
     public static IReadOnlyList<(string Name, ScriptType Type)> FieldsOf(string typeName) =>
         FieldTable.TryGetValue(typeName, out var fields) ? fields : [];
@@ -258,6 +268,7 @@ public static class BuiltinTypes
         ["error"] = "predefined error: kind (closed set), informational message and subject (context)",
         ["json_value"] = "decoded JSON value, opaque: read through its accessors kind/as_string/as_integer/as_float/as_boolean and its container accesses as_list/as_map",
         ["file_lock"] = "advisory exclusive lock handle, opaque: acquired by filesystem.acquire_file_lock and released by file_lock.release",
+        ["bytes"] = "immutable binary string; length, indexed byte, slice, UTF-8/hex conversion and SHA-256, but no bytes literal",
     };
 
     public static string SummaryOf(string typeName) => Summaries.TryGetValue(typeName, out var summary) ? summary : string.Empty;

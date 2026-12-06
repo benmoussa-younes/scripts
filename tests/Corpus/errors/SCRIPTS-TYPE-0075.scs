@@ -1,0 +1,5 @@
+# expect: SCRIPTS-TYPE-0075 4:5
+enum Mode {
+    on,
+    on
+}

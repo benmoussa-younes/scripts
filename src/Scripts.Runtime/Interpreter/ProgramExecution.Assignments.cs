@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Scripts.Core;
 
 namespace Scripts.Runtime.Interpreter;
@@ -7,7 +8,17 @@ internal sealed partial class ProgramExecution
 {
     private ExecutionStatus ExecuteAssignment(AssignmentStatement assignment, Scope scope)
     {
-        var binding = scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}");
+        var binding = assignment.Slot >= 0
+            ? scope.GetAt(assignment.Slot)
+            : assignment.Slot == SlotEncoding.None
+                ? scope.Find(assignment.TargetName) ?? throw InternalError($"unknown variable {assignment.TargetName}")
+                : GetAtDepth(scope, assignment.Depth, SlotEncoding.SlotOf(assignment.Slot));
+#if SCRIPTS_VERIFY_SLOTS
+        if (assignment.Slot >= 0)
+        {
+            SlotVerification.Check(scope, assignment.TargetName, binding);
+        }
+#endif
         if (assignment.Indexes.Count > 0)
         {
             return ExecuteIndexedAssignment(assignment, binding, scope);
@@ -128,6 +139,7 @@ internal sealed partial class ProgramExecution
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static BinaryOperator ToBinaryOperator(AssignOperator assignOperator) => assignOperator switch
     {
         AssignOperator.AddAssign => BinaryOperator.Add,

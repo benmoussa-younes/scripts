@@ -1,0 +1,6 @@
+let numbers = [1, 2, 3, 4]
+let kept = numbers.filter((x: integer) => {
+    let doubled = x * 2
+    doubled > 4
+})
+io.write_standard_output_line("{kept.length()}")

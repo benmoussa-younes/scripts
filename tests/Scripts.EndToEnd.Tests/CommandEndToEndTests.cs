@@ -1608,6 +1608,93 @@ public sealed class CommandEndToEndTests
     }
 
     [Fact]
+    public void Run_brief_prints_one_header_line_and_a_suggestion()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(
+                directory,
+                "warn.scs",
+                "let outcome = process.run(process.request(\"bash\", [\"-c\", \"printf ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+
+            var brief = ScriptsProcess.Run("run", "--brief", script);
+            Assert.Equal(0, brief.ExitCode);
+            Assert.Equal("ok\n", brief.StandardOutput);
+            var lines = brief.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(2, lines.Length);
+            Assert.StartsWith(script + ":1:", lines[0], StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0001]", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("  = ", lines[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("-->", brief.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain(" = cause:", brief.StandardError, StringComparison.Ordinal);
+
+            var quiet = ScriptsProcess.Run("run", "--brief", "--no-warnings", script);
+            Assert.Equal(0, quiet.ExitCode);
+            Assert.Equal("ok\n", quiet.StandardOutput);
+            Assert.Equal(string.Empty, quiet.StandardError);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Check_brief_prints_one_header_line_per_error()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(directory, "error.scs", "let value: integer = \"text\"\n");
+
+            var brief = ScriptsProcess.Run("check", "--brief", script);
+            Assert.Equal(251, brief.ExitCode);
+            var lines = brief.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(2, lines.Length);
+            Assert.StartsWith(script + ":1:22:", lines[0], StringComparison.Ordinal);
+            Assert.Contains("error[SCRIPTS-TYPE-0012]", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("  = ", lines[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("-->", brief.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain(" = cause:", brief.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Check_no_warnings_hides_the_human_block_but_deny_warnings_still_prints_it()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(
+                directory,
+                "warn.scs",
+                "let outcome = process.run(process.request(\"bash\", [\"-c\", \"printf ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+
+            var quiet = ScriptsProcess.Run("check", "--no-warnings", script);
+            Assert.Equal(0, quiet.ExitCode);
+            Assert.Equal(string.Empty, quiet.StandardError);
+
+            var json = ScriptsProcess.Run("check", "--errors-json", "--no-warnings", script);
+            Assert.Equal(0, json.ExitCode);
+            using var document = JsonDocument.Parse(json.StandardOutput);
+            Assert.NotEmpty(document.RootElement.GetProperty("warnings").EnumerateArray());
+
+            var denied = ScriptsProcess.Run("check", "--deny-warnings", "--no-warnings", script);
+            Assert.Equal(251, denied.ExitCode);
+            Assert.Contains("warning[SCRIPTS-LINT-0001]", denied.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Check_module_still_analyzes_the_module_body()
     {
         var directory = ScriptsProcess.NewTemporaryDirectory();

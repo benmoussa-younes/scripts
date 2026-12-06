@@ -76,7 +76,7 @@ internal sealed partial class ProgramExecution
         ResultValue result => HoldsMutableContainer(result.Payload),
         // Records (process_result, path_status, …) hold immutable-by-construction fields, but a field could in principle
         // be a buffered string; copying is cheap and keeps the aliasing invariant unconditional.
-        RecordValue => true,
+        RecordValue or EnumValue or BytesValue => true,
         _ => false,
     };
 

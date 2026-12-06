@@ -1,0 +1,2 @@
+let values = parallel.transform(range(0, 200000), 4, n => n + 1)?
+io.write_standard_output_line("{values.sum()}")

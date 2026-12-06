@@ -2,7 +2,12 @@ exit: 0
 stream: stdout
 text-contains: scripts @VERSION@
 text-contains: USAGE
-text-contains: scripts run [--errors-json] [--json-out] [--no-warnings] [--] <script.scs>|- [argument…]
+text-contains: scripts run [--errors-json] [--json-out] [--no-warnings] [--brief]
+text-contains: [--profile FILE] [--] <script.scs>|- [argument…]
+text-contains: scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix]
+text-contains: [--module] [--effects] <script.scs>|-
+text-contains: --effects
+
 text-contains: --json-out
 text-contains: --errors-json
 text-contains: scripts describe --format json

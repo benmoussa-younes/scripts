@@ -1,0 +1,99 @@
+# Agent guide
+
+`scripts` is a statically checked, interpreted language for Linux automation.
+Every program is a `.scs` file run by one native binary.
+
+## Discover the language
+
+```sh
+scripts describe --format json --compact --name process
+scripts describe --format json --compact --name filesystem
+scripts check --effects script.scs
+```
+
+The full `describe` document is authoritative but large. Prefer `--compact`;
+it returns signatures, summaries, effects and risk flags without examples or
+the error catalogue.
+
+## Write a program
+
+```scs
+record Service {
+    name: string,
+    port: integer
+}
+
+enum Health {
+    healthy,
+    degraded,
+    down
+}
+
+let service = Service(name = "api", port = 8080)
+let health = Health.healthy
+```
+
+Values are immutable unless bound with `let mutable`; lists and maps have value
+semantics. Use `result<T, error>` and `?` for expected failures, and `match`
+for exhaustive decisions.
+
+Records support named construction, field access, structural equality,
+`json.encode`, record patterns, `let` destructuring and `from_json`:
+
+```scs
+let decoded = Service.from_json(json.encode(service)?)?
+match decoded {
+    Service { name, port } => io.write_standard_output_line("{name}:{port}")
+}
+```
+
+Nullary enums support `Health.healthy`, enum patterns and exhaustive `match`.
+`bytes` is immutable binary data with `length`, `get_at_index`, `slice`,
+`to_string`, `to_hex`, `sha256`, `hmac_sha256` and `constant_time_equal`;
+`filesystem.read_bytes`/`write_bytes` handle binary files. There is no bytes
+literal.
+
+## Run safely
+
+```scs
+let outcome = process.run(process.request("git", ["status", "--short"]))?
+```
+
+`process.run` never uses a shell. For untrusted or generated scripts, use a
+capability policy:
+
+```sh
+scripts run --profile agent.json --json-out script.scs
+```
+
+See [`docs/policy.md`](policy.md). The policy is only a boundary when the agent
+cannot edit it and the sandbox runs as the intended user.
+
+## Verify
+
+```sh
+scripts check --errors-json script.scs
+scripts check --brief --no-warnings script.scs
+scripts run --json-out script.scs
+scripts run --brief --no-warnings script.scs
+```
+
+`check` exit 251 means a static error; `run` exit 253 means a runtime failure or
+an unhandled top-level error. The JSON documents carry the stable `SCRIPTS-*`
+code, position, cause and suggestion. `--brief` renders one header line per
+human diagnostic plus an optional suggestion line; `--no-warnings` hides the
+human warning block while the JSON documents keep it.
+
+For performance regressions, run `tools/scripts/binaries/gate --bench`
+(baseline `dd2a56f`, ten workloads, 5% tolerance).
+
+## Current limits
+
+- Record `from_json` accepts primitive, list, string-keyed map and nested
+  record/enum fields; recursive records are not decoded.
+- `let` destructuring is for records only.
+- Module-qualified enum values are supported; module-qualified type
+  annotations are not.
+- No network or HTTP client in this release.
+- No user generics, inheritance, methods on records, payload-carrying enums or
+  exceptions.

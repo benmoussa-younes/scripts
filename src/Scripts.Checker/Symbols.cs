@@ -24,6 +24,10 @@ internal sealed class VariableSymbol(string name, Span nameSpan, VariableKind ki
 {
     public VariableKind Kind { get; } = kind;
 
+    public SlotFrame? Frame { get; init; }
+
+    public int Slot { get; init; } = -1;
+
     public bool IsMutable { get; } = isMutable;
 
     public ScriptType Type { get; } = type;
@@ -71,6 +75,20 @@ internal sealed class FunctionSymbol(FunctionDeclaration declaration, IReadOnlyL
     }
 }
 
+internal sealed class RecordSymbol(RecordDeclaration declaration) : Symbol(declaration.Name, declaration.NameSpan)
+{
+    public RecordDeclaration Declaration { get; } = declaration;
+
+    public IReadOnlyList<(string Name, ScriptType Type)> Fields { get; set; } = [];
+}
+
+internal sealed class EnumSymbol(EnumDeclaration declaration) : Symbol(declaration.Name, declaration.NameSpan)
+{
+    public EnumDeclaration Declaration { get; } = declaration;
+
+    public IReadOnlyList<string> Tags => Declaration.Members.Select(member => member.Name).ToArray();
+}
+
 internal sealed class AliasSymbol(string name, Span nameSpan, LoadedFile module, ModuleInfo info) : Symbol(name, nameSpan)
 {
     public LoadedFile Module { get; } = module;
@@ -78,10 +96,19 @@ internal sealed class AliasSymbol(string name, Span nameSpan, LoadedFile module,
     public ModuleInfo Info { get; } = info;
 }
 
+internal sealed class SlotFrame(SlotFrame? parent)
+{
+    public SlotFrame? Parent { get; } = parent;
+
+    public int NextSlot { get; set; }
+}
+
 /// <summary>Lexical scope: declared symbols plus names whose declaration appears later in the same block.</summary>
 internal sealed class Scope(Scope? parent)
 {
     public Scope? Parent { get; } = parent;
+
+    public SlotFrame? Frame { get; init; }
 
     public Dictionary<string, Symbol> Symbols { get; } = new(StringComparer.Ordinal);
 
@@ -95,7 +122,13 @@ internal sealed class ModuleInfo
 
     public Dictionary<string, VariableSymbol> Constants { get; } = new(StringComparer.Ordinal);
 
+    public Dictionary<string, RecordSymbol> Records { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, EnumSymbol> Enums { get; } = new(StringComparer.Ordinal);
+
     public IEnumerable<string> PublicMemberNames =>
         Functions.Values.Where(function => function.Declaration.Visibility == Visibility.Public).Select(function => function.Name)
-            .Concat(Constants.Values.Where(constant => constant.Declaration?.Visibility == Visibility.Public).Select(constant => constant.Name));
+            .Concat(Constants.Values.Where(constant => constant.Declaration?.Visibility == Visibility.Public).Select(constant => constant.Name))
+            .Concat(Records.Values.Where(record => record.Declaration.Visibility == Visibility.Public).Select(record => record.Name))
+            .Concat(Enums.Values.Where(item => item.Declaration.Visibility == Visibility.Public).Select(item => item.Name));
 }

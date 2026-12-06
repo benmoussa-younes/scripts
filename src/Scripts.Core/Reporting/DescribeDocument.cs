@@ -12,8 +12,13 @@ namespace Scripts.Core.Reporting;
 public static class DescribeDocument
 {
     /// <summary>Renders the document; <paramref name="name"/> keeps only the matching entries (a qualified name, a namespace, a module or a receiver type).</summary>
-    public static string Render(string? name = null)
+    public static string Render(string? name = null, bool compact = false)
     {
+        if (compact)
+        {
+            return RenderCompact(name);
+        }
+
         var writer = new JsonWriter();
         writer.BeginObject();
         writer.WriteProperty("language", LanguageReference.LanguageName);
@@ -37,6 +42,39 @@ public static class DescribeDocument
         WriteExitCodes(writer);
         WriteLimits(writer);
         writer.WriteProperty("grammar_ebnf", GrammarData.Ebnf);
+        writer.EndObject();
+        return writer.ToString() + "\n";
+    }
+
+    private static string RenderCompact(string? name)
+    {
+        var writer = new JsonWriter();
+        writer.BeginObject();
+        writer.WriteProperty("language", LanguageReference.LanguageName);
+        writer.WriteProperty("version", LanguageReference.Version);
+        writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
+        if (name is not null)
+        {
+            writer.WriteProperty("query", name);
+        }
+
+        writer.WriteName("functions");
+        writer.BeginArray();
+        foreach (var entry in StdlibCatalog.All.Where(entry => Matches(entry, name)))
+        {
+            writer.BeginObject();
+            writer.WriteProperty("qualified_name", entry.QualifiedName);
+            writer.WriteProperty("signature", entry.Signature);
+            writer.WriteProperty("description", entry.Summary);
+            writer.WriteStringArrayProperty("error_kinds", entry.ErrorKinds);
+            writer.WriteStringArrayProperty("effects", entry.Effects);
+            writer.WriteProperty("dangerous", entry.Dangerous);
+            writer.WriteProperty("destructive", entry.Destructive);
+            writer.WriteProperty("deterministic", entry.Deterministic);
+            writer.EndObject();
+        }
+
+        writer.EndArray();
         writer.EndObject();
         return writer.ToString() + "\n";
     }

@@ -17,6 +17,7 @@ internal sealed partial class FileAnalyzer
     private readonly Dictionary<LetStatement, VariableSymbol?> hoistedLets = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, LetStatement> scriptVariableDeclarations = new(StringComparer.Ordinal);
     private readonly List<VariableSymbol> trackedBindings = [];
+    private readonly EffectManifestBuilder effects = new();
     private Scope currentScope;
     private FunctionContext? currentFunction;
     private string? enclosingTopLevelFunctionName;
@@ -40,6 +41,8 @@ internal sealed partial class FileAnalyzer
         constantsScope = new Scope(hoistedScope);
         currentScope = constantsScope;
     }
+
+    public EffectManifest Effects => effects.Build();
 
     public ModuleInfo Analyze()
     {

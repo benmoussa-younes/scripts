@@ -48,6 +48,53 @@ public sealed class DiagnosticReporterTests
     }
 
     [Fact]
+    public void Brief_renders_one_header_line_and_the_suggestion()
+    {
+        var diagnostic = Underline("script.scs", "let x = \"abc\"\n", "\"abc\"");
+
+        var expected = Lines(
+            "script.scs:1:9: error[SCRIPTS-TYPE-0012]: " + TypeMismatchMessage,
+            "  = " + TypeMismatchSuggestion);
+        Assert.Equal(expected, DiagnosticReporter.RenderBrief(diagnostic));
+    }
+
+    [Fact]
+    public void Brief_without_a_file_omits_the_position_and_the_suggestion_when_empty()
+    {
+        var diagnostic = CreateDiagnostic(
+            file: null,
+            startOffset: 0,
+            endOffset: 0,
+            code: "SCRIPTS-CLI-0003",
+            message: "option `--nope` unknown",
+            cause: "the catalogue cause",
+            suggestion: "");
+
+        Assert.Equal("error[SCRIPTS-CLI-0003]: option `--nope` unknown\n", DiagnosticReporter.RenderBrief(diagnostic));
+    }
+
+    [Fact]
+    public void Brief_renders_warnings_and_errors_without_a_blank_line()
+    {
+        var error = Underline("script.scs", "let x = \"abc\"\n", "\"abc\"");
+        var warning = CreateDiagnostic(
+            new SourceFile("script.scs", "let x = \"abc\"\n"),
+            8,
+            8,
+            severity: Severity.Warning,
+            code: "SCRIPTS-LINT-0006",
+            message: "the outcome is never consumed",
+            cause: "cause",
+            suggestion: "");
+
+        var expected = Lines(
+            "script.scs:1:9: error[SCRIPTS-TYPE-0012]: " + TypeMismatchMessage,
+            "  = " + TypeMismatchSuggestion,
+            "script.scs:1:9: warning[SCRIPTS-LINT-0006]: the outcome is never consumed");
+        Assert.Equal(expected, DiagnosticReporter.RenderBrief([error], [warning]));
+    }
+
+    [Fact]
     public void A_signal_termination_renders_only_its_header_line()
     {
         var diagnostic = CreateDiagnostic(

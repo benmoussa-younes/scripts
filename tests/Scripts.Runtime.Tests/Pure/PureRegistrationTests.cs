@@ -23,7 +23,7 @@ public class PureRegistrationTests
 
     [Fact]
     public void ScopeHasTheExpectedCatalogEntryCount() =>
-        Assert.Equal(143, StdlibCatalog.All.Count(IsPureScope));
+        Assert.Equal(152, StdlibCatalog.All.Count(IsPureScope));
 
     [Fact]
     public void EveryCatalogEntryInScopeIsRegistered()

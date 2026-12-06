@@ -8,6 +8,18 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateCallCore(CallExpression call, Scope scope)
     {
+        if (call.Target is { Kind: CallTargetKind.RecordConstructor, Record: { } record })
+        {
+            return ConstructRecord(record, call.Arguments, scope);
+        }
+
+        if (call.Target is { Kind: CallTargetKind.RecordFromJson, Record: { } jsonRecord })
+        {
+            var text = Evaluate(call.Arguments[0].Expression, scope) as StringValue
+                ?? throw InternalError("from_json expects a string");
+            return RecordJson.Decode(text.Text, jsonRecord, program);
+        }
+
         switch (call.Callee)
         {
             case IdentifierExpression identifier:
@@ -20,6 +32,25 @@ internal sealed partial class ProgramExecution
                 return InvokeFunction(callee, EvaluateUserArguments(null, null, call.Arguments, NamesFor(callee, call.Arguments), scope));
             }
         }
+    }
+
+    private Value ConstructRecord(RecordDeclaration record, IReadOnlyList<CallArgument> arguments, Scope scope)
+    {
+        var names = record.Fields.Select(field => field.Name).ToArray();
+        var values = new Value[names.Length];
+        for (var position = 0; position < arguments.Count; position++)
+        {
+            var argument = arguments[position];
+            var index = argument.Name is null ? position : Array.IndexOf(names, argument.Name);
+            if (index < 0 || index >= values.Length)
+            {
+                throw InternalError($"unknown field {argument.Name} in record {record.Name}");
+            }
+
+            values[index] = EvaluateOwned(argument.Expression, scope);
+        }
+
+        return RecordValue.CreateUser(record.Name, names, values);
     }
 
     /// <summary>Local function value, then function of the current file, then stdlib global (DESIGN 5.3).</summary>
@@ -48,6 +79,13 @@ internal sealed partial class ProgramExecution
             }
 
             return cachedValue;
+        }
+
+        if (call.Target is { Kind: CallTargetKind.UserFunction, Declaration: { } declaration }
+            && scope.FileEnvironment.Functions.TryGetValue(name, out var direct)
+            && ReferenceEquals(direct.Declaration, declaration))
+        {
+            return InvokeFunction(direct, EvaluateUserArguments(null, null, call.Arguments, NamesFor(direct, call.Arguments), scope));
         }
 
         var function = FindVisibleFunction(name, scope);
@@ -184,6 +222,7 @@ internal sealed partial class ProgramExecution
         RecordValue { TypeName: "run_request" } => "run_request",
         JsonValue => "json_value",
         FileLockValue => "file_lock",
+        BytesValue => "bytes",
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 
@@ -292,6 +331,7 @@ internal sealed partial class ProgramExecution
 
     private Value InvokeFromStandardLibrary(FunctionValue function, IReadOnlyList<Value> arguments)
     {
+        evaluationState ??= new EvaluationState();
         context.ThrowIfInterrupted();
         // In-place reuse of the argument array: it is fresh on each call (context.Invoke allocates it via
         // `params`), so replacing its elements with their deep copies is not observed by anyone else. The DeepCopy
@@ -350,7 +390,16 @@ internal sealed partial class ProgramExecution
         var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
         for (var position = 0; position < arguments.Length; position++)
         {
-            functionScope.Declare(function.Parameters[position].Name, new Binding(arguments[position], false));
+            var parameter = function.Parameters[position];
+            var binding = new Binding(arguments[position], false);
+            if (parameter.Slot >= 0)
+            {
+                functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+            }
+            else
+            {
+                functionScope.Declare(parameter.Name, binding);
+            }
         }
 
         try
@@ -375,10 +424,18 @@ internal sealed partial class ProgramExecution
         var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
         for (var position = 0; position < arguments.Length; position++)
         {
-            var parameterName = lambda.Parameters[position].Name;
-            if (parameterName != "_")
+            var parameter = lambda.Parameters[position];
+            if (parameter.Name != "_")
             {
-                lambdaScope.Declare(parameterName, new Binding(arguments[position], false));
+                var binding = new Binding(arguments[position], false);
+                if (parameter.Slot >= 0)
+                {
+                    lambdaScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+                }
+                else
+                {
+                    lambdaScope.Declare(parameter.Name, binding);
+                }
             }
         }
 

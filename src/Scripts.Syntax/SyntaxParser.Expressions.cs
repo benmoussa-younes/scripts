@@ -215,7 +215,9 @@ internal sealed partial class SyntaxParser
         }
 
         Expect(TokenKind.FatArrow, "`=>`");
-        var body = ParseExpression();
+        var body = Current.Kind == TokenKind.LeftBrace
+            ? new BlockExpression(new Span(Current.Start, Current.End), ParseBlock("lambda", isValueBlock: true))
+            : ParseExpression();
         return new LambdaExpression(SpanFrom(start), parameters, body);
     }
 

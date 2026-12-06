@@ -17,6 +17,58 @@ internal sealed partial class FileAnalyzer
         return null;
     }
 
+    private static int DepthBetween(SlotFrame? from, SlotFrame? target)
+    {
+        var depth = 0;
+        for (var frame = from; frame is not null; frame = frame.Parent)
+        {
+            if (ReferenceEquals(frame, target))
+            {
+                return depth;
+            }
+
+            depth++;
+        }
+
+        return -1;
+    }
+
+    private RecordSymbol? FindRecordSymbol(string name)
+    {
+        if (FindSymbol(name) is RecordSymbol record)
+        {
+            return record;
+        }
+
+        foreach (var info in moduleInfos.Values)
+        {
+            if (info.Records.TryGetValue(name, out var imported))
+            {
+                return imported;
+            }
+        }
+
+        return null;
+    }
+
+    private EnumSymbol? FindEnumSymbol(string name)
+    {
+        if (FindSymbol(name) is EnumSymbol item)
+        {
+            return item;
+        }
+
+        foreach (var info in moduleInfos.Values)
+        {
+            if (info.Enums.TryGetValue(name, out var imported))
+            {
+                return imported;
+            }
+        }
+
+        return null;
+    }
+
     private bool TryFindPendingDeclaration(string name, out Span declarationSpan)
     {
         for (var scope = currentScope; scope is not null; scope = scope.Parent)
@@ -231,10 +283,29 @@ internal sealed partial class FileAnalyzer
             CheckLocalDeclaration(name, nameSpan);
         }
 
-        var symbol = new VariableSymbol(name, nameSpan, kind, isMutable, type) { Declaration = declaration };
+        var slotted = kind is VariableKind.Parameter or VariableKind.LambdaParameter or VariableKind.ForVariable
+            || ((kind is VariableKind.ScriptVariable or VariableKind.LocalVariable) && declaration is not null);
+        var frame = slotted ? currentScope.Frame : null;
+        var slot = -1;
+        if (frame is not null)
+        {
+            slot = frame.NextSlot++;
+        }
+
+        var symbol = new VariableSymbol(name, nameSpan, kind, isMutable, type)
+        {
+            Declaration = declaration,
+            Frame = frame,
+            Slot = slot,
+        };
         currentScope.Symbols[name] = symbol;
         currentScope.PendingDeclarations.Remove(name);
         declarationCount++;
+        if (declaration is not null && slot >= 0)
+        {
+            declaration.Slot = slot;
+        }
+
         if (kind != VariableKind.Constant)
         {
             trackedBindings.Add(symbol);

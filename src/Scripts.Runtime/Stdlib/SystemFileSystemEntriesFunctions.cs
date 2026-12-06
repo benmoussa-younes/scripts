@@ -39,8 +39,9 @@ internal static class SystemFileSystemEntriesFunctions
     private static Value WalkDirectory(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>
         {
-            var report = FileSystemQueries.WalkDirectoryReport(
-                SystemValues.PathAt(arguments, 0), context.ThrowIfInterrupted);
+            var rootPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, rootPath);
+            var report = FileSystemQueries.WalkDirectoryReport(rootPath, context.ThrowIfInterrupted);
             return SystemValues.Success(new RecordValue(
                 "walk_report",
                 ToDirectoryEntryList(report.Entries),
@@ -48,8 +49,20 @@ internal static class SystemFileSystemEntriesFunctions
         });
 
     private static Value ListDirectory(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(ToDirectoryEntryList(
-            FileSystemQueries.ListDirectoryEntries(SystemValues.PathAt(arguments, 0)))));
+        SystemValues.GuardIo(() =>
+        {
+            var directoryPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, directoryPath);
+            return SystemValues.Success(ToDirectoryEntryList(FileSystemQueries.ListDirectoryEntries(directoryPath)));
+        });
+
+    private static void RequireRead(RuntimeContext context, string path)
+    {
+        if (context.Policy is { } policy && !policy.AllowsReadPath(path, followLinks: true))
+        {
+            throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
+        }
+    }
 
     private static ListValue ToWalkSkipList(List<WalkSkipResult> skips)
     {

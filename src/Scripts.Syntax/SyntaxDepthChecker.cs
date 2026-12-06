@@ -40,11 +40,11 @@ internal static class SyntaxDepthChecker
     {
         "NamedTypeSyntax", "FunctionTypeSyntax", "InterpolatedString", "PathLiteral", "InterpolationPart", "ListLiteral",
         "MapLiteral", "MapEntry", "UnaryExpression", "BinaryExpression", "CallExpression", "MemberAccessExpression",
-        "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "OkExpression",
+        "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "BlockExpression", "OkExpression",
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
-        "AlternativePattern", "ResultPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
+        "AlternativePattern", "ResultPattern", "RecordPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
-        "ExpressionStatement",
+        "RecordField", "RecordDeclaration", "EnumDeclaration", "DestructuringLetStatement", "ExpressionStatement",
     };
 
     private static void AppendChildren(Node node, List<Node> children)
@@ -56,6 +56,9 @@ internal static class SyntaxDepthChecker
                 break;
             case ResultPattern result:
                 children.Add(result.Inner);
+                break;
+            case RecordPattern recordPattern:
+                children.AddRange(recordPattern.Fields);
                 break;
             case NamedTypeSyntax named:
                 children.AddRange(named.TypeArguments);
@@ -112,6 +115,9 @@ internal static class SyntaxDepthChecker
             case LambdaExpression lambda:
                 children.AddRange(lambda.Parameters);
                 children.Add(lambda.Body);
+                break;
+            case BlockExpression block:
+                children.Add(block.Body);
                 break;
             case OkExpression ok:
                 AddIfPresent(children, ok.Value);
@@ -183,6 +189,19 @@ internal static class SyntaxDepthChecker
                 children.AddRange(function.Parameters);
                 AddIfPresent(children, function.ReturnType);
                 children.Add(function.Body);
+                break;
+            case RecordField field:
+                children.Add(field.Type);
+                break;
+            case RecordDeclaration record:
+                children.AddRange(record.Fields);
+                break;
+            case DestructuringLetStatement destructuring:
+                children.Add(destructuring.Pattern);
+                children.Add(destructuring.Initializer);
+                break;
+            case EnumDeclaration declaration:
+                children.AddRange(declaration.Members);
                 break;
             case ExpressionStatement expressionStatement:
                 children.Add(expressionStatement.Expression);

@@ -1,3 +1,4 @@
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Stdlib;
@@ -9,6 +10,8 @@ internal static class SystemFileSystemFunctions
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
         table["filesystem.read_file"] = ReadFile;
+        table["filesystem.read_bytes"] = ReadBytes;
+        table["filesystem.write_bytes"] = WriteBytes;
         table["filesystem.read_file_no_follow"] = (context, arguments) =>
             SystemValues.GuardIo(() => SystemValues.Success(
                 new StringValue(FileContentOperations.ReadFileNoFollow(SystemValues.PathAt(arguments, 0), context.ThrowIfInterrupted))));
@@ -38,8 +41,8 @@ internal static class SystemFileSystemFunctions
         table["filesystem.read_link"] = ReadLink;
         table["filesystem.get_real_path"] = GetRealPath;
         table["filesystem.set_permissions"] = SetPermissions;
-        table["filesystem.set_owner"] = (_, arguments) => SetOwner(arguments, followLinks: true);
-        table["filesystem.set_owner_no_follow"] = (_, arguments) => SetOwner(arguments, followLinks: false);
+        table["filesystem.set_owner"] = (context, arguments) => SetOwner(context, arguments, followLinks: true);
+        table["filesystem.set_owner_no_follow"] = (context, arguments) => SetOwner(context, arguments, followLinks: false);
         table["filesystem.make_temporary_file"] = MakeTemporaryFile;
         table["filesystem.write_file_exclusive"] = WriteFileExclusive;
         table["filesystem.write_file_exclusive_with_permissions"] = WriteFileExclusiveWithPermissions;
@@ -52,6 +55,84 @@ internal static class SystemFileSystemFunctions
         {
             operation();
             return SystemValues.Success();
+        });
+
+    private static Value ReadBytes(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            if (Directory.Exists(filePath))
+            {
+                throw new IoFailureException(IoErrorKinds.IsADirectory, filePath, "is a directory");
+            }
+
+            try
+            {
+                var data = File.ReadAllBytes(filePath);
+                if (data.LongLength > Limits.MaximumReadFileBytes)
+                {
+                    throw new IoFailureException(IoErrorKinds.TooLarge, filePath, "the file is larger than the maximum");
+                }
+
+                return SystemValues.Success(new BytesValue(data));
+            }
+            catch (FileNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new IoFailureException(IoErrorKinds.PermissionDenied, filePath, "permission denied");
+            }
+            catch (PathTooLongException)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, filePath, "path too long");
+            }
+            catch (IOException exception)
+            {
+                throw new IoFailureException(IoErrorKinds.Other, filePath, exception.Message);
+            }
+        });
+
+    private static Value WriteBytes(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var data = (BytesValue)arguments[0];
+            var destinationPath = SystemValues.PathAt(arguments, 1);
+            if (Directory.Exists(destinationPath))
+            {
+                throw new IoFailureException(IoErrorKinds.IsADirectory, destinationPath, "is a directory");
+            }
+
+            try
+            {
+                File.WriteAllBytes(destinationPath, data.ToArray());
+                return SystemValues.Success();
+            }
+            catch (FileNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, destinationPath, "directory not found");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                throw new IoFailureException(IoErrorKinds.NotFound, destinationPath, "directory not found");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new IoFailureException(IoErrorKinds.PermissionDenied, destinationPath, "permission denied");
+            }
+            catch (PathTooLongException)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, destinationPath, "path too long");
+            }
+            catch (IOException exception)
+            {
+                throw new IoFailureException(IoErrorKinds.Other, destinationPath, exception.Message);
+            }
         });
 
     private static Value ReadFile(RuntimeContext context, Value[] arguments) =>
@@ -88,13 +169,22 @@ internal static class SystemFileSystemFunctions
     private static Value WriteFile(Value[] arguments, bool append) =>
         Mutate(() => FileContentOperations.WriteFile(SystemValues.TextAt(arguments, 0), SystemValues.PathAt(arguments, 1), append));
 
-    private static Value PathExists(RuntimeContext context, Value[] arguments) =>
-        BooleanValue.From(FileSystemQueries.PathExists(SystemValues.PathAt(arguments, 0)));
+    private static Value PathExists(RuntimeContext context, Value[] arguments)
+    {
+        var targetPath = SystemValues.PathAt(arguments, 0);
+        if (context.Policy is { } policy && !policy.AllowsReadPath(targetPath, followLinks: true))
+        {
+            return BooleanValue.From(false);
+        }
+
+        return BooleanValue.From(FileSystemQueries.PathExists(targetPath));
+    }
 
     private static Value GetPathStatus(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>
         {
             var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, targetPath, followLinks: true);
             var status = FileSystemQueries.GetStatus(targetPath);
             if (status.InodeNumber > (ulong)long.MaxValue)
             {
@@ -124,6 +214,7 @@ internal static class SystemFileSystemFunctions
         SystemValues.GuardIo(() =>
         {
             var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, targetPath, followLinks: true);
             var status = FileSystemQueries.GetFileSystemStatus(targetPath);
             return SystemValues.Success(new RecordValue(
                 "file_system_status",
@@ -187,24 +278,40 @@ internal static class SystemFileSystemFunctions
             SystemValues.PathAt(arguments, 1)));
 
     private static Value ReadLink(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(
-            new PathValue(FileSystemMutations.ReadLink(SystemValues.PathAt(arguments, 0)))));
+        SystemValues.GuardIo(() =>
+        {
+            var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, targetPath, followLinks: false);
+            return SystemValues.Success(new PathValue(FileSystemMutations.ReadLink(targetPath)));
+        });
 
     private static Value GetRealPath(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(
-            new PathValue(FileSystemMutations.GetRealPath(SystemValues.PathAt(arguments, 0)))));
+        SystemValues.GuardIo(() =>
+        {
+            var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, targetPath, followLinks: true);
+            return SystemValues.Success(new PathValue(FileSystemMutations.GetRealPath(targetPath)));
+        });
 
     private static Value SetPermissions(RuntimeContext context, Value[] arguments) =>
-        Mutate(() => FileSystemMutations.SetPermissions(
-            SystemValues.PathAt(arguments, 0),
-            SystemValues.IntegerAt(arguments, 1)));
+        Mutate(() =>
+        {
+            var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireWrite(context, targetPath, followLinks: true);
+            FileSystemMutations.SetPermissions(targetPath, SystemValues.IntegerAt(arguments, 1));
+        });
 
-    private static Value SetOwner(Value[] arguments, bool followLinks) =>
-        Mutate(() => FileSystemMutations.SetOwner(
-            SystemValues.PathAt(arguments, 0),
-            SystemValues.IntegerAt(arguments, 1),
-            SystemValues.IntegerAt(arguments, 2),
-            followLinks));
+    private static Value SetOwner(RuntimeContext context, Value[] arguments, bool followLinks) =>
+        Mutate(() =>
+        {
+            var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireWrite(context, targetPath, followLinks);
+            FileSystemMutations.SetOwner(
+                targetPath,
+                SystemValues.IntegerAt(arguments, 1),
+                SystemValues.IntegerAt(arguments, 2),
+                followLinks);
+        });
 
     private static Value MakeTemporaryFile(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() => SystemValues.Success(
@@ -229,7 +336,28 @@ internal static class SystemFileSystemFunctions
             SystemValues.IntegerAt(arguments, 1)));
 
     private static Value Touch(RuntimeContext context, Value[] arguments) =>
-        Mutate(() => FileSystemMutations.Touch(SystemValues.PathAt(arguments, 0)));
+        Mutate(() =>
+        {
+            var targetPath = SystemValues.PathAt(arguments, 0);
+            RequireWrite(context, targetPath, followLinks: false);
+            FileSystemMutations.Touch(targetPath);
+        });
+
+    private static void RequireRead(RuntimeContext context, string path, bool followLinks)
+    {
+        if (context.Policy is { } policy && !policy.AllowsReadPath(path, followLinks))
+        {
+            throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
+        }
+    }
+
+    private static void RequireWrite(RuntimeContext context, string path, bool followLinks)
+    {
+        if (context.Policy is { } policy && !policy.AllowsWritePath(path, followLinks))
+        {
+            throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
+        }
+    }
 
     private static Value Glob(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>
@@ -240,8 +368,10 @@ internal static class SystemFileSystemFunctions
                 throw new IoFailureException(IoErrorKinds.InvalidArgument, patternText, reason);
             }
 
+            var rootPath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, rootPath, followLinks: true);
             var paths = FileSystemQueries.Glob(
-                SystemValues.PathAt(arguments, 0),
+                rootPath,
                 pattern!,
                 context.ThrowIfInterrupted);
             return SystemValues.Success(new ListValue([.. paths.Select(path => (Value)new PathValue(path))]));

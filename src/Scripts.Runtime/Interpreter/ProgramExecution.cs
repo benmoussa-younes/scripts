@@ -24,7 +24,7 @@ internal sealed partial class ProgramExecution(
     [ThreadStatic]
     private static EvaluationState? evaluationState;
 
-    private EvaluationState State => evaluationState ??= new EvaluationState();
+    private static EvaluationState State => evaluationState!;
 
     /// <summary>
     /// Clears the per-thread interpreter state. The main interpreter thread does this itself at the start of
@@ -32,7 +32,7 @@ internal sealed partial class ProgramExecution(
     /// it is reused across calls where a per-call thread used to be created fresh: without this the second call
     /// on the same thread would inherit the previous call's environment and call depth (MAJOR reuse hazard).
     /// </summary>
-    internal static void ResetEvaluationState() => evaluationState = null;
+    internal static void ResetEvaluationState() => evaluationState = new EvaluationState();
 
     private int callDepth
     {
@@ -245,7 +245,7 @@ internal sealed partial class ProgramExecution(
                 if (statement is FunctionDeclaration declaration)
                 {
                     environment.Functions[declaration.Name] =
-                        new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, environment.ConstantScope);
+                        new UserFunctionValue(declaration.Name, declaration.Parameters, declaration.Body, environment.ConstantScope, declaration);
                 }
             }
 

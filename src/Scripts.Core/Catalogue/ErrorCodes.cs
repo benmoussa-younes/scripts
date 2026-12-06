@@ -137,6 +137,9 @@ public static class ErrorCodes
     public const string Type0071 = "SCRIPTS-TYPE-0071";
     public const string Type0072 = "SCRIPTS-TYPE-0072";
     public const string Type0073 = "SCRIPTS-TYPE-0073";
+    public const string Type0074 = "SCRIPTS-TYPE-0074";
+    public const string Type0075 = "SCRIPTS-TYPE-0075";
+    public const string Type0076 = "SCRIPTS-TYPE-0076";
     public const string Module0001 = "SCRIPTS-MODULE-0001";
     public const string Module0002 = "SCRIPTS-MODULE-0002";
     public const string Module0003 = "SCRIPTS-MODULE-0003";
@@ -169,6 +172,7 @@ public static class ErrorCodes
     public const string Runtime0020 = "SCRIPTS-RUNTIME-0020";
     public const string Runtime0021 = "SCRIPTS-RUNTIME-0021";
     public const string Runtime0022 = "SCRIPTS-RUNTIME-0022";
+    public const string Runtime0023 = "SCRIPTS-RUNTIME-0023";
     public const string Cli0001 = "SCRIPTS-CLI-0001";
     public const string Cli0002 = "SCRIPTS-CLI-0002";
     public const string Cli0003 = "SCRIPTS-CLI-0003";

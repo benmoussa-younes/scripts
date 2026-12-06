@@ -18,7 +18,11 @@ internal sealed partial class FileAnalyzer
         // `s.kind` is typed `string`, but its value set is closed (BuiltinTypes.KindsOf/PathKindKindsOf) and
         // already published by describe.types[].kinds: the coverage check uses it, so a match over every value
         // needs no wildcard (P4).
-        var closedValues = TryGetKindSet(match.Scrutinee, out _, out var kinds) ? kinds : null;
+        var closedValues = TryGetKindSet(match.Scrutinee, out _, out var kinds)
+            ? kinds
+            : scrutineeType is EnumType enumType && FindEnumSymbol(enumType.Name) is EnumSymbol enumSymbol
+                ? enumSymbol.Tags
+                : null;
         var coverage = new PatternCoverage(scrutineeType, closedValues);
         var expectedArmType = match.IsStatement ? null : KnownOrNull(expected);
 
@@ -127,7 +131,7 @@ internal sealed partial class FileAnalyzer
                 return TypeOfValueBlock(arm.BodyBlock, expectedArmType);
             }
 
-            return CheckBlock(arm.BodyBlock).Diverges ? ScriptTypes.Never : ScriptTypes.Unit;
+            return CheckBlock(arm.BodyBlock, reusesEmptyScope: false).Diverges ? ScriptTypes.Never : ScriptTypes.Unit;
         }
 
         var body = arm.BodyExpression!;
@@ -250,7 +254,81 @@ internal sealed partial class FileAnalyzer
             case ResultPattern resultPattern:
                 CheckResultPattern(resultPattern, scrutineeType, coverage, wasFullyCovered);
                 break;
+            case EnumPattern enumPattern:
+                CheckEnumPattern(enumPattern, scrutineeType, coverage, wasFullyCovered);
+                break;
+            case RecordPattern recordPattern:
+                CheckRecordPattern(recordPattern, scrutineeType, coverage, wasFullyCovered);
+                break;
         }
+    }
+
+    private void CheckEnumPattern(EnumPattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        var patternEnumName = pattern.TypeName[(pattern.TypeName.LastIndexOf('.') + 1)..];
+        if (scrutineeType is not EnumType enumType || !string.Equals(enumType.Name, patternEnumName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, pattern.Span, ("found", $"enum {pattern.TypeName}"), ("expected", scrutineeType.ToString()));
+            return;
+        }
+
+        var enumSymbol = FindEnumSymbol(enumType.Name);
+        if (enumSymbol is null || !enumSymbol.Tags.Contains(pattern.MemberName, StringComparer.Ordinal))
+        {
+            Report(
+                ErrorCodes.Type0076,
+                pattern.Span,
+                ("tag", pattern.MemberName),
+                ("enum", enumType.Name),
+                ("available", enumSymbol is null ? string.Empty : string.Join(", ", enumSymbol.Tags)));
+            return;
+        }
+
+        if (wasFullyCovered)
+        {
+            ReportUnreachableArm(pattern.Span, coverage);
+            return;
+        }
+
+        if (!coverage.TryCoverEnum(pattern.MemberName))
+        {
+            Report(ErrorCodes.Type0027, pattern.Span, ("reason", "this pattern is already covered by an earlier arm"));
+        }
+    }
+
+    private void CheckRecordPattern(RecordPattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        if (scrutineeType is not RecordType recordType || !string.Equals(recordType.Name, pattern.TypeName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, pattern.Span, ("found", $"record {pattern.TypeName}"), ("expected", scrutineeType.ToString()));
+            return;
+        }
+
+        var record = FindRecordSymbol(recordType.Name);
+        if (record is null)
+        {
+            Report(ErrorCodes.Type0001, pattern.Span, ("name", recordType.Name));
+            return;
+        }
+
+        foreach (var field in pattern.Fields)
+        {
+            var fieldType = record.Fields.FirstOrDefault(candidate => candidate.Name == field.Name).Type;
+            if (fieldType is null)
+            {
+                Report(
+                    ErrorCodes.Type0009,
+                    field.Span,
+                    ("field", field.Name),
+                    ("type", record.Name),
+                    ("available", string.Join(", ", record.Fields.Select(candidate => candidate.Name))));
+                continue;
+            }
+
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.PatternBinding, false, fieldType, null);
+        }
+
+        RegisterCatchAll(pattern.Span, wasFullyCovered, coverage);
     }
 
     private void RegisterCatchAll(Span patternSpan, bool wasFullyCovered, PatternCoverage coverage)
@@ -388,6 +466,13 @@ internal sealed partial class FileAnalyzer
                 break;
             case ResultPattern { Inner: BindingPattern innerBinding }:
                 DeclareVariable(innerBinding.Name, innerBinding.Span, VariableKind.PatternBinding, false, ErrorType.Instance, null);
+                break;
+            case RecordPattern recordPattern:
+                foreach (var field in recordPattern.Fields)
+                {
+                    DeclareVariable(field.Name, field.NameSpan, VariableKind.PatternBinding, false, ErrorType.Instance, null);
+                }
+
                 break;
         }
     }

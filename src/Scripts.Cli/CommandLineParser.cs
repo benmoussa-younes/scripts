@@ -11,18 +11,22 @@ public static class CommandLineParser
     private const string ErrorsJsonOption = "--errors-json";
     private const string JsonOutOption = "--json-out";
     private const string NoWarningsOption = "--no-warnings";
+    private const string BriefOption = "--brief";
     private const string ModuleOption = "--module";
     private const string FixOption = "--fix";
     private const string NameOption = "--name";
     private const string DenyWarningsOption = "--deny-warnings";
+    private const string ProfileOption = "--profile";
+    private const string EffectsOption = "--effects";
     private const string FormatOption = "--format";
     private const string CheckOption = "--check";
+    private const string CompactOption = "--compact";
     private const string EndOfOptions = "--";
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
 
-    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption];
-    private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, FixOption, ModuleOption];
+    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption];
+    private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption];
     private static readonly string[] ExplainOptions = [JsonOutOption];
 
     public static CommandLineParseResult Parse(IReadOnlyList<string> commandLineArguments)
@@ -53,6 +57,7 @@ public static class CommandLineParser
     {
         var seenOptions = new HashSet<string>(StringComparer.Ordinal);
         string? scriptPath = null;
+        string? policyPath = null;
         var nextPosition = 1;
         while (nextPosition < commandLineArguments.Count && scriptPath is null)
         {
@@ -73,6 +78,21 @@ public static class CommandLineParser
             {
                 // DESIGN §9: `-` is the standard input for run and check only (explain keeps SCRIPTS-CLI-0003).
                 scriptPath = token;
+            }
+            else if (token == ProfileOption && acceptedOptions.Contains(ProfileOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                if (nextPosition == commandLineArguments.Count
+                    || commandLineArguments[nextPosition].StartsWith('-'))
+                {
+                    return Reject(ErrorCodes.Cli0013, ("option", token));
+                }
+
+                policyPath = commandLineArguments[nextPosition++];
             }
             else if (token.StartsWith('-'))
             {
@@ -97,6 +117,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0011);
         }
 
+        if (seenOptions.Contains(EffectsOption) && seenOptions.Contains(ErrorsJsonOption))
+        {
+            return Reject(ErrorCodes.Cli0011);
+        }
+
         if (scriptPath is null)
         {
             return Reject(ErrorCodes.Cli0005, ("command", commandName));
@@ -112,7 +137,7 @@ public static class CommandLineParser
 
         if (commandName == "run")
         {
-            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, trailingArguments);
+            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, trailingArguments);
         }
 
         if (trailingArguments.Count > 0)
@@ -131,7 +156,8 @@ public static class CommandLineParser
         return commandName == "check"
             ? Accept(new CheckCommand(
                 seenOptions.Contains(ErrorsJsonOption), seenOptions.Contains(DenyWarningsOption), scriptPath, standardInput,
-                seenOptions.Contains(FixOption), seenOptions.Contains(ModuleOption)))
+                seenOptions.Contains(FixOption), seenOptions.Contains(ModuleOption), seenOptions.Contains(EffectsOption),
+                seenOptions.Contains(NoWarningsOption), seenOptions.Contains(BriefOption)))
             : Accept(new ExplainCommand(scriptPath, seenOptions.Contains(JsonOutOption)));
     }
 
@@ -143,6 +169,7 @@ public static class CommandLineParser
         HashSet<string> seenOptions,
         string scriptPath,
         bool standardInput,
+        string? policyPath,
         List<string> trailingArguments)
     {
         foreach (var trailingArgument in trailingArguments)
@@ -164,7 +191,9 @@ public static class CommandLineParser
             scriptPath,
             standardInput,
             trailingArguments,
-            seenOptions.Contains(NoWarningsOption)));
+            seenOptions.Contains(NoWarningsOption),
+            policyPath,
+            seenOptions.Contains(BriefOption)));
     }
 
     /// <summary>
@@ -225,6 +254,7 @@ public static class CommandLineParser
     {
         var formatSeen = false;
         var nameSeen = false;
+        var compactSeen = false;
         string? formatValue = null;
         string? nameValue = null;
         var position = 1;
@@ -242,6 +272,17 @@ public static class CommandLineParser
                 if (position < commandLineArguments.Count)
                 {
                     formatValue = commandLineArguments[position++];
+                }
+            }
+            else if (token == CompactOption)
+            {
+                if (!compactSeen)
+                {
+                    compactSeen = true;
+                }
+                else
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
                 }
             }
             else if (token == NameOption)
@@ -264,7 +305,7 @@ public static class CommandLineParser
             }
             else if (token != EndOfOptions && token.StartsWith('-'))
             {
-                return RejectUnacceptedOption(token, "describe", [FormatOption, NameOption]);
+                return RejectUnacceptedOption(token, "describe", [FormatOption, NameOption, CompactOption]);
             }
             else
             {
@@ -273,7 +314,7 @@ public static class CommandLineParser
         }
 
         return formatValue == "json"
-            ? Accept(new DescribeCommand(nameValue))
+            ? Accept(new DescribeCommand(nameValue, compactSeen))
             : Reject(ErrorCodes.Cli0006, ("value", formatValue ?? MissingValueText));
     }
 

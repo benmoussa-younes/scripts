@@ -1,0 +1,5 @@
+let data = filesystem.read_bytes(p"invalid.bin")?
+match data.to_string() {
+    ok(text) => io.write_standard_output_line(text)
+    error(e) => io.write_standard_output_line("error:{e.kind}")
+}

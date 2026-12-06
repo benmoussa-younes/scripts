@@ -111,6 +111,12 @@ internal sealed partial class FileAnalyzer
                 Report(ErrorCodes.Type0059, identifier.Span, ("name", identifier.Name));
                 SilenceArguments(Wrap(call.Arguments));
                 return ErrorType.Instance;
+            case RecordSymbol record:
+                return TypeOfRecordConstruction(call, record);
+            case EnumSymbol item:
+                Report(ErrorCodes.Type0014, identifier.Span, ("type", $"enum {item.Name}"));
+                SilenceArguments(Wrap(call.Arguments));
+                return ErrorType.Instance;
         }
 
         if (StdlibCatalog.FindGlobalFunction(identifier.Name) is { } entry)
@@ -118,6 +124,7 @@ internal sealed partial class FileAnalyzer
             var parsedSignature = SignatureCatalog.Get(entry);
             identifier.ResolvedType = parsedSignature.ToFunctionType();
             call.Target = new CallTarget(CallTargetKind.StdlibFunction, stdlib: entry);
+            effects.Record(entry, call.Arguments);
             var signature = StdlibSignature(entry, parsedSignature);
             if (!TryBindCallArguments(call.Arguments, signature, call.Span, out var bound))
             {
@@ -147,11 +154,28 @@ internal sealed partial class FileAnalyzer
         return ErrorType.Instance;
     }
 
+    private ScriptType TypeOfRecordConstruction(CallExpression call, RecordSymbol record)
+    {
+        var fieldTypes = record.Fields.Select(field => field.Type).ToList();
+        var fieldNames = record.Fields.Select(field => field.Name).ToList();
+        var signature = new CallSignature(
+            record.Name,
+            fieldTypes,
+            fieldNames,
+            new RecordType(record.Name),
+            $"{record.Name}({string.Join(", ", record.Fields.Select(field => $"{field.Name}: {field.Type}"))})");
+        call.Target = new CallTarget(CallTargetKind.RecordConstructor, record: record.Declaration);
+        return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
+            ? CheckSignatureCall(signature, new TypeBindings(), bound, ClosingParenthesisOf(call), call.Span)
+            : ErrorType.Instance;
+    }
+
     private ScriptType TypeOfFunctionValueCall(CallExpression call, ScriptType calleeType, Span calleeSpan, string displayName)
     {
         if (calleeType is FunctionType function)
         {
             call.Target = new CallTarget(CallTargetKind.FunctionValue);
+            effects.MarkUnknown();
             // A function type carries parameter types only: a named call has no published names to bind to.
             var signature = new CallSignature(displayName, function.Parameters, [], function.Return, function.ToString());
             return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
@@ -182,6 +206,20 @@ internal sealed partial class FileAnalyzer
             {
                 return TypeOfStandardModuleCall(call, member, targetIdentifier.Name);
             }
+
+            if (symbol is RecordSymbol record && member.MemberName == "from_json")
+            {
+                var signature = new CallSignature(
+                    record.Name + ".from_json",
+                    [ScriptTypes.String],
+                    ["text"],
+                    new ResultType(new RecordType(record.Name), new NamedType("error")),
+                    record.Name + ".from_json(text: string) -> result<" + record.Name + ", error>");
+                call.Target = new CallTarget(CallTargetKind.RecordFromJson, record: record.Declaration);
+                return TryBindCallArguments(call.Arguments, signature, call.Span, out var bound)
+                    ? CheckSignatureCall(signature, new TypeBindings(), bound, ClosingParenthesisOf(call), call.Span)
+                    : ErrorType.Instance;
+            }
         }
 
         var receiverType = TypeOf(member.Target, null);
@@ -196,11 +234,28 @@ internal sealed partial class FileAnalyzer
             member);
         var (type, target) = ResolveMethodCall(site);
         call.Target = target;
+        if (target?.Stdlib is { } methodEntry)
+        {
+            effects.Record(methodEntry, call.Arguments);
+        }
+
         return type;
     }
 
     private ScriptType TypeOfModuleCall(CallExpression call, MemberAccessExpression member, AliasSymbol alias)
     {
+        if (alias.Info.Records.TryGetValue(member.MemberName, out var record))
+        {
+            if (record.Declaration.Visibility == Visibility.Private)
+            {
+                ReportPrivateMember(member.MemberName, member.MemberSpan, alias);
+                SilenceArguments(Wrap(call.Arguments));
+                return ErrorType.Instance;
+            }
+
+            return TypeOfRecordConstruction(call, record);
+        }
+
         if (alias.Info.Functions.TryGetValue(member.MemberName, out var function))
         {
             if (function.Declaration.Visibility == Visibility.Private)
@@ -255,6 +310,7 @@ internal sealed partial class FileAnalyzer
         var parsedSignature = SignatureCatalog.Get(entry);
         member.ResolvedType = parsedSignature.ToFunctionType();
         call.Target = new CallTarget(CallTargetKind.StdlibFunction, stdlib: entry);
+        effects.Record(entry, call.Arguments);
         var signature = StdlibSignature(entry, parsedSignature);
         if (!TryBindCallArguments(call.Arguments, signature, call.Span, out var bound))
         {

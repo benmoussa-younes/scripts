@@ -143,6 +143,15 @@ public static class ProgramExplainer
                 case FunctionDeclaration function:
                     ExplainFunction(function, depth);
                     break;
+                case DestructuringLetStatement destructuring:
+                    Emit(depth, "let", "destructures " + Describe(destructuring.Initializer), destructuring.Span);
+                    break;
+                case RecordDeclaration record:
+                    Emit(depth, "record", "declares the record `" + record.Name + "` with " + record.Fields.Count + " field(s)", record.Span);
+                    break;
+                case EnumDeclaration item:
+                    Emit(depth, "enum", "declares the enum `" + item.Name + "` with " + item.Members.Count + " tag(s)", item.Span);
+                    break;
                 default:
                     Emit(depth, "expression", "statement", statement.Span);
                     break;
@@ -310,6 +319,7 @@ public static class ProgramExplainer
             ErrorConstructorExpression errorConstructor => "a constructed error (" + Describe(errorConstructor.Kind) + ")",
             MatchExpression match => "a `match` on " + Describe(match.Scrutinee),
             LambdaExpression => "a lambda",
+            BlockExpression => "a block",
             _ => "an expression",
         };
 

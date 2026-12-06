@@ -1,0 +1,40 @@
+record Service {
+    name: string,
+    port: integer
+}
+
+enum Health {
+    healthy,
+    degraded,
+    down
+}
+
+let service = Service(name = "api", port = 8080)
+io.write_standard_output_line("{service.name}:{service.port}")
+let health = Health.degraded
+let label = match health {
+    Health.healthy => "ok"
+    Health.degraded => "slow"
+    Health.down => "down"
+}
+io.write_standard_output_line(label)
+let equal = service == Service(name = "api", port = 8080)
+io.write_standard_output_line("{equal}")
+let encoded = json.encode(service)?
+io.write_standard_output_line(encoded)
+let described = match service {
+    Service { name, port } => "{name} at {port}"
+}
+io.write_standard_output_line(described)
+io.write_standard_output_line("health={health}")
+record Config { name: string, port: integer, tags: list<string> }
+let config = Config(name = "web", port = 443, tags = ["a", "b"])
+let config_text = json.encode(config)?
+let decoded = Config.from_json(config_text)?
+io.write_standard_output_line("{decoded.name}:{decoded.port}:{decoded.tags[0]}")
+match Config.from_json(json.encode({"name": json.from_string("web")})?) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(e) => io.write_standard_output_line("missing:{e.kind}")
+}
+let health_json = json.encode(health)?
+io.write_standard_output_line(health_json)

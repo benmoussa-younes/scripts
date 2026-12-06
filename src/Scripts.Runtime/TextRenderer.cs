@@ -12,6 +12,7 @@ public static class TextRenderer
         IntegerValue integer => integer.Number.ToString(CultureInfo.InvariantCulture),
         FloatValue number => FloatFormatter.Render(number.Number),
         BooleanValue boolean => boolean.Flag ? "true" : "false",
+        EnumValue item => item.MemberName,
         _ => throw new ArgumentException($"type not interpolable: {value.GetType().Name}", nameof(value)),
     };
 }

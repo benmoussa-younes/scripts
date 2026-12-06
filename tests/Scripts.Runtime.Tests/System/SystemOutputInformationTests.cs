@@ -271,7 +271,7 @@ public sealed class SystemCoverageTests
         "process.pipeline_to_file_overwrite",
         "time.unix_seconds", "time.monotonic_milliseconds", "time.sleep_milliseconds", "time.to_utc_iso8601", "time.to_local_iso8601", "time.parse_iso8601",
         "random.bytes_hex", "random.bytes_base64", "random.integer_below",
-        "filesystem.read_file", "filesystem.read_file_no_follow", "filesystem.for_each_line", "filesystem.read_file_bounded", "filesystem.write_file_overwrite",
+        "filesystem.read_file", "filesystem.read_bytes", "filesystem.write_bytes", "filesystem.read_file_no_follow", "filesystem.for_each_line", "filesystem.read_file_bounded", "filesystem.write_file_overwrite",
         "filesystem.write_file_overwrite_atomically", "filesystem.append_file", "filesystem.path_exists",
         "filesystem.get_path_status", "filesystem.get_file_system_status", "filesystem.remove_file", "filesystem.remove_empty_directory",
         "filesystem.remove_directory_tree", "filesystem.make_directory", "filesystem.make_directory_with_permissions", "filesystem.make_directory_tree",

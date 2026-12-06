@@ -1,0 +1,4 @@
+record Service { name: string, port: integer }
+let service = Service(name = "api", port = 8080)
+let Service { name, port } = service
+io.write_standard_output_line("{name}/{port}")

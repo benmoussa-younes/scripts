@@ -51,6 +51,16 @@ internal sealed partial class FileAnalyzer
                 Report(ErrorCodes.Type0034, named.Span, ("context", ""));
                 return ErrorType.Instance;
             default:
+                if (FindSymbol(named.Name) is RecordSymbol record)
+                {
+                    return HasTypeArgumentCount(named, 0, named.Name) ? new RecordType(record.Name) : ResolveArgumentsForErrors(named);
+                }
+
+                if (FindSymbol(named.Name) is EnumSymbol item)
+                {
+                    return HasTypeArgumentCount(named, 0, named.Name) ? new EnumType(item.Name) : ResolveArgumentsForErrors(named);
+                }
+
                 if (ScriptTypes.IsPrimitiveName(named.Name) || ScriptTypes.IsNominalTypeName(named.Name))
                 {
                     return HasTypeArgumentCount(named, 0, named.Name)

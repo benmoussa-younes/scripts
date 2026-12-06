@@ -1,0 +1,7 @@
+let mutable items: list<string> = []
+let mutable i = 0
+while i < 100000 {
+    items.append("value{i}")
+    i += 1
+}
+io.write_standard_output_line("{items.length()}")

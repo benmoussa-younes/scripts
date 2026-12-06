@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.3.3-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.3.3)
+[![Release](https://img.shields.io/badge/release-0.4.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.4.0)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -22,6 +22,10 @@ no build step for the script.
   parallelism, each with typed errors.
 - **One binary, no runtime.** The Native AOT executable links only against
   libc and libm.
+- **A capability profile for untrusted scripts.** `scripts run --profile
+  policy.json` enforces a JSON policy with Landlock filesystem and execution
+  rules, seccomp, rlimits and an environment allowlist; it fails closed when
+  the kernel cannot enforce the policy.
 - **A language description for machines.** `scripts describe --format json` is
   the authoritative reference, for tools and agents as well as humans.
 
@@ -37,7 +41,7 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0 and 0.3.3 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3 and 0.4.0 have none, and the release workflow
 produces none.
 
 Origin rests on two facts. `v0.3.3` is the first release signed with the
@@ -65,15 +69,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.3.3_amd64.deb
+sudo apt install ./scripts_0.4.0_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.3.3_linux-x64.tar.gz
-sudo install -m 755 scripts-0.3.3/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.4.0_linux-x64.tar.gz
+sudo install -m 755 scripts-0.4.0/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -144,7 +148,7 @@ io.write_standard_output_line(outcome.standard_output)
 
 ## Project status
 
-Scripts 0.3.3 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.4.0 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.
@@ -193,6 +197,8 @@ filesystem corpus is generated at test time.
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): how the repository is built, tested and released.
+- [`docs/policy.md`](docs/policy.md): the capability policy schema and its limits.
+- [`docs/agents.md`](docs/agents.md): the compact guide for agent-generated scripts.
 - [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
 - `scripts describe --format json`: the complete language and standard library.
 - `scripts explain <file>`: an explanation of one script.

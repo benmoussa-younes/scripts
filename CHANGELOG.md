@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- `scripts run --profile FILE`: a JSON capability policy enforced with
+  Landlock filesystem and execution rules, a seccomp network/syscall filter,
+  rlimits and an environment allowlist. A run under a profile fails closed
+  with `SCRIPTS-RUNTIME-0023` when the policy or the kernel cannot enforce it.
+- `scripts check --effects`: a JSON manifest of the transitive standard-library
+  effects, literal programs and literal paths of a script.
+- `scripts describe --format json --compact`: a compact, filtered language
+  reference with signatures, summaries, effects and risk flags, without
+  examples, grammar or the error table. One function is under 500 bytes.
+- `--brief` on `check` and `run`: one header line per human diagnostic plus an
+  optional suggestion line, without the source frame or cause paragraph.
+- `check --no-warnings` hides the human warning block; the JSON documents keep
+  the warnings, and `--deny-warnings` still prints the denied warning.
+- Block lambda bodies: `(x: T) => { statements; value }` in every callback
+  position, with the last expression as the value. `return` and `?` remain
+  forbidden inside a lambda; the block's value is its last line.
+- `record` declarations: immutable product values with named fields,
+  named construction, field access, structural equality and JSON encoding.
+- Nullary `enum` declarations: `Type.tag` values, enum patterns and
+  exhaustive `match` coverage.
+- Record patterns: `Service { name, port }` binds the named fields in a `match`.
+- `Service.from_json(text)`: decodes a JSON object into a record with primitive,
+  list, string-keyed map and nested record/enum fields; missing or mistyped
+  fields return `error(invalid_format)`. `let` record destructuring is also
+  supported.
+- `bytes`: an immutable binary value with `length`, `get_at_index`, `slice`,
+  strict UTF-8 `to_string`, `to_hex`, `sha256`, `hmac_sha256`,
+  `constant_time_equal` and `string.to_bytes`, plus `filesystem.read_bytes` and
+  `filesystem.write_bytes`. There is no bytes literal; binary data is created
+  from text or read from a file.
+- Module-qualified enum values and patterns (`lib.Health.healthy`).
+- A doctest gate runs every catalogue example against the published binary.
+- `docs/agents.md`, a compact guide for agent-generated scripts.
+- The policy `audit` field writes JSONL events for policy start, process
+  allow/deny and environment deny.
+- End-to-end policy tests for workspace read/write, `sh` denial, symlink
+  programs, environment filtering, `/proc/self` denial, metadata writes and
+  JSON policy failures.
+
+### Changed
+
+- Tight loops, calls and `for` loops are faster: identifiers resolve through
+  frame slots, file-level calls skip the scope walk, and the interpreter keeps
+  its run state ready. `tools/scripts/binaries/gate --bench` compares ten pinned
+  workloads against `dd2a56f`.
+- `process.allow` is an exact canonical path; a symbolic link is resolved
+  before the allowlist check, and `filesystem.execute` names executable files
+  (their ELF interpreter is added automatically).
+- A policy write path containing a symbolic link is refused.
+- `filesystem.execute` directories are refused; exact files keep the
+  authority boundary rather than granting a whole directory.
+
 ## [0.3.3] - 2026-12-04
 
 ### Changed
@@ -210,7 +266,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/benmoussa-younes/scripts/compare/v0.3.2...v0.3.3
 [0.3.0]: https://github.com/benmoussa-younes/scripts/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/benmoussa-younes/scripts/compare/v0.2.1...v0.2.2

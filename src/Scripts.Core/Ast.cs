@@ -1,5 +1,14 @@
 namespace Scripts.Core;
 
+public static class SlotEncoding
+{
+    public const int None = -1;
+
+    public static int Pack(int slot, int depth) => depth == 0 ? slot : -slot - 2;
+
+    public static int SlotOf(int packed) => -packed - 2;
+}
+
 public enum Visibility
 {
     None,
@@ -49,6 +58,12 @@ public enum CallTargetKind
     /// <summary>Variable, parameter or call result of function type: evaluate the callee expression.</summary>
     FunctionValue,
 
+    /// <summary>Constructor of a user record; Record is set.</summary>
+    RecordConstructor,
+
+    /// <summary>Service.from_json(text); Record is set.</summary>
+    RecordFromJson,
+
     /// <summary>Global stdlib function or module stdlib function (environment.x, path.x); Stdlib is set.</summary>
     StdlibFunction,
 
@@ -64,7 +79,8 @@ public sealed class CallTarget(
     CallTargetKind kind,
     StdlibEntry? stdlib = null,
     FunctionDeclaration? declaration = null,
-    string? moduleAlias = null)
+    string? moduleAlias = null,
+    RecordDeclaration? record = null)
 {
     public CallTargetKind Kind { get; } = kind;
 
@@ -74,6 +90,8 @@ public sealed class CallTarget(
 
     public string? ModuleAlias { get; } = moduleAlias;
 
+    public RecordDeclaration? Record { get; } = record;
+
     public override string ToString() => $"{Kind}:{Stdlib?.QualifiedName ?? Declaration?.Name ?? string.Empty}";
 }
 
@@ -81,6 +99,8 @@ public enum MemberAccessKind
 {
     Unresolved,
     RecordField,
+    EnumMember,
+    EnumType,
     ModuleConstant,
 }
 
@@ -124,7 +144,12 @@ public sealed record InterpolatedString(Span Span, IReadOnlyList<StringPart> Par
 /// <summary>p"..." literal; Parts has one TextPart when there is no interpolation.</summary>
 public sealed record PathLiteral(Span Span, IReadOnlyList<StringPart> Parts) : Expression(Span);
 
-public sealed record IdentifierExpression(Span Span, string Name) : Expression(Span);
+public sealed record IdentifierExpression(Span Span, string Name) : Expression(Span)
+{
+    public int Slot { get; set; } = SlotEncoding.None;
+
+    public int Depth { get; set; }
+}
 
 public sealed record ListLiteral(Span Span, IReadOnlyList<Expression> Elements) : Expression(Span);
 
@@ -153,8 +178,10 @@ public sealed record CallExpression(Span Span, Expression Callee, IReadOnlyList<
 
 public sealed record MemberAccessExpression(Span Span, Expression Target, string MemberName, Span MemberSpan) : Expression(Span)
 {
-    /// <summary>Filled in by the checker: record field read or module constant read (alias.CONSTANT).</summary>
+    /// <summary>Filled in by the checker: record field read, enum member or module constant read (alias.CONSTANT).</summary>
     public MemberAccessKind AccessKind { get; set; }
+
+    public string? EnumTypeName { get; set; }
 
     /// <summary>The imported module's constant declaration when AccessKind is ModuleConstant.</summary>
     public LetStatement? ConstantDeclaration { get; set; }
@@ -165,9 +192,14 @@ public sealed record IndexExpression(Span Span, Expression Target, Expression In
 /// <summary>Postfix ? operator.</summary>
 public sealed record PropagateExpression(Span Span, Expression Operand) : Expression(Span);
 
-public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span);
+public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span)
+{
+    public int Slot { get; set; } = SlotEncoding.None;
+}
 
 public sealed record LambdaExpression(Span Span, IReadOnlyList<LambdaParameter> Parameters, Expression Body) : Expression(Span);
+
+public sealed record BlockExpression(Span Span, BlockStatement Body) : Expression(Span);
 
 /// <summary>ok(value) or ok() (Value null, only valid for result&lt;unit, E&gt;).</summary>
 public sealed record OkExpression(Span Span, Expression? Value) : Expression(Span);
@@ -199,11 +231,37 @@ public sealed record AlternativePattern(Span Span, IReadOnlyList<Pattern> Altern
 /// <summary>ok(x) or error(x); Inner is WildcardPattern or BindingPattern.</summary>
 public sealed record ResultPattern(Span Span, bool IsOk, Pattern Inner) : Pattern(Span);
 
+public sealed record EnumPattern(Span Span, string TypeName, string MemberName) : Pattern(Span);
+
+public sealed record RecordPatternField(Span Span, string Name, Span NameSpan) : Node(Span);
+
+public sealed record RecordPattern(Span Span, string TypeName, IReadOnlyList<RecordPatternField> Fields) : Pattern(Span);
+
 // ---------------------------------------------------------------- statements
 
 public abstract record Statement(Span Span) : Node(Span);
 
-public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statements) : Statement(Span);
+public sealed record BlockStatement(Span Span, IReadOnlyList<Statement> Statements) : Statement(Span)
+{
+    public bool IntroducesBinding()
+    {
+        var statements = Statements;
+        for (var position = 0; position < statements.Count; position++)
+        {
+            if (statements[position] is FunctionDeclaration)
+            {
+                return true;
+            }
+
+            if (statements[position] is LetStatement { Name: not "_" })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
 
 /// <summary>Name is "_" for a discard binding; MutableSpan is the `mutable` keyword (null when IsMutable is false).</summary>
 public sealed record LetStatement(
@@ -218,6 +276,8 @@ public sealed record LetStatement(
 {
     /// <summary>Filled in by the checker: immutable top-level let with a constant initializer (DESIGN 4.4).</summary>
     public bool IsConstant { get; set; }
+
+    public int Slot { get; set; } = SlotEncoding.None;
 }
 
 /// <summary>target[index]...[index] op= value; Indexes is empty for a plain variable target.</summary>
@@ -228,7 +288,12 @@ public sealed record AssignmentStatement(
     IReadOnlyList<Expression> Indexes,
     AssignOperator Operator,
     Expression Value,
-    Span OperatorSpan) : Statement(Span);
+    Span OperatorSpan) : Statement(Span)
+{
+    public int Slot { get; set; } = SlotEncoding.None;
+
+    public int Depth { get; set; }
+}
 
 public sealed record IfBranch(Span Span, Expression Condition, BlockStatement Body) : Node(Span);
 
@@ -236,7 +301,10 @@ public sealed record IfStatement(Span Span, IReadOnlyList<IfBranch> Branches, Bl
 
 public sealed record WhileStatement(Span Span, Expression Condition, BlockStatement Body) : Statement(Span);
 
-public sealed record ForStatement(Span Span, string VariableName, Span VariableSpan, Expression Iterable, BlockStatement Body) : Statement(Span);
+public sealed record ForStatement(Span Span, string VariableName, Span VariableSpan, Expression Iterable, BlockStatement Body) : Statement(Span)
+{
+    public int VariableSlot { get; set; } = SlotEncoding.None;
+}
 
 public sealed record ReturnStatement(Span Span, Expression? Value) : Statement(Span);
 
@@ -244,7 +312,10 @@ public sealed record BreakStatement(Span Span) : Statement(Span);
 
 public sealed record ContinueStatement(Span Span) : Statement(Span);
 
-public sealed record Parameter(Span Span, string Name, TypeSyntax Type) : Node(Span);
+public sealed record Parameter(Span Span, string Name, TypeSyntax Type) : Node(Span)
+{
+    public int Slot { get; set; } = SlotEncoding.None;
+}
 
 public sealed record FunctionDeclaration(
     Span Span,
@@ -254,6 +325,29 @@ public sealed record FunctionDeclaration(
     IReadOnlyList<Parameter> Parameters,
     TypeSyntax? ReturnType,
     BlockStatement Body) : Statement(Span);
+
+public sealed record RecordField(Span Span, string Name, Span NameSpan, TypeSyntax Type) : Node(Span);
+
+public sealed record RecordDeclaration(
+    Span Span,
+    Visibility Visibility,
+    string Name,
+    Span NameSpan,
+    IReadOnlyList<RecordField> Fields) : Statement(Span)
+{
+    public IReadOnlyList<ScriptType>? ResolvedFieldTypes { get; set; }
+}
+
+public sealed record EnumMember(Span Span, string Name, Span NameSpan) : Node(Span);
+
+public sealed record EnumDeclaration(
+    Span Span,
+    Visibility Visibility,
+    string Name,
+    Span NameSpan,
+    IReadOnlyList<EnumMember> Members) : Statement(Span);
+
+public sealed record DestructuringLetStatement(Span Span, Visibility Visibility, RecordPattern Pattern, Expression Initializer) : Statement(Span);
 
 public sealed record ExpressionStatement(Span Span, Expression Expression) : Statement(Span);
 

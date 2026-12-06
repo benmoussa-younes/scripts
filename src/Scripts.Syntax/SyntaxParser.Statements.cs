@@ -102,6 +102,10 @@ internal sealed partial class SyntaxParser
                 return ParseLet(first.Start, visibility);
             case TokenKind.Function:
                 return ParseFunction(first.Start, visibility);
+            case TokenKind.Record:
+                return ParseRecord(first.Start, visibility, isTopLevel);
+            case TokenKind.Enum:
+                return ParseEnum(first.Start, visibility, isTopLevel);
             case TokenKind.If:
                 return ParseIf();
             case TokenKind.While:
@@ -142,7 +146,7 @@ internal sealed partial class SyntaxParser
             }
 
             Advance();
-            if (Current.Kind is not TokenKind.Let and not TokenKind.Function)
+            if (Current.Kind is not TokenKind.Let and not TokenKind.Function and not TokenKind.Record and not TokenKind.Enum)
             {
                 throw ErrorAt(ErrorCodes.Parse0049, first, ("visibility", first.Text));
             }
@@ -151,7 +155,7 @@ internal sealed partial class SyntaxParser
         }
 
         // A module declaration without `public` is private; a script declaration has no visibility.
-        return isModule && isTopLevel && first.Kind is TokenKind.Let or TokenKind.Function
+        return isModule && isTopLevel && first.Kind is TokenKind.Let or TokenKind.Function or TokenKind.Record or TokenKind.Enum
             ? Visibility.Private
             : Visibility.None;
     }
@@ -175,13 +179,21 @@ internal sealed partial class SyntaxParser
         }
     }
 
-    private LetStatement ParseLet(int start, Visibility visibility)
+    private Statement ParseLet(int start, Visibility visibility)
     {
         Advance();
         Span? mutableSpan = null;
         if (Current.Kind == TokenKind.Mutable)
         {
             mutableSpan = SpanOf(Advance());
+        }
+
+        if (Current.Kind == TokenKind.Identifier && Fetch(position + 1).Kind == TokenKind.LeftBrace)
+        {
+            var pattern = ParseRecordPattern(Current);
+            Expect(TokenKind.Equal, "`=`");
+            var destructured = ParseExpression();
+            return new DestructuringLetStatement(SpanFrom(start), visibility, pattern, destructured);
         }
 
         var (name, nameSpan) = ExpectName(allowWildcard: true);
@@ -249,6 +261,80 @@ internal sealed partial class SyntaxParser
 
         var body = ParseBlock("function");
         return new FunctionDeclaration(SpanFrom(start), visibility, name, nameSpan, parameters, returnType, body);
+    }
+
+    private RecordDeclaration ParseRecord(int start, Visibility visibility, bool isTopLevel)
+    {
+        if (!isTopLevel)
+        {
+            throw Unexpected(Current, "a record declaration only at the top level");
+        }
+
+        Advance();
+        var (name, nameSpan) = ExpectName(allowWildcard: false);
+        Expect(TokenKind.LeftBrace, "`{`");
+        SkipNewLines();
+        var fields = new List<RecordField>();
+        while (Current.Kind != TokenKind.RightBrace)
+        {
+            var fieldStart = Current.Start;
+            var (fieldName, fieldNameSpan) = ExpectName(allowWildcard: false);
+            Expect(TokenKind.Colon, "`:`");
+            var fieldType = ParseType();
+            fields.Add(new RecordField(SpanFrom(fieldStart), fieldName, fieldNameSpan, fieldType));
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance();
+                SkipNewLines();
+            }
+            else if (Current.Kind == TokenKind.NewLine)
+            {
+                SkipNewLines();
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        Expect(TokenKind.RightBrace, "`}`");
+        return new RecordDeclaration(SpanFrom(start), visibility, name, nameSpan, fields);
+    }
+
+    private EnumDeclaration ParseEnum(int start, Visibility visibility, bool isTopLevel)
+    {
+        if (!isTopLevel)
+        {
+            throw Unexpected(Current, "an enum declaration only at the top level");
+        }
+
+        Advance();
+        var (name, nameSpan) = ExpectName(allowWildcard: false);
+        Expect(TokenKind.LeftBrace, "`{`");
+        SkipNewLines();
+        var members = new List<EnumMember>();
+        while (Current.Kind != TokenKind.RightBrace)
+        {
+            var memberStart = Current.Start;
+            var (memberName, memberNameSpan) = ExpectName(allowWildcard: false);
+            members.Add(new EnumMember(SpanFrom(memberStart), memberName, memberNameSpan));
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance();
+                SkipNewLines();
+            }
+            else if (Current.Kind == TokenKind.NewLine)
+            {
+                SkipNewLines();
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        Expect(TokenKind.RightBrace, "`}`");
+        return new EnumDeclaration(SpanFrom(start), visibility, name, nameSpan, members);
     }
 
     private Parameter ParseParameter()

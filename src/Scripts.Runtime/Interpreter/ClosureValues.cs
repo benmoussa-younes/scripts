@@ -3,9 +3,11 @@ using Scripts.Core;
 namespace Scripts.Runtime.Interpreter;
 
 /// <summary>Declared function (top-level or nested) together with the scope it closes over.</summary>
-internal sealed class UserFunctionValue(string name, IReadOnlyList<Parameter> parameters, BlockStatement body, Scope closureScope) : FunctionValue
+internal sealed class UserFunctionValue(string name, IReadOnlyList<Parameter> parameters, BlockStatement body, Scope closureScope, FunctionDeclaration declaration) : FunctionValue
 {
     public string Name { get; } = name;
+
+    public FunctionDeclaration Declaration { get; } = declaration;
 
     public IReadOnlyList<Parameter> Parameters { get; } = parameters;
 

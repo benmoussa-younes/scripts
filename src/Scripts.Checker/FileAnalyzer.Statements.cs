@@ -27,10 +27,13 @@ internal sealed partial class FileAnalyzer
         return overallFlow;
     }
 
-    private Flow CheckBlock(BlockStatement block)
+    private Flow CheckBlock(BlockStatement block, SlotFrame? frame = null, bool reusesEmptyScope = true)
     {
         var enclosingScope = currentScope;
-        currentScope = new Scope(enclosingScope);
+        var blockFrame = frame ?? (block.IntroducesBinding()
+            ? new SlotFrame(enclosingScope.Frame)
+            : (reusesEmptyScope ? enclosingScope.Frame : null));
+        currentScope = new Scope(enclosingScope) { Frame = blockFrame };
         MarkPendingDeclarations(block.Statements, includeFunctions: true);
         var flow = CheckStatementList(block.Statements, isFileLevel: false);
         currentScope = enclosingScope;
@@ -66,10 +69,71 @@ internal sealed partial class FileAnalyzer
             case FunctionDeclaration function:
                 CheckFunctionStatement(function, isFileLevel);
                 return Flow.Continues;
+            case DestructuringLetStatement destructuring:
+                CheckDestructuringLet(destructuring);
+                return Flow.Continues;
             case ExpressionStatement expressionStatement:
                 return CheckExpressionStatement(expressionStatement);
             default:
                 return Flow.Continues;
+        }
+    }
+
+    private void CheckDestructuringLet(DestructuringLetStatement statement)
+    {
+        var initializerType = TypeOf(statement.Initializer, null);
+        if (initializerType is ErrorType)
+        {
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        if (initializerType is not RecordType recordType)
+        {
+            Report(ErrorCodes.Type0025, statement.Pattern.Span, ("found", $"record {statement.Pattern.TypeName}"), ("expected", initializerType.ToString()));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        if (!string.Equals(recordType.Name, statement.Pattern.TypeName, StringComparison.Ordinal))
+        {
+            Report(ErrorCodes.Type0025, statement.Pattern.Span, ("found", $"record {statement.Pattern.TypeName}"), ("expected", recordType.ToString()));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        var record = FindRecordSymbol(recordType.Name);
+        if (record is null)
+        {
+            Report(ErrorCodes.Type0001, statement.Pattern.Span, ("name", recordType.Name));
+            DeclareErrorBindings(statement.Pattern);
+            return;
+        }
+
+        foreach (var field in statement.Pattern.Fields)
+        {
+            var fieldType = record.Fields.FirstOrDefault(candidate => candidate.Name == field.Name).Type;
+            if (fieldType is null)
+            {
+                Report(
+                    ErrorCodes.Type0009,
+                    field.Span,
+                    ("field", field.Name),
+                    ("type", record.Name),
+                    ("available", string.Join(", ", record.Fields.Select(candidate => candidate.Name))));
+                DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, ErrorType.Instance, null);
+                continue;
+            }
+
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, fieldType, null);
+        }
+    }
+
+    private void DeclareErrorBindings(RecordPattern pattern)
+    {
+        foreach (var field in pattern.Fields)
+        {
+            DeclareVariable(field.Name, field.NameSpan, VariableKind.LocalVariable, false, ErrorType.Instance, null);
         }
     }
 
@@ -254,6 +318,16 @@ internal sealed partial class FileAnalyzer
             case VariableSymbol variable:
                 isMutable = variable.IsMutable;
                 variable.IsWritten = true;
+                if (variable.Slot >= 0)
+                {
+                    var depth = DepthBetween(currentScope.Frame, variable.Frame);
+                    if (depth >= 0)
+                    {
+                        assignment.Slot = SlotEncoding.Pack(variable.Slot, depth);
+                        assignment.Depth = depth;
+                    }
+                }
+
                 if (!variable.IsMutable)
                 {
                     Report(ErrorCodes.Type0039, assignment.TargetSpan, ("name", variable.Name));
@@ -332,10 +406,19 @@ internal sealed partial class FileAnalyzer
         }
 
         var enclosingScope = currentScope;
-        currentScope = new Scope(enclosingScope);
-        DeclareVariable(forStatement.VariableName, forStatement.VariableSpan, VariableKind.ForVariable, false, elementType, null);
+        var bindsVariable = forStatement.VariableName != "_";
+        var frame = bindsVariable || forStatement.Body.IntroducesBinding()
+            ? new SlotFrame(enclosingScope.Frame)
+            : enclosingScope.Frame;
+        currentScope = new Scope(enclosingScope) { Frame = frame };
+        var variable = DeclareVariable(forStatement.VariableName, forStatement.VariableSpan, VariableKind.ForVariable, false, elementType, null);
+        if (variable is not null && variable.Slot >= 0)
+        {
+            forStatement.VariableSlot = variable.Slot;
+        }
+
         loopStack.Add(new LoopContext(forStatement.Body.Span));
-        CheckBlock(forStatement.Body);
+        CheckBlock(forStatement.Body, frame);
         loopStack.RemoveAt(loopStack.Count - 1);
         currentScope = enclosingScope;
     }
@@ -455,7 +538,7 @@ internal sealed partial class FileAnalyzer
         var savedLoops = loopStack;
         var savedLambdaDepth = lambdaDepth;
         var savedTopLevelName = enclosingTopLevelFunctionName;
-        currentScope = new Scope(parentScope);
+        currentScope = new Scope(parentScope) { Frame = new SlotFrame(parentScope.Frame) };
         currentFunction = new FunctionContext(declaration.Name, symbol.ReturnType);
         loopStack = [];
         lambdaDepth = 0;
@@ -465,7 +548,7 @@ internal sealed partial class FileAnalyzer
         }
 
         DeclareParameters(symbol);
-        var flow = CheckBlock(declaration.Body);
+        var flow = CheckBlock(declaration.Body, currentScope.Frame);
         if (!flow.Diverges && !TypeRelations.IsUnit(symbol.ReturnType) && symbol.ReturnType is not ErrorType)
         {
             Report(ErrorCodes.Type0052, declaration.NameSpan, ("function", declaration.Name), ("expected", symbol.ReturnType.ToString()));
@@ -493,7 +576,11 @@ internal sealed partial class FileAnalyzer
             }
 
             firstSpans[parameter.Name] = nameSpan;
-            DeclareVariable(parameter.Name, nameSpan, VariableKind.Parameter, false, symbol.ParameterTypes[position], null);
+            var declared = DeclareVariable(parameter.Name, nameSpan, VariableKind.Parameter, false, symbol.ParameterTypes[position], null);
+            if (declared is not null && declared.Slot >= 0)
+            {
+                parameter.Slot = declared.Slot;
+            }
         }
     }
 }

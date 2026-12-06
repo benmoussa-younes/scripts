@@ -130,6 +130,16 @@ internal sealed partial class SyntaxParser
         switch (token.Kind)
         {
             case TokenKind.Identifier:
+                if (Fetch(position + 1).Kind == TokenKind.Dot)
+                {
+                    return ParseEnumPattern(token);
+                }
+
+                if (Fetch(position + 1).Kind == TokenKind.LeftBrace)
+                {
+                    return ParseRecordPattern(token);
+                }
+
                 return ParseNamePattern(token);
             case TokenKind.Integer:
                 Advance();
@@ -149,6 +159,51 @@ internal sealed partial class SyntaxParser
                     ? ErrorAt(ErrorCodes.Parse0025, token, ("keyword", token.Text))
                     : Unexpected(token, "a pattern");
         }
+    }
+
+    private RecordPattern ParseRecordPattern(Token typeToken)
+    {
+        Advance();
+        Expect(TokenKind.LeftBrace, "`{`");
+        SkipNewLines();
+        var fields = new List<RecordPatternField>();
+        while (Current.Kind != TokenKind.RightBrace)
+        {
+            var fieldStart = Current.Start;
+            var (name, nameSpan) = ExpectName(allowWildcard: false);
+            fields.Add(new RecordPatternField(SpanFrom(fieldStart), name, nameSpan));
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance();
+                SkipNewLines();
+            }
+            else if (Current.Kind == TokenKind.NewLine)
+            {
+                SkipNewLines();
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        Expect(TokenKind.RightBrace, "`}`");
+        return new RecordPattern(SpanFrom(typeToken.Start), typeToken.Text, fields);
+    }
+
+    private EnumPattern ParseEnumPattern(Token typeToken)
+    {
+        Advance();
+        Advance();
+        var (secondName, _) = ExpectName(allowWildcard: false);
+        if (Current.Kind == TokenKind.Dot)
+        {
+            Advance();
+            var (memberName, _) = ExpectName(allowWildcard: false);
+            return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text + "." + secondName, memberName);
+        }
+
+        return new EnumPattern(SpanFrom(typeToken.Start), typeToken.Text, secondName);
     }
 
     private Pattern ParseNamePattern(Token token)

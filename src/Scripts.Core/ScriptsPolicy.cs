@@ -1,0 +1,534 @@
+using System.Text.Json;
+
+namespace Scripts.Core;
+
+public sealed record PolicyLimits(long CpuSeconds, long FileSizeBytes, long OpenFiles, long Processes)
+{
+    public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096);
+}
+
+public sealed class ScriptsPolicy
+{
+    private static readonly string[] DefaultEnvironment = ["PATH", "HOME", "LANG", "LC_ALL", "TZ"];
+    private static readonly string[] TopLevelKeys = ["schema_version", "filesystem", "process", "environment", "network", "limits", "audit"];
+    private static readonly string[] FilesystemKeys = ["read", "write", "execute"];
+    private static readonly string[] ProcessKeys = ["allow"];
+    private static readonly string[] EnvironmentKeys = ["allow"];
+    private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes"];
+
+    private readonly HashSet<string> readPaths = new(StringComparer.Ordinal);
+    private readonly HashSet<string> writePaths = new(StringComparer.Ordinal);
+    private readonly HashSet<string> executePaths = new(StringComparer.Ordinal);
+    private readonly HashSet<string> allowedPrograms = new(StringComparer.Ordinal);
+    private readonly HashSet<string> allowedEnvironment = new(StringComparer.Ordinal);
+
+    private ScriptsPolicy(string policyPath, string workspace)
+    {
+        PolicyPath = policyPath;
+        Workspace = workspace;
+    }
+
+    public string PolicyPath { get; }
+
+    public string Workspace { get; }
+
+    public IReadOnlyCollection<string> ReadPaths => readPaths;
+
+    public IReadOnlyCollection<string> WritePaths => writePaths;
+
+    public IReadOnlyCollection<string> ExecutePaths => executePaths;
+
+    public IReadOnlyCollection<string> AllowedPrograms => allowedPrograms;
+
+    public IReadOnlySet<string> AllowedEnvironment => allowedEnvironment;
+
+    public bool Network { get; private set; }
+
+    public PolicyLimits Limits { get; private set; } = PolicyLimits.Default;
+
+    public string? AuditPath { get; private set; }
+
+    public bool AllowsProgram(string resolvedPath) =>
+        allowedPrograms.Contains(CanonicalProgramPath(resolvedPath));
+
+    public bool AllowsEnvironment(string name) => allowedEnvironment.Contains(name);
+
+    public bool AllowsReadPath(string path, bool followLinks)
+    {
+        var fullPath = Path.GetFullPath(path);
+        if (followLinks)
+        {
+            fullPath = CanonicalProgramPath(fullPath);
+        }
+
+        foreach (var root in readPaths.Concat(writePaths))
+        {
+            if (fullPath == root || fullPath.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool AllowsWritePath(string path, bool followLinks)
+    {
+        var fullPath = Path.GetFullPath(path);
+        if (followLinks)
+        {
+            fullPath = CanonicalProgramPath(fullPath);
+        }
+
+        foreach (var root in writePaths)
+        {
+            if (fullPath == root || fullPath.StartsWith(root.TrimEnd('/') + "/", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool TryLoad(string policyPath, string workspace, out ScriptsPolicy policy, out string reason)
+    {
+        policy = null!;
+        reason = string.Empty;
+        string fullPolicyPath;
+        string fullWorkspace;
+        try
+        {
+            fullPolicyPath = Path.GetFullPath(policyPath);
+            fullWorkspace = Path.GetFullPath(workspace);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            reason = exception.Message;
+            return false;
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(fullPolicyPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            reason = $"cannot read `{fullPolicyPath}`: {exception.Message}";
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                reason = "the policy root must be a JSON object";
+                return false;
+            }
+
+            if (!TryRejectUnknown(root, TopLevelKeys, "policy", out reason))
+            {
+                return false;
+            }
+
+            if (!TryReadVersion(root, out reason))
+            {
+                return false;
+            }
+
+            var result = new ScriptsPolicy(fullPolicyPath, fullWorkspace);
+            var policyDirectory = Path.GetDirectoryName(fullPolicyPath) ?? fullWorkspace;
+            if (!result.ReadFilesystem(root, policyDirectory, out reason)
+                || !result.ReadProcess(root, policyDirectory, out reason)
+                || !result.ReadEnvironment(root, out reason)
+                || !result.ReadNetwork(root, out reason)
+                || !result.ReadLimits(root, out reason)
+                || !result.ReadAudit(root, policyDirectory, out reason))
+            {
+                return false;
+            }
+
+            policy = result;
+            return true;
+        }
+        catch (JsonException exception)
+        {
+            reason = $"invalid JSON: {exception.Message}";
+            return false;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            reason = exception.Message;
+            return false;
+        }
+    }
+
+    private static bool TryReadVersion(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("schema_version", out var version)
+            || version.ValueKind != JsonValueKind.Number
+            || !version.TryGetInt32(out var number))
+        {
+            reason = "`schema_version` is required and must be the integer 1";
+            return false;
+        }
+
+        if (number != 1)
+        {
+            reason = $"unsupported policy schema_version `{number}`; this build accepts 1";
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool ReadFilesystem(JsonElement root, string policyDirectory, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("filesystem", out var filesystem))
+        {
+            return true;
+        }
+
+        if (filesystem.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`filesystem` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(filesystem, FilesystemKeys, "filesystem", out reason))
+        {
+            return false;
+        }
+
+        return TryReadPathArray(filesystem, "read", readPaths, policyDirectory, followLinks: true, out reason)
+            && TryReadPathArray(filesystem, "write", writePaths, policyDirectory, followLinks: false, out reason)
+            && TryReadPathArray(filesystem, "execute", executePaths, policyDirectory, followLinks: true, out reason);
+    }
+
+    private bool ReadProcess(JsonElement root, string policyDirectory, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("process", out var process))
+        {
+            return true;
+        }
+
+        if (process.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`process` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(process, ProcessKeys, "process", out reason))
+        {
+            return false;
+        }
+
+        if (!process.TryGetProperty("allow", out var allow))
+        {
+            return true;
+        }
+
+        if (!TryReadStringArray(allow, "process.allow", out var programs, out reason))
+        {
+            return false;
+        }
+
+        foreach (var program in programs)
+        {
+            var resolved = ResolvePath(program, policyDirectory, Workspace, followLinks: true);
+            allowedPrograms.Add(CanonicalProgramPath(resolved));
+        }
+
+        if (allowedPrograms.Count > 0 && executePaths.Count == 0)
+        {
+            reason = "`process.allow` requires a `filesystem.execute` entry for each allowed program";
+            return false;
+        }
+
+        foreach (var program in allowedPrograms)
+        {
+            if (!executePaths.Contains(program))
+            {
+                reason = $"`process.allow` names `{program}` but `filesystem.execute` does not grant it";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool ReadEnvironment(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (root.TryGetProperty("environment", out var environment))
+        {
+            if (environment.ValueKind != JsonValueKind.Object)
+            {
+                reason = "`environment` must be an object";
+                return false;
+            }
+
+            if (!TryRejectUnknown(environment, EnvironmentKeys, "environment", out reason))
+            {
+                return false;
+            }
+
+            if (environment.TryGetProperty("allow", out var allow))
+            {
+                if (!TryReadStringArray(allow, "environment.allow", out var names, out reason))
+                {
+                    return false;
+                }
+
+                foreach (var name in names)
+                {
+                    if (name.Length == 0 || name.Contains('=') || name.Contains('\0'))
+                    {
+                        reason = $"invalid environment variable name `{name}`";
+                        return false;
+                    }
+
+                    allowedEnvironment.Add(name);
+                }
+
+                return true;
+            }
+        }
+
+        foreach (var name in DefaultEnvironment)
+        {
+            allowedEnvironment.Add(name);
+        }
+
+        return true;
+    }
+
+    private bool ReadNetwork(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("network", out var network))
+        {
+            return true;
+        }
+
+        if (network.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            reason = "`network` must be a boolean";
+            return false;
+        }
+
+        if (network.GetBoolean())
+        {
+            reason = "`network: true` is not implemented in this build; set it to false";
+            return false;
+        }
+
+        Network = false;
+        return true;
+    }
+
+    private bool ReadLimits(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("limits", out var limits))
+        {
+            return true;
+        }
+
+        if (limits.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`limits` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(limits, LimitsKeys, "limits", out reason))
+        {
+            return false;
+        }
+
+        var current = PolicyLimits.Default;
+        var cpuSeconds = current.CpuSeconds;
+        var fileSize = current.FileSizeBytes;
+        var openFiles = current.OpenFiles;
+        var processCount = current.Processes;
+        if (limits.TryGetProperty("cpu_seconds", out var cpu) && !TryReadPositive(cpu, "limits.cpu_seconds", out cpuSeconds, out reason))
+        {
+            return false;
+        }
+
+        if (limits.TryGetProperty("file_size_bytes", out var size) && !TryReadPositive(size, "limits.file_size_bytes", out fileSize, out reason))
+        {
+            return false;
+        }
+
+        if (limits.TryGetProperty("open_files", out var files) && !TryReadPositive(files, "limits.open_files", out openFiles, out reason))
+        {
+            return false;
+        }
+
+        if (limits.TryGetProperty("processes", out var processes) && !TryReadPositive(processes, "limits.processes", out processCount, out reason))
+        {
+            return false;
+        }
+
+        if (processCount < 1024)
+        {
+            reason = "`limits.processes` must be at least 1024: the .NET runtime needs threads for its own infrastructure";
+            return false;
+        }
+
+        if (openFiles < 64)
+        {
+            reason = "`limits.open_files` must be at least 64: the runtime needs descriptors for its own streams";
+            return false;
+        }
+
+        if (fileSize < 65536)
+        {
+            reason = "`limits.file_size_bytes` must be at least 65536";
+            return false;
+        }
+
+        Limits = new PolicyLimits(cpuSeconds, fileSize, openFiles, processCount);
+        return true;
+    }
+
+    private bool ReadAudit(JsonElement root, string policyDirectory, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("audit", out var audit))
+        {
+            return true;
+        }
+
+        if (audit.ValueKind != JsonValueKind.String || audit.GetString() is not { Length: > 0 } path)
+        {
+            reason = "`audit` must be a non-empty path string";
+            return false;
+        }
+
+        AuditPath = ResolvePath(path, policyDirectory, Workspace, followLinks: true);
+        return true;
+    }
+
+    private bool TryReadPathArray(
+        JsonElement parent,
+        string name,
+        HashSet<string> destination,
+        string policyDirectory,
+        bool followLinks,
+        out string reason)
+    {
+        reason = string.Empty;
+        if (!parent.TryGetProperty(name, out var values))
+        {
+            return true;
+        }
+
+        if (!TryReadStringArray(values, $"filesystem.{name}", out var paths, out reason))
+        {
+            return false;
+        }
+
+        foreach (var path in paths)
+        {
+            destination.Add(ResolvePath(path, policyDirectory, Workspace, followLinks));
+        }
+
+        return true;
+    }
+
+    private static bool TryReadStringArray(JsonElement element, string name, out List<string> values, out string reason)
+    {
+        values = [];
+        reason = string.Empty;
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            reason = $"`{name}` must be an array of strings";
+            return false;
+        }
+
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 } value)
+            {
+                reason = $"`{name}` must contain non-empty strings";
+                return false;
+            }
+
+            values.Add(value);
+        }
+
+        return true;
+    }
+
+    private static bool TryReadPositive(JsonElement element, string name, out long value, out string reason)
+    {
+        reason = string.Empty;
+        value = 0;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt64(out value) || value <= 0)
+        {
+            reason = $"`{name}` must be a positive integer";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryRejectUnknown(JsonElement element, string[] allowed, string name, out string reason)
+    {
+        reason = string.Empty;
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!allowed.Contains(property.Name, StringComparer.Ordinal))
+            {
+                reason = $"unknown key `{property.Name}` in `{name}`";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string ResolvePath(string path, string policyDirectory, string workspace, bool followLinks)
+    {
+        var expanded = path.Replace("${workspace}", workspace, StringComparison.Ordinal);
+        if (expanded.Contains("${", StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"unsupported policy placeholder in `{path}`");
+        }
+
+        if (expanded.Length == 0 || expanded.Contains('\0'))
+        {
+            throw new ArgumentException("a policy path must be non-empty and must not contain NUL");
+        }
+
+        if (!Path.IsPathRooted(expanded))
+        {
+            expanded = Path.Combine(policyDirectory, expanded);
+        }
+
+        var fullPath = Path.GetFullPath(expanded);
+        return followLinks ? CanonicalProgramPath(fullPath) : fullPath;
+    }
+
+    private static string CanonicalProgramPath(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        try
+        {
+            var target = File.ResolveLinkTarget(fullPath, returnFinalTarget: true);
+            return target is null ? fullPath : Path.GetFullPath(target.FullName);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return fullPath;
+        }
+    }
+}

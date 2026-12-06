@@ -1,3 +1,5 @@
+using Scripts.Core;
+
 namespace Scripts.Runtime;
 
 /// <summary>Buffered text sink for io.write_standard_output_line/io.write_standard_error_line. Implementations are provided by the output layer.</summary>
@@ -13,6 +15,11 @@ public interface IOutputChannel
 public sealed partial class RuntimeContext
 {
     private readonly List<FunctionValue> deferredActions = [];
+
+    /// <summary>The capability policy of the run, or null when the script runs with ambient authority.</summary>
+    public ScriptsPolicy? Policy { get; set; }
+
+    public PolicyAudit? PolicyAudit { get; set; }
 
     /// <summary>Set by the interpreter: calls a user function/lambda (counts toward the call depth limit, checks for interruption).</summary>
     public Func<FunctionValue, IReadOnlyList<Value>, Value>? FunctionInvoker { get; set; }

@@ -1,0 +1,7 @@
+let mutable table: map<string, string> = {}
+let mutable i = 0
+while i < 100000 {
+    table["key{i}"] = "value"
+    i += 1
+}
+io.write_standard_output_line("{table.length()}")

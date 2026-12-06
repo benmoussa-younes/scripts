@@ -43,6 +43,8 @@ internal sealed partial class ProgramExecution
                 return EvaluateMap(map, scope);
             case LambdaExpression lambda:
                 return new LambdaValue(lambda.Parameters, lambda.Body, scope);
+            case BlockExpression block:
+                return EvaluateValueBlock(block.Body.Statements, new Scope(scope, scope.FileEnvironment));
             case OkExpression okExpression:
                 return ResultValue.Ok(okExpression.Value is null ? UnitValue.Instance : EvaluateOwned(okExpression.Value, scope));
             case ErrorExpression errorExpression:
@@ -67,7 +69,17 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateIdentifier(IdentifierExpression identifier, Scope scope)
     {
-        var binding = scope.Find(identifier.Name);
+        var binding = identifier.Slot >= 0
+            ? scope.GetAt(identifier.Slot)
+            : identifier.Slot == SlotEncoding.None
+                ? scope.Find(identifier.Name)
+                : GetAtDepth(scope, identifier.Depth, SlotEncoding.SlotOf(identifier.Slot));
+#if SCRIPTS_VERIFY_SLOTS
+        if (identifier.Slot >= 0)
+        {
+            SlotVerification.Check(scope, identifier.Name, binding);
+        }
+#endif
         if (binding is not null)
         {
             // Reading a variable makes its string observable through another name, so any in-place append buffer is
@@ -83,6 +95,16 @@ internal sealed partial class ProgramExecution
         }
 
         throw InternalError($"unknown identifier {identifier.Name}");
+    }
+
+    private static Binding GetAtDepth(Scope scope, int depth, int slot)
+    {
+        for (var level = 0; level < depth; level++)
+        {
+            scope = scope.Parent ?? throw InternalError("slot depth escapes the scope chain");
+        }
+
+        return scope.GetAt(slot);
     }
 
     private string RenderParts(IReadOnlyList<StringPart> parts, Scope scope)
@@ -179,6 +201,11 @@ internal sealed partial class ProgramExecution
 
     private Value EvaluateMemberAccess(MemberAccessExpression member, Scope scope)
     {
+        if (member.AccessKind == MemberAccessKind.EnumMember)
+        {
+            return new EnumValue(member.EnumTypeName ?? throw InternalError("enum member without a type"), member.MemberName);
+        }
+
         if (member.Target is IdentifierExpression qualifier
             && scope.FileEnvironment.Imports.TryGetValue(qualifier.Name, out var module))
         {

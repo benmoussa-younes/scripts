@@ -31,7 +31,7 @@ internal sealed partial class FileAnalyzer
         }
 
         var enclosingScope = currentScope;
-        currentScope = new Scope(enclosingScope);
+        currentScope = new Scope(enclosingScope) { Frame = new SlotFrame(enclosingScope.Frame) };
         // A lambda body never leaves through an enclosing loop: `break`/`continue` in one of its block arms are TYPE-0073.
         var enclosingLoops = loopStack;
         loopStack = [];
@@ -95,7 +95,11 @@ internal sealed partial class FileAnalyzer
             }
 
             firstSpans[parameter.Name] = nameSpan;
-            DeclareVariable(parameter.Name, nameSpan, VariableKind.LambdaParameter, false, parameterTypes[position], null);
+            var declared = DeclareVariable(parameter.Name, nameSpan, VariableKind.LambdaParameter, false, parameterTypes[position], null);
+            if (declared is not null && declared.Slot >= 0)
+            {
+                parameter.Slot = declared.Slot;
+            }
         }
     }
 
