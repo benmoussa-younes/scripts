@@ -66,7 +66,7 @@ public static class ScriptsApplication
                 && arguments[0] == "check"
                 && arguments.Contains("--errors-json", StringComparer.Ordinal))
             {
-                return WriteCheckJson([rejected.Diagnostic], [], false);
+                return WriteCheckJson([rejected.Diagnostic], [], false, arguments.Contains("--compact", StringComparer.Ordinal));
             }
 
             return ReportCommandLineError(rejected.Diagnostic, arguments);
@@ -331,7 +331,7 @@ public static class ScriptsApplication
             var diagnostic = Diagnostics.Create(ErrorCodes.Cli0012, null, new Span(0, 0));
             if (command.ErrorsJson)
             {
-                return WriteCheckJson([diagnostic], [], command.DenyWarnings);
+                return WriteCheckJson([diagnostic], [], command.DenyWarnings, command.Compact);
             }
 
             return WriteStandardError(RenderDiagnostics([diagnostic], [], command.Brief))
@@ -350,7 +350,7 @@ public static class ScriptsApplication
                 ("reason", NoFollowFileWriter.SymbolicLinkReason));
             if (command.ErrorsJson)
             {
-                return WriteCheckJson([failure], [], command.DenyWarnings);
+                return WriteCheckJson([failure], [], command.DenyWarnings, command.Compact);
             }
 
             return WriteStandardError(RenderDiagnostics([failure], [], command.Brief))
@@ -401,7 +401,7 @@ public static class ScriptsApplication
             // DESIGN §8.3: under --errors-json, check always writes the JSON document on stdout, including load errors.
             if (command.ErrorsJson)
             {
-                return WriteCheckJson([loaded.Error], [], command.DenyWarnings);
+                return WriteCheckJson([loaded.Error], [], command.DenyWarnings, command.Compact);
             }
 
             return ReportLoadError(loaded.Error, command.Brief);
@@ -438,7 +438,7 @@ public static class ScriptsApplication
                 {
                     if (command.ErrorsJson)
                     {
-                        return WriteCheckJson([reloaded.Error], [], command.DenyWarnings);
+                        return WriteCheckJson([reloaded.Error], [], command.DenyWarnings, command.Compact);
                     }
 
                     return ReportLoadError(reloaded.Error, command.Brief);
@@ -477,7 +477,7 @@ public static class ScriptsApplication
 
         if (command.ErrorsJson)
         {
-            return WriteCheckJson(result.Errors, result.Warnings, command.DenyWarnings);
+            return WriteCheckJson(result.Errors, result.Warnings, command.DenyWarnings, command.Compact);
         }
 
         var humanWarnings = command.NoWarnings && !command.DenyWarnings ? Array.Empty<Diagnostic>() : result.Warnings;
@@ -505,7 +505,7 @@ public static class ScriptsApplication
         var failure = Diagnostics.Create(ErrorCodes.Cli0014, null, new Span(0, 0), ("reason", exception.Message));
         if (command.ErrorsJson)
         {
-            return WriteCheckJson([failure], [], command.DenyWarnings);
+            return WriteCheckJson([failure], [], command.DenyWarnings, command.Compact);
         }
 
         return WriteStandardError(RenderDiagnostics([failure], [], command.Brief))
@@ -604,9 +604,9 @@ public static class ScriptsApplication
     }
 
     /// <summary>Writes the <c>--errors-json</c> document of <c>check</c> on stdout and returns its exit code.</summary>
-    private static int WriteCheckJson(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool denyWarnings)
+    private static int WriteCheckJson(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool denyWarnings, bool compact = false)
     {
-        var document = DiagnosticReporter.RenderErrorsJsonDocument(errors, warnings, denyWarnings);
+        var document = DiagnosticReporter.RenderErrorsJsonDocument(errors, warnings, denyWarnings, compact);
         var written = WriteStandardOutput(document + "\n");
         var deniedWarning = denyWarnings && warnings.Count > 0;
         // DESIGN §9: an unreadable script (CLI-0009, CLI-0010) keeps exit code 252 under --errors-json, and every
@@ -647,7 +647,7 @@ public static class ScriptsApplication
             var exitCode = ReportLoadError(loaded.Error, command.Brief);
             if (command.ErrorsJson)
             {
-                WriteErrorsJsonLine([loaded.Error], []);
+                WriteErrorsJsonLine([loaded.Error], [], command.Compact);
             }
 
             return exitCode;
@@ -659,7 +659,7 @@ public static class ScriptsApplication
             var exitCode = ReportStaticErrors(check.Errors, command.NoWarnings ? Array.Empty<Diagnostic>() : check.Warnings, command.Brief);
             if (command.ErrorsJson)
             {
-                WriteErrorsJsonLine(check.Errors, check.Warnings);
+                WriteErrorsJsonLine(check.Errors, check.Warnings, command.Compact);
             }
 
             return exitCode;
@@ -673,20 +673,20 @@ public static class ScriptsApplication
         var policy = LoadPolicy(command, out var policyFailure);
         if (policyFailure is not null)
         {
-            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
+            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
         var audit = OpenPolicyAudit(policy, out var auditFailure);
         if (auditFailure is not null)
         {
-            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
+            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
         using var auditScope = audit;
         if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
-            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief);
+            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
         var result = RunOnLargeStack(() =>
@@ -709,7 +709,7 @@ public static class ScriptsApplication
             }
         });
         return ReportExecutionOutcome(
-            result.Outcome, result.FlushFailure, result.OutputBrokenPipe, command.ErrorsJson, check.Warnings, command.Brief);
+            result.Outcome, result.FlushFailure, result.OutputBrokenPipe, command.ErrorsJson, check.Warnings, command.Brief, command.Compact);
     }
 
     /// <summary>
@@ -851,7 +851,7 @@ public static class ScriptsApplication
     private static Diagnostic CreatePolicyFailure(string reason) =>
         Diagnostics.Create(ErrorCodes.Runtime0023, null, default, ("reason", reason));
 
-    private static int ReportPolicyFailure(Diagnostic failure, bool runJson, bool errorsJson, bool brief = false)
+    private static int ReportPolicyFailure(Diagnostic failure, bool runJson, bool errorsJson, bool brief = false, bool compact = false)
     {
         if (runJson)
         {
@@ -868,7 +868,7 @@ public static class ScriptsApplication
 
         if (errorsJson)
         {
-            WriteErrorsJsonLine([failure], []);
+            WriteErrorsJsonLine([failure], [], compact);
             return ExitCodes.RuntimeFailure;
         }
 
@@ -928,7 +928,8 @@ public static class ScriptsApplication
         bool outputBrokenPipe,
         bool errorsJson,
         IReadOnlyList<Diagnostic> warnings,
-        bool brief = false)
+        bool brief = false,
+        bool compact = false)
     {
         // A failed final flush (SCRIPTS-RUNTIME-0019, e.g. a full stdout) is a real execution failure: it must not be
         // swallowed (DESIGN §0.4: no silent failure). EPIPE during the final flush or a deferred action is not a
@@ -956,7 +957,7 @@ public static class ScriptsApplication
         // DESIGN §8.3: run writes the JSON line on stderr only when there is at least one diagnostic.
         if (errorsJson && (failure is not null || warnings.Count > 0))
         {
-            WriteErrorsJsonLine(failure is null ? [] : [failure], warnings);
+            WriteErrorsJsonLine(failure is null ? [] : [failure], warnings, compact);
         }
 
         return exitCode;
@@ -1002,7 +1003,7 @@ public static class ScriptsApplication
         WriteStandardError(DiagnosticReporter.RenderHuman([diagnostic], []));
         if (arguments.Contains("--errors-json", StringComparer.Ordinal))
         {
-            WriteErrorsJsonLine([diagnostic], []);
+            WriteErrorsJsonLine([diagnostic], [], arguments.Contains("--compact", StringComparer.Ordinal));
         }
 
         return ExitCodes.Usage;
@@ -1026,9 +1027,9 @@ public static class ScriptsApplication
     // ----------------------------------------------------------------- raw streams (A5: never Console.*)
 
     /// <summary>Writes the <c>--errors-json</c> document on stderr as the last line, preceded by a newline when needed.</summary>
-    private static void WriteErrorsJsonLine(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
+    private static void WriteErrorsJsonLine(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, bool compact = false)
     {
-        var document = DiagnosticReporter.RenderErrorsJsonDocument(errors, warnings);
+        var document = DiagnosticReporter.RenderErrorsJsonDocument(errors, warnings, denyWarnings: false, compact);
         // A child that writes to inherited stderr without a trailing newline leaves the stream mid-line; scripts
         // cannot know its column, so the machine line is always introduced by a newline (audit M3). The JSON
         // document is then the last line, as DESIGN §8.3 promises.

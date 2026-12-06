@@ -25,8 +25,8 @@ public static class CommandLineParser
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
 
-    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption];
-    private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption];
+    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption];
+    private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption, CompactOption];
     private static readonly string[] ExplainOptions = [JsonOutOption];
 
     public static CommandLineParseResult Parse(IReadOnlyList<string> commandLineArguments)
@@ -122,6 +122,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0011);
         }
 
+        if (seenOptions.Contains(CompactOption) && !seenOptions.Contains(ErrorsJsonOption))
+        {
+            return Reject(ErrorCodes.Cli0017);
+        }
+
         if (scriptPath is null)
         {
             return Reject(ErrorCodes.Cli0005, ("command", commandName));
@@ -157,7 +162,7 @@ public static class CommandLineParser
             ? Accept(new CheckCommand(
                 seenOptions.Contains(ErrorsJsonOption), seenOptions.Contains(DenyWarningsOption), scriptPath, standardInput,
                 seenOptions.Contains(FixOption), seenOptions.Contains(ModuleOption), seenOptions.Contains(EffectsOption),
-                seenOptions.Contains(NoWarningsOption), seenOptions.Contains(BriefOption)))
+                seenOptions.Contains(NoWarningsOption), seenOptions.Contains(BriefOption), seenOptions.Contains(CompactOption)))
             : Accept(new ExplainCommand(scriptPath, seenOptions.Contains(JsonOutOption)));
     }
 
@@ -193,7 +198,8 @@ public static class CommandLineParser
             trailingArguments,
             seenOptions.Contains(NoWarningsOption),
             policyPath,
-            seenOptions.Contains(BriefOption)));
+            seenOptions.Contains(BriefOption),
+            seenOptions.Contains(CompactOption)));
     }
 
     /// <summary>

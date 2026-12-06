@@ -82,7 +82,9 @@ scripts run --brief --no-warnings script.scs
 an unhandled top-level error. The JSON documents carry the stable `SCRIPTS-*`
 code, position, cause and suggestion. `--brief` renders one header line per
 human diagnostic plus an optional suggestion line; `--no-warnings` hides the
-human warning block while the JSON documents keep it.
+human warning block while the JSON documents keep it. `--errors-json --compact`
+keeps only `code`, `severity`, `message`, `file`, `line`, `column` and
+`suggestion` per diagnostic; the full document stays the default.
 
 For performance regressions, run `tools/scripts/binaries/gate --bench`
 (baseline `dd2a56f`, eleven workloads, 5% tolerance).
