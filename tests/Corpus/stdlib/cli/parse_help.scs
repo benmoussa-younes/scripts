@@ -1,0 +1,8 @@
+let definition = cli.definition(
+    "greet",
+    [cli.option("verbose", "boolean", false, []), cli.option("name", "text", true, [])],
+    [cli.positional("source", "path", true, [])])
+let parsed = cli.parse(definition, ["--help"])?
+let help = parsed.is_help()
+io.write_standard_output_line("{help}")
+io.write_standard_output_line(parsed.help_text())

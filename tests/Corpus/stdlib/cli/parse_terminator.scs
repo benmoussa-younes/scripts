@@ -1,0 +1,8 @@
+let definition = cli.definition(
+    "terminator",
+    [cli.option("name", "text", false, [])],
+    [cli.positional("first", "text", true, []), cli.positional("second", "text", false, [])])
+let parsed = cli.parse(definition, ["--name", "Ada", "--", "--literal", "-x"])?
+io.write_standard_output_line(parsed.text("name")?)
+io.write_standard_output_line(parsed.text("first")?)
+io.write_standard_output_line(parsed.text("second")?)

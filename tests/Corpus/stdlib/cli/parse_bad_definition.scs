@@ -1,0 +1,8 @@
+let definition = cli.definition(
+    "bad",
+    [cli.option("name", "text", false, []), cli.option("name", "path", false, [])],
+    [])
+match cli.parse(definition, []) {
+    ok(_) => io.write_standard_output_line("ok")
+    error(failure) => io.write_standard_output_line("{failure.kind} {failure.subject}")
+}

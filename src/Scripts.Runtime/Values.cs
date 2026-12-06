@@ -598,6 +598,43 @@ public sealed class FileLockValue(int descriptor, string lockPath) : Value
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
 }
 
+/// <summary>Parsed command-line arguments, opaque: read through cli_arguments.text/path/integer/has.</summary>
+public sealed class CliArgumentsValue : Value
+{
+    private readonly IReadOnlyDictionary<string, string> values;
+    private readonly IReadOnlyDictionary<string, string> kinds;
+
+    public CliArgumentsValue(
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlyDictionary<string, string> kinds,
+        string helpText,
+        bool isHelp)
+    {
+        this.values = values;
+        this.kinds = kinds;
+        HelpText = helpText;
+        IsHelp = isHelp;
+    }
+
+    public string HelpText { get; }
+
+    public bool IsHelp { get; }
+
+    public bool Has(string name) => values.ContainsKey(name);
+
+    public bool TryGet(string name, out string value) => values.TryGetValue(name, out value!);
+
+    public string? KindOf(string name) => kinds.TryGetValue(name, out var kind) ? kind : null;
+
+    public override Value DeepCopy() => this;
+
+    public override bool Equals(object? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    public override string ToString() => "cli_arguments";
+}
+
 /// <summary>User function or lambda closure; the interpreter derives from this. Stdlib code calls it through RuntimeContext.Invoke.</summary>
 public abstract class FunctionValue : Value
 {

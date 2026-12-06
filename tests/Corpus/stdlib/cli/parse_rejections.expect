@@ -1,0 +1,10 @@
+stdout:
+invalid_argument --bogus
+invalid_integer --count
+already_exists --count
+invalid_argument --colour
+invalid_argument --verbose
+missing_key --count
+not_found source
+invalid_argument arguments
+exit: 0

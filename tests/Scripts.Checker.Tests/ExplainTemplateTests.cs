@@ -333,6 +333,16 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_public_key")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_public_key(_k)?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_sign")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_verify")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_verify(crypto.composite_public_key(_k)?, \"a\".to_bytes(), crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?, \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.option")] = "let _o = cli.option(\"name\", \"text\", false, [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.positional")] = "let _o = cli.positional(\"source\", \"path\", false, [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.definition")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])",
+        [SnippetKey(StdlibKind.ModuleFunction, "cli.parse")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _r = cli.parse(_d, [\"--v\"])?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.text")] = "let _d = cli.definition(\"x\", [cli.option(\"name\", \"text\", true, [])], [])\nlet _p = cli.parse(_d, [\"--name\", \"a\"])?\nlet _r = _p.text(\"name\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.path")] = "let _d = cli.definition(\"x\", [cli.option(\"out\", \"path\", true, [])], [])\nlet _p = cli.parse(_d, [\"--out\", \"/tmp/x\"])?\nlet _r = _p.path(\"out\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.integer")] = "let _d = cli.definition(\"x\", [cli.option(\"n\", \"integer\", true, [])], [])\nlet _p = cli.parse(_d, [\"--n\", \"1\"])?\nlet _r = _p.integer(\"n\")?",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.has")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--v\"])?\nlet _r = _p.has(\"v\")",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.is_help")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.is_help()",
+        [SnippetKey(StdlibKind.Method, "cli_arguments.help_text")] = "let _d = cli.definition(\"x\", [cli.option(\"v\", \"boolean\", false, [])], [])\nlet _p = cli.parse(_d, [\"--help\"])?\nlet _r = _p.help_text()",
     };
 
     /// <summary>`(kind, qualified_name)` — unique across the catalogue.</summary>
@@ -345,7 +355,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(279, StdlibCatalog.All.Count);
+        Assert.Equal(289, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -382,7 +392,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(279, reached.Count);
+        Assert.Equal(289, reached.Count);
     }
 
     /// <summary>

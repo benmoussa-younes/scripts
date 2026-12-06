@@ -1,3 +1,5 @@
+using Scripts.Runtime.Stdlib;
+
 namespace Scripts.Runtime;
 
 /// <summary>Pure (no system access beyond environment variables) stdlib implementations; owned by the "pure stdlib" work item.</summary>
@@ -17,5 +19,6 @@ public static class PureStdlib
         NumericFunctions.Register(table);
         CsvFunctions.Register(table);
         BytesFunctions.Register(table);
+        CliFunctions.Register(table);
     }
 }

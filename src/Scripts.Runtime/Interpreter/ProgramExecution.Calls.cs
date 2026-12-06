@@ -223,6 +223,7 @@ internal sealed partial class ProgramExecution
         JsonValue => "json_value",
         FileLockValue => "file_lock",
         BytesValue => "bytes",
+        CliArgumentsValue => "cli_arguments",
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 
