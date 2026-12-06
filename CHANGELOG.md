@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Tight loops, calls and `for` loops are faster: identifiers resolve through
+  frame slots, file-level calls skip the scope walk, and the interpreter keeps
+  its run state ready. `tools/scripts/binaries/bench` compares eight pinned
+  workloads against `dd2a56f`.
 - `process.allow` is an exact canonical path; a symbolic link is resolved
   before the allowlist check, and `filesystem.execute` names executable files
   (their ELF interpreter is added automatically).
