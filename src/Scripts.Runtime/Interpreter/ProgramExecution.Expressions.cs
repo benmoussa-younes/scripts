@@ -75,7 +75,7 @@ internal sealed partial class ProgramExecution
                 ? scope.Find(identifier.Name)
                 : GetAtDepth(scope, identifier.Depth, SlotEncoding.SlotOf(identifier.Slot));
 #if SCRIPTS_VERIFY_SLOTS
-        if (identifier.Slot >= 0)
+        if (SlotEncoding.RequiresVerification(identifier.Slot))
         {
             SlotVerification.Check(scope, identifier.Name, binding);
         }

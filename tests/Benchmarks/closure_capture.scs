@@ -1,0 +1,8 @@
+let factor = 3
+let bias = 11
+let add = (value: integer) => value * factor + bias
+let mutable total = 0
+for index in range(0, 300000) {
+    total += add(index)
+}
+io.write_standard_output_line("{total}")

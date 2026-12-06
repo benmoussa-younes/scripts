@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench — compare the ten pinned workloads against a baseline git ref.
+# bench — compare the eleven pinned workloads against a baseline git ref.
 #
 #   tools/scripts/binaries/bench [--baseline REF] [--baseline-binary PATH]
 #                                [--runs N] [--warmup N] [--tolerance PERCENT]
@@ -82,6 +82,7 @@ workloads=(
     string_list
     string_map
     parallel_sum
+    closure_capture
 )
 
 worktree=""

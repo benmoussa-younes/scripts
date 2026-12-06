@@ -85,7 +85,7 @@ human diagnostic plus an optional suggestion line; `--no-warnings` hides the
 human warning block while the JSON documents keep it.
 
 For performance regressions, run `tools/scripts/binaries/gate --bench`
-(baseline `dd2a56f`, ten workloads, 5% tolerance).
+(baseline `dd2a56f`, eleven workloads, 5% tolerance).
 
 ## Current limits
 
