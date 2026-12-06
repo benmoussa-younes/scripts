@@ -7,7 +7,7 @@
 #
 # The default baseline is dd2a56f, the 0.4.0 head before the performance work.
 # A workload fails when the current mean is more than the tolerance (5%) slower
-# and at least 1 ms slower.
+# and more than 1 ms slower.
 # The slot-verification build compiles SCRIPTS_VERIFY_SLOTS into the runtime and
 # checks every slotted read against Scope.Find.
 set -u
