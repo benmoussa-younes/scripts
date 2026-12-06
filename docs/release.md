@@ -147,3 +147,10 @@ tools/scripts/binaries/gate
 The gate ends with exactly one `VERDICT` line and does not change tracked
 files. A red gate stops the release: fix the finding, commit, and run
 `prepare` again.
+
+`gate --bench` adds the benchmark gate: the eleven pinned workloads are measured
+against `dd2a56f` (the 0.4.0 head before the performance work). A workload
+fails when it is more than 5 % and more than 2 ms slower. The 2 ms floor
+absorbs the measured AOT binary growth of a release that adds a subsystem;
+0.6.0's HTTP stack added about 4.7 MB and 1.1-1.3 ms of startup, and the
+interpreter workloads stayed at or below the baseline.
