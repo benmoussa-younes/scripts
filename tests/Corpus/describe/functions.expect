@@ -17,7 +17,7 @@ check: all(not any(c in f["semantics"] for c in "\n\r\t") for f in doc["function
 check: next(f for f in doc["functions"] if f["qualified_name"] == "string.format_template")["semantics"].startswith("parses the receiver")
 check: "`{{`" in next(f for f in doc["functions"] if f["qualified_name"] == "string.format_template")["semantics"]
 check: "invalid_format" in next(f for f in doc["functions"] if f["qualified_name"] == "string.format_template")["semantics"]
-check: next(f for f in doc["functions"] if f["qualified_name"] == "process.pipeline")["error_kinds"] == ["spawn_failed", "invalid_argument", "timed_out", "invalid_encoding"]
+check: next(f for f in doc["functions"] if f["qualified_name"] == "process.pipeline")["error_kinds"] == ["spawn_failed", "invalid_argument", "timed_out", "invalid_encoding", "too_large"]
 check: all(isinstance(f["parameters"], list) for f in doc["functions"])
 check: all({"name", "type"} <= set(p.keys()) for f in doc["functions"] for p in f["parameters"])
 
@@ -168,7 +168,7 @@ check: next(f for f in doc["functions"] if f["qualified_name"] == "process.spawn
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.spawn")["parameters"] == [{"name": "program", "type": "string"}, {"name": "arguments", "type": "list<string>"}]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.wait_for_process")["returns"] == "result<process_result, error>"
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.wait_for_process")["parameters"] == [{"name": "handle", "type": "process_handle"}, {"name": "timeout_milliseconds", "type": "integer"}]
-check: next(f for f in doc["functions"] if f["qualified_name"] == "process.wait_for_process")["error_kinds"] == ["invalid_argument", "timed_out", "invalid_encoding", "other"]
+check: next(f for f in doc["functions"] if f["qualified_name"] == "process.wait_for_process")["error_kinds"] == ["invalid_argument", "timed_out", "invalid_encoding", "too_large", "other"]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.terminate")["returns"] == "result<unit, error>"
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.terminate")["parameters"] == [{"name": "handle", "type": "process_handle"}]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "process.terminate")["destructive"] is True
@@ -178,7 +178,7 @@ check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.tran
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.transform")["returns"] == "result<list<U>, error>"
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.transform")["error_kinds"] == ["invalid_worker_count", "transform_failed"]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.run_all")["returns"] == "result<list<process_result>, error>"
-check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.run_all")["error_kinds"] == ["invalid_worker_count", "invalid_argument", "spawn_failed", "timed_out", "invalid_encoding"]
+check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.run_all")["error_kinds"] == ["invalid_worker_count", "invalid_argument", "spawn_failed", "timed_out", "invalid_encoding", "too_large"]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.run_all")["effects"] == ["process", "environment_read"]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.run_all")["deterministic"] is False
 check: next(f for f in doc["functions"] if f["qualified_name"] == "parallel.walk_directory")["returns"] == "result<list<path>, error>"
