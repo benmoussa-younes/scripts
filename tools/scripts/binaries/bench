@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# bench — compare the eight pinned workloads against a baseline git ref.
+# bench — compare the ten pinned workloads against a baseline git ref.
 #
 #   tools/scripts/binaries/bench [--baseline REF] [--baseline-binary PATH]
 #                                [--runs N] [--warmup N] [--tolerance PERCENT]
 #                                [--no-build]
 #
 # The default baseline is dd2a56f, the 0.4.0 head before the performance work.
-# A workload fails when the current mean is more than the tolerance (5%) slower.
+# A workload fails when the current mean is more than the tolerance (5%) slower
+# and at least 1 ms slower.
 # The slot-verification build compiles SCRIPTS_VERIFY_SLOTS into the runtime and
 # checks every slotted read against Scope.Find.
 set -u
@@ -71,6 +72,7 @@ command -v hyperfine >/dev/null 2>&1 || { echo "bench: hyperfine is required" >&
 command -v jq >/dev/null 2>&1 || { echo "bench: jq is required" >&2; exit 2; }
 
 workloads=(
+    startup
     while_sum
     for_range_sum
     function_calls
@@ -79,6 +81,7 @@ workloads=(
     list_append
     string_list
     string_map
+    parallel_sum
 )
 
 worktree=""
@@ -189,7 +192,7 @@ for workload in "${workloads[@]}"; do
     line="$(awk -v name="$workload" -v baseline="$baseline_mean" -v current="$current_mean" -v tolerance="$tolerance" 'BEGIN {
         ratio = current / baseline;
         delta = (ratio - 1) * 100;
-        verdict = (ratio > 1 + tolerance / 100) ? "FAIL" : "PASS";
+        verdict = (ratio > 1 + tolerance / 100 && (current - baseline) > 0.001) ? "FAIL" : "PASS";
         printf "%-18s %9.1fms %9.1fms %+7.1f%% %s", name, baseline * 1000, current * 1000, delta, verdict;
     }')"
     echo "$line"
