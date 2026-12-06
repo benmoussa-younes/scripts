@@ -126,6 +126,21 @@ package `libsodium23`) through one adapter file. When the library is absent,
 those two functions return `error(unsupported_platform)` and every other
 primitive keeps working.
 
+## Supply chain
+
+| Component | Version | Why it matters |
+|---|---|---|
+| .NET runtime | 10.0.15 | pinned by `global.json` (SDK 10.0.404); 10.0.15 is the November 2026 security release |
+| OpenSSL | 3.5.10 | the runtime's crypto backend; 3.5.10 is the December 2026 security release for the 3.5 branch |
+| libsodium | `libsodium23` 1.0.18-1+deb13u1 | Argon2id and XChaCha20 only; the Debian revision carries the CVE-2025-69277 fix |
+
+The crypto audit (CVE status, CWE mapping, cross-implementation checks and the
+residual risks) is recorded in the session evidence
+`/tmp/opencode/review/SECURITY-AUDIT-CRYPTO-0.5.0.md`; the conformance vectors
+live in `tests/Scripts.Runtime.Tests/Crypto/CryptoVectorTests.cs` and the
+OpenSSL interoperability tests in
+`tests/Scripts.EndToEnd.Tests/CryptoInteropTests.cs`.
+
 ## Out of scope
 
 - RSA in any form (Shor; NIST deprecates it after 2030 and disallows it after
