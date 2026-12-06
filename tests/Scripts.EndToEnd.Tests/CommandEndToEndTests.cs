@@ -1839,6 +1839,33 @@ public sealed class CommandEndToEndTests
     }
 
     [Fact]
+    public void Run_errors_json_compact_keeps_only_the_short_fields()
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
+        try
+        {
+            var script = ScriptsProcess.WriteScript(directory, "runtime-slip.scs", "let values = [1, 2, 3]\nio.write_standard_output_line(\"{values[7]}\")\n");
+
+            var full = ScriptsProcess.Run("run", "--errors-json", script);
+            Assert.Equal(253, full.ExitCode);
+            var compact = ScriptsProcess.Run("run", "--errors-json", "--compact", script);
+            Assert.Equal(253, compact.ExitCode);
+            var jsonLine = compact.StandardError.Split('\n')[^2];
+            using var document = JsonDocument.Parse(jsonLine);
+            var compactError = document.RootElement.GetProperty("errors")[0];
+            Assert.Equal(
+                ["code", "severity", "message", "file", "line", "column", "suggestion"],
+                compactError.EnumerateObject().Select(property => property.Name).ToArray());
+            using var fullDocument = JsonDocument.Parse(full.StandardError.Split('\n')[^2]);
+            Assert.True(fullDocument.RootElement.GetProperty("errors")[0].TryGetProperty("cause", out _));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Check_deny_warnings_fails_on_a_warning_and_keeps_it_in_warnings()
     {
         var directory = ScriptsProcess.NewTemporaryDirectory();
