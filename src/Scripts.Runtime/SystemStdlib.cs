@@ -21,5 +21,8 @@ internal static class SystemStdlib
         RandomFunctions.Register(table);
         ParallelFunctions.Register(table);
         Crypto.CryptoFunctions.Register(table);
+        Crypto.CryptoPqc.Register(table);
+        Crypto.CryptoNative.Register(table);
+        Crypto.CryptoComposite.Register(table);
     }
 }

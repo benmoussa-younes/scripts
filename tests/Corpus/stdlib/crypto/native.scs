@@ -1,0 +1,22 @@
+let password = crypto.secret_from_bytes("correct horse battery staple".to_bytes())
+let stored = crypto.argon2id_hash(password, 3, 67108864)?
+io.write_standard_output_line("{stored.length() > 40} {stored.starts_with(r"$argon2id$v=19$m=65536,t=3,p=1$")}")
+io.write_standard_output_line("{crypto.argon2id_verify(password, stored)?}")
+let wrong = crypto.secret_from_bytes("wrong password".to_bytes())
+io.write_standard_output_line("{crypto.argon2id_verify(wrong, stored)?}")
+match crypto.argon2id_verify(password, "not-a-phc-string") {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+let key = crypto.secret_from_bytes("0123456789abcdef0123456789abcdef".to_bytes())
+let nonce = "0123456789abcdefghijklmn".to_bytes()
+let sealed = crypto.xchacha20_poly1305_seal(key, nonce, "secret text".to_bytes(), "header".to_bytes())?
+io.write_standard_output_line("{sealed.ciphertext.length()} {sealed.tag.length()}")
+io.write_standard_output_line("{crypto.xchacha20_poly1305_open(key, nonce, sealed, "header".to_bytes())?.to_string()?}")
+match crypto.xchacha20_poly1305_open(key, nonce, sealed, "other".to_bytes()) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+crypto.release(password)
+crypto.release(wrong)
+crypto.release(key)

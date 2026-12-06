@@ -134,7 +134,7 @@ public static class ScriptTypes
 
     public static bool IsRecordOrErrorName(string name) =>
         name is "process_result" or "pipeline_result" or "path_status" or "file_system_status" or "system_information" or "process_handle"
-            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "aead_sealed" or "error";
+            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "aead_sealed" or "kem_sealed" or "error";
 
     /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
     public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret";
@@ -200,6 +200,7 @@ public static class BuiltinTypes
             ("timeout_milliseconds", ScriptTypes.Integer), ("standard_input_file", ScriptTypes.Path),
         ],
         ["aead_sealed"] = [("ciphertext", new NamedType("bytes")), ("tag", new NamedType("bytes"))],
+        ["kem_sealed"] = [("ciphertext", new NamedType("bytes")), ("shared_secret", new NamedType("secret"))],
         ["error"] = [("kind", ScriptTypes.String), ("message", ScriptTypes.String), ("subject", ScriptTypes.String)],
     };
 
@@ -224,7 +225,7 @@ public static class BuiltinTypes
     };
 
     public static IReadOnlyList<string> RecordAndErrorTypeNames { get; } =
-        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "aead_sealed", "error"];
+        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "aead_sealed", "kem_sealed", "error"];
 
     /// <summary>Opaque built-in value types with methods but no public fields.</summary>
     public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret"];
@@ -266,6 +267,7 @@ public static class BuiltinTypes
         ["walk_report"] = "partial directory walk: the entries read and the paths skipped",
         ["walk_skip"] = "path skipped by a partial walk: path and reason (permission_denied, invalid_encoding, other)",
         ["aead_sealed"] = "sealed bytes of an authenticated encryption: the ciphertext and its 16-byte authentication tag",
+        ["kem_sealed"] = "output of a key encapsulation: the ciphertext to send and the shared secret it establishes",
         ["run_request"] = "execution request: program, arguments, standard input (a string or a file), working directory, environment overlay and deadline, for process.run, process.run_inherit, parallel.run_all, process.pipeline and process.pipeline_to_file_overwrite",
         ["error"] = "predefined error: kind (closed set), informational message and subject (context)",
         ["json_value"] = "decoded JSON value, opaque: read through its accessors kind/as_string/as_integer/as_float/as_boolean and its container accesses as_list/as_map",

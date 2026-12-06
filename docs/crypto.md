@@ -40,6 +40,45 @@ use a fresh key per message or derive one with HKDF, and see the extended-nonce
 XChaCha20-Poly1305 that follows (`crypto.xchacha20_poly1305_seal`, 24-byte
 nonce, provided by libsodium).
 
+## Key establishment
+
+| Function | Algorithms | Notes |
+|---|---|---|
+| `crypto.kem_generate` | `ml_kem_768` (default), `ml_kem_1024` | FIPS 203; ML-KEM-512 is not exposed (no authority recommends it) |
+| `crypto.kem_public_key` | — | SubjectPublicKeyInfo DER |
+| `crypto.kem_encapsulate` | — | returns `kem_sealed { ciphertext, shared_secret }` |
+| `crypto.kem_decapsulate` | — | shared secret as a `secret` |
+
+## Signatures
+
+| Function | Algorithms |
+|---|---|
+| `crypto.signing_key_generate` | `ml_dsa_65` (default), `ml_dsa_87`; `slh_dsa_sha2_192s|192f|256s|256f`, `slh_dsa_shake_192s|192f|256s|256f` |
+| `crypto.signing_public_key` | — (SubjectPublicKeyInfo DER) |
+| `crypto.sign` | ML-DSA is hedged: two signatures of the same message differ |
+| `crypto.verify` | `ok(false)` on a mismatch, never a fake success |
+
+`ml_dsa_44` and the SLH-DSA 128 sets are not exposed: category 2 and 1.
+
+## Composite signatures
+
+`crypto.composite_key_generate`, `crypto.composite_public_key`,
+`crypto.composite_sign` and `crypto.composite_verify` implement
+`id-MLDSA65-Ed25519-SHA512` from draft-ietf-lamps-pq-composite-sigs-19:
+`M' = prefix ‖ label ‖ len(ctx) ‖ ctx ‖ SHA-512(message)`, ML-DSA-65 signs `M'`
+with the label as its context, Ed25519 signs `M'`, and the two signatures are
+concatenated (3373 bytes; public key 1984). Verified against the draft's own
+test vector. This is the hybrid form BSI and ANSSI ask for; remember that the
+classical half is deprecated after 2030.
+
+## Password hashing
+
+`crypto.argon2id_hash(password: secret, operations_limit, memory_limit_bytes)`
+returns the PHC string (`$argon2id$…`), which carries the salt and the
+parameters. `crypto.argon2id_verify` accepts only an Argon2id PHC string.
+Argon2id is RFC 9106 and the first OWASP choice; a bare hash is never a
+password store.
+
 ## Randomness
 
 `crypto.random_bytes(length)` and `crypto.random_key(length)` draw from the

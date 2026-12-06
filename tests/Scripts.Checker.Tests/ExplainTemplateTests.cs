@@ -317,6 +317,22 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.secret_from_bytes")] = "let _r = crypto.secret_from_bytes(\"a\".to_bytes())",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.secret_to_bytes")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.secret_to_bytes(_k)?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.release")] = "let _k = crypto.random_key(32)?\ncrypto.release(_k)",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_generate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_public_key")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _r = crypto.kem_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_encapsulate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _r = crypto.kem_encapsulate(crypto.kem_public_key(_k)?)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.kem_decapsulate")] = "let _k = crypto.kem_generate(\"ml_kem_768\")?\nlet _s = crypto.kem_encapsulate(crypto.kem_public_key(_k)?)?\nlet _r = crypto.kem_decapsulate(_k, _s.ciphertext)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.signing_key_generate")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.signing_public_key")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.signing_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.sign")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.sign(_k, \"a\".to_bytes(), \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.verify")] = "let _k = crypto.signing_key_generate(\"ml_dsa_65\")?\nlet _r = crypto.verify(crypto.signing_public_key(_k)?, \"a\".to_bytes(), crypto.sign(_k, \"a\".to_bytes(), \"\".to_bytes())?, \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.argon2id_hash")] = "let _p = crypto.secret_from_bytes(\"a\".to_bytes())\nlet _r = crypto.argon2id_hash(_p, 3, 67108864)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.argon2id_verify")] = "let _p = crypto.secret_from_bytes(\"a\".to_bytes())\nlet _h = crypto.argon2id_hash(_p, 3, 67108864)?\nlet _r = crypto.argon2id_verify(_p, _h)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.xchacha20_poly1305_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789abcdefghijklmn\".to_bytes()\nlet _r = crypto.xchacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.xchacha20_poly1305_open")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789abcdefghijklmn\".to_bytes()\nlet _s = crypto.xchacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?\nlet _r = crypto.xchacha20_poly1305_open(_k, _n, _s, \"b\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_key_generate")] = "let _k = crypto.composite_key_generate()?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_public_key")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_public_key(_k)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_sign")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.composite_verify")] = "let _k = crypto.composite_key_generate()?\nlet _r = crypto.composite_verify(crypto.composite_public_key(_k)?, \"a\".to_bytes(), crypto.composite_sign(_k, \"a\".to_bytes(), \"\".to_bytes())?, \"\".to_bytes())?",
     };
 
     /// <summary>`(kind, qualified_name)` — unique across the catalogue.</summary>
@@ -329,7 +345,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(263, StdlibCatalog.All.Count);
+        Assert.Equal(279, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -366,7 +382,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(263, reached.Count);
+        Assert.Equal(279, reached.Count);
     }
 
     /// <summary>
