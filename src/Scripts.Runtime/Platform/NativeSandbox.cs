@@ -263,6 +263,15 @@ internal static partial class NativeSandbox
                 }
             }
 
+            // The interpreter exemption: process.run_script starts the running scripts binary with the
+            // parent policy. Grant it execute so the parent's sandbox can spawn it; process.run of the
+            // interpreter is refused by ProcessLaunchGuard.
+            if (Environment.ProcessPath is { } runningBinary && PathExists(runningBinary)
+                && !TryAddExecuteRule(rulesetFileDescriptor, runningBinary, handled, out reason))
+            {
+                return false;
+            }
+
             if (policy.Network)
             {
                 foreach (var port in policy.NetworkCapability.AllowedPorts)

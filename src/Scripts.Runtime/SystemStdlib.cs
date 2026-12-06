@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using Scripts.Runtime.Stdlib;
 
 [assembly: InternalsVisibleTo("Scripts.Runtime.Tests")]
+[assembly: InternalsVisibleTo("Scripts.App")]
+[assembly: InternalsVisibleTo("scripts")]
 
 namespace Scripts.Runtime;
 

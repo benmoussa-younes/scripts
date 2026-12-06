@@ -17,38 +17,132 @@ internal static class ProcessOperations
         }
 
         var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
-
         return RunCaptured(
             context,
             request.Program,
-            request.Arguments,
             request.StandardInput,
             request.StandardInputFile,
             timeout,
             request.TimeoutMilliseconds,
-            request.LaunchContext);
+            inputFile => LaunchWithInput(
+                context,
+                request.Program,
+                request.Arguments,
+                redirectInput: true,
+                redirectOutputs: true,
+                request.LaunchContext,
+                inputFile));
+    }
+
+    /// <summary>
+    /// process.run_script: runs a .scs child with the same binary and the parent policy carried in an
+    /// inherited descriptor. The child path is resolved against the parent script's directory.
+    /// </summary>
+    public static RecordValue ExecuteScript(RuntimeContext context, RunRequestData request)
+    {
+        if (request.TimeoutMilliseconds < 0)
+        {
+            throw ProcessFailureException.InvalidArgument(request.Program, "the timeout must not be negative");
+        }
+
+        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
+        var childScript = ResolveChildScript(context, request);
+        if (!PolicyTransport.TryCreate(context.Policy!, out var policyFileDescriptor, out var reason))
+        {
+            throw ProcessFailureException.Other(request.Program, reason);
+        }
+
+        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        try
+        {
+            context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
+            return RunCaptured(
+                context,
+                request.Program,
+                request.StandardInput,
+                request.StandardInputFile,
+                timeout,
+                request.TimeoutMilliseconds,
+                inputFile => LaunchInterpreterWithInput(
+                    context,
+                    childScript,
+                    request,
+                    redirectInput: true,
+                    redirectOutputs: true,
+                    inputFile,
+                    policyFileDescriptor,
+                    auditFileDescriptor));
+        }
+        finally
+        {
+            Libc.Close(policyFileDescriptor);
+        }
+    }
+
+    /// <summary>
+    /// process.run_script_inherit: the same child, sharing scripts's stdin/stdout/stderr; the request's
+    /// standard input must be empty because stdin is inherited.
+    /// </summary>
+    public static long ExecuteScriptInheriting(RuntimeContext context, RunRequestData request)
+    {
+        if (request.StandardInput.Length != 0)
+        {
+            throw ProcessFailureException.InvalidArgument(
+                request.Program, "the standard input must be empty: process.run_script_inherit inherits stdin");
+        }
+
+        if (request.TimeoutMilliseconds < 0)
+        {
+            throw ProcessFailureException.InvalidArgument(request.Program, "the timeout must not be negative");
+        }
+
+        context.FlushAll();
+        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
+        var childScript = ResolveChildScript(context, request);
+        if (!PolicyTransport.TryCreate(context.Policy!, out var policyFileDescriptor, out var reason))
+        {
+            throw ProcessFailureException.Other(request.Program, reason);
+        }
+
+        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        try
+        {
+            context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
+            return RunInheriting(
+                context,
+                request.Program,
+                request.StandardInput,
+                request.StandardInputFile,
+                timeout,
+                request.TimeoutMilliseconds,
+                inputFile => LaunchInterpreterWithInput(
+                    context,
+                    childScript,
+                    request,
+                    redirectInput: false,
+                    redirectOutputs: context.CapturesChildStreams,
+                    inputFile,
+                    policyFileDescriptor,
+                    auditFileDescriptor));
+        }
+        finally
+        {
+            Libc.Close(policyFileDescriptor);
+        }
     }
 
     private static RecordValue RunCaptured(
         RuntimeContext context,
         string program,
-        IReadOnlyList<string> arguments,
-        string? standardInput,
+        string standardInput,
         string standardInputFile,
         TimeSpan? timeout,
         long? timeoutMilliseconds,
-        ProcessLaunchContext launchContext)
+        Func<StandardInputFile?, ChildProcess> launch)
     {
-        var inputFile = StandardInputFile.Prepare(program, standardInput ?? string.Empty, standardInputFile, context.ThrowIfInterrupted);
+        var inputFile = StandardInputFile.Prepare(program, standardInput, standardInputFile, context.ThrowIfInterrupted);
         var usesInputFile = inputFile is not null;
-        using var child = LaunchWithInput(
-            context,
-            program,
-            arguments,
-            redirectInput: true,
-            redirectOutputs: true,
-            launchContext,
-            inputFile);
+        using var child = launch(inputFile);
         var standardOutput = new BufferingSink(child.Kill);
         var standardError = new BufferingSink(child.Kill);
         child.StartPumps(standardOutput, standardError);
@@ -98,15 +192,35 @@ internal static class ProcessOperations
         // Flush scripts's output first: a flush failure terminates the call and must not leave a prepared input
         // descriptor undisposed (the file is opened only after every pre-launch step that can fail this way).
         context.FlushAll();
-        var inputFile = StandardInputFile.Prepare(request.Program, request.StandardInput, request.StandardInputFile, context.ThrowIfInterrupted);
-        using var child = LaunchWithInput(
+        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
+        return RunInheriting(
             context,
             request.Program,
-            request.Arguments,
-            redirectInput: false,
-            redirectOutputs: context.CapturesChildStreams,
-            request.LaunchContext,
-            inputFile);
+            request.StandardInput,
+            request.StandardInputFile,
+            timeout,
+            request.TimeoutMilliseconds,
+            inputFile => LaunchWithInput(
+                context,
+                request.Program,
+                request.Arguments,
+                redirectInput: false,
+                redirectOutputs: context.CapturesChildStreams,
+                request.LaunchContext,
+                inputFile));
+    }
+
+    private static long RunInheriting(
+        RuntimeContext context,
+        string program,
+        string standardInput,
+        string standardInputFile,
+        TimeSpan? timeout,
+        long timeoutMilliseconds,
+        Func<StandardInputFile?, ChildProcess> launch)
+    {
+        var inputFile = StandardInputFile.Prepare(program, standardInput, standardInputFile, context.ThrowIfInterrupted);
+        using var child = launch(inputFile);
         if (context.CapturesChildStreams)
         {
             child.StartPumps(new ChannelForwardingSink(context.StandardOutput), new ChannelForwardingSink(context.StandardError));
@@ -115,11 +229,10 @@ internal static class ProcessOperations
         // run_inherit reports the exit code only: it waits for the direct child, never for the end of its pipes
         // (DESIGN §6). Under capture a descendant that kept them open would otherwise block the call until its own
         // end, whatever the child did.
-        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
         if (!child.WaitForExitOnly(context.Interruption, timeout))
         {
             child.Terminate();
-            throw ProcessFailureException.TimedOut(request.Program, request.TimeoutMilliseconds);
+            throw ProcessFailureException.TimedOut(program, timeoutMilliseconds);
         }
 
         // The child is gone: give its pipes a short, bounded drain so the bytes it wrote reach the document, then
@@ -127,6 +240,140 @@ internal static class ProcessOperations
         child.DrainPumpsWithin(ProcessTimings.InheritDrainBudget);
         child.ThrowIfPumpFailed();
         return child.ExitCode;
+    }
+
+    private static string ResolveChildScript(RuntimeContext context, RunRequestData request)
+    {
+        try
+        {
+            var program = request.Program;
+            if (context.Policy is null)
+            {
+                throw ProcessFailureException.InvalidArgument(program, "process.run_script requires a capability policy");
+            }
+
+            if (program.Length == 0 || PathText.ContainsNul(program))
+            {
+                throw ProcessFailureException.InvalidArgument(program, "the child path is empty or contains NUL");
+            }
+
+            if (context.ScriptPath.Length == 0)
+            {
+                throw ProcessFailureException.InvalidArgument(program, "process.run_script requires the parent script to have a path");
+            }
+
+            string fullPath;
+            try
+            {
+                var parentDirectory = Path.GetDirectoryName(context.ScriptPath) ?? "/";
+                fullPath = Path.GetFullPath(Path.IsPathRooted(program) ? program : Path.Combine(parentDirectory, program));
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                throw ProcessFailureException.InvalidArgument(program, "the child path is invalid");
+            }
+
+            if (!fullPath.EndsWith(".scs", StringComparison.Ordinal))
+            {
+                throw ProcessFailureException.InvalidArgument(program, "the child script must end in .scs");
+            }
+
+            if (Directory.Exists(fullPath))
+            {
+                throw new ProcessFailureException(ProcessErrorKinds.IsADirectory, program, "the child script is a directory");
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                throw ProcessFailureException.NotFound(program, "the child script was not found");
+            }
+
+            if (!context.Policy.AllowsReadPath(fullPath, followLinks: true))
+            {
+                throw ProcessFailureException.PermissionDenied(program, "the policy does not allow reading the child script");
+            }
+
+            return fullPath;
+        }
+        catch (ProcessFailureException failure)
+        {
+            context.PolicyAudit?.Record("process", "deny", $"{request.Program} (run_script: {failure.Kind})");
+            throw;
+        }
+    }
+
+    private static ChildProcess LaunchInterpreterWithInput(
+        RuntimeContext context,
+        string childScript,
+        RunRequestData request,
+        bool redirectInput,
+        bool redirectOutputs,
+        StandardInputFile? inputFile,
+        int policyFileDescriptor,
+        int auditFileDescriptor)
+    {
+        try
+        {
+            return LaunchInterpreter(
+                context,
+                childScript,
+                request,
+                redirectInput,
+                redirectOutputs,
+                inputFile?.Descriptor ?? -1,
+                policyFileDescriptor,
+                auditFileDescriptor);
+        }
+        finally
+        {
+            inputFile?.Dispose();
+        }
+    }
+
+    private static ChildProcess LaunchInterpreter(
+        RuntimeContext context,
+        string childScript,
+        RunRequestData request,
+        bool redirectInput,
+        bool redirectOutputs,
+        int inputFileDescriptor,
+        int policyFileDescriptor,
+        int auditFileDescriptor)
+    {
+        var interpreter = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(interpreter))
+        {
+            throw ProcessFailureException.Other(childScript, "cannot locate the running scripts binary");
+        }
+
+        var workingDirectory = ResolveWorkingDirectory(childScript, request.LaunchContext.WorkingDirectory);
+        var arguments = new List<string>(request.Arguments.Count + 6)
+        {
+            "run",
+            "--policy-fd",
+            PolicyTransport.ChildFileDescriptor.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (auditFileDescriptor >= 0)
+        {
+            arguments.Add("--audit-fd");
+            arguments.Add(PolicyTransport.ChildAuditFileDescriptor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        arguments.Add(childScript);
+        arguments.AddRange(request.Arguments);
+        var spec = new SpawnSpec(
+            childScript,
+            interpreter,
+            arguments,
+            ChildEnvironment.BuildEnviron(request.LaunchContext.EnvironmentOverlay, context.Policy?.AllowedEnvironment),
+            workingDirectory,
+            redirectInput,
+            redirectOutputs,
+            OwnProcessGroup: redirectInput,
+            InputFileDescriptor: inputFileDescriptor,
+            PolicyFileDescriptor: policyFileDescriptor,
+            AuditFileDescriptor: auditFileDescriptor);
+        return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: redirectInput);
     }
 
     public static RecordValue Spawn(RuntimeContext context, string program, IReadOnlyList<string> arguments)

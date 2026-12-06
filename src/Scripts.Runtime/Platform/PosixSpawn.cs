@@ -18,7 +18,9 @@ internal sealed record SpawnSpec(
     bool RedirectInput,
     bool RedirectOutputs,
     bool OwnProcessGroup,
-    int InputFileDescriptor = -1);
+    int InputFileDescriptor = -1,
+    int PolicyFileDescriptor = -1,
+    int AuditFileDescriptor = -1);
 
 /// <summary>A successfully started child: its pid and the parent ends of the redirected streams (null when inherited).</summary>
 internal sealed class SpawnedChild(int processIdentifier, StreamWriter? standardInput, Stream? standardOutput, Stream? standardError)
@@ -158,9 +160,39 @@ internal static unsafe class PosixSpawn
                 }
             }
 
-            // The child inherits no descriptor of scripts beyond its stdio (no fd-passing API exists). This runs after
-            // the dup2 actions so the duplicated 0/1/2 survive; glibc 2.34 provides addclosefrom_np.
-            var closeFromError = Libc.SpawnFileActionsAddCloseFrom(fileActions, 3);
+            if (spec.PolicyFileDescriptor >= 0)
+            {
+                var policyError = Libc.SpawnFileActionsAddDuplicate(
+                    fileActions,
+                    spec.PolicyFileDescriptor,
+                    Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor);
+                if (policyError != 0)
+                {
+                    return policyError;
+                }
+            }
+
+            if (spec.AuditFileDescriptor >= 0)
+            {
+                var auditError = Libc.SpawnFileActionsAddDuplicate(
+                    fileActions,
+                    spec.AuditFileDescriptor,
+                    Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor);
+                if (auditError != 0)
+                {
+                    return auditError;
+                }
+            }
+
+            // The child inherits no descriptor of scripts beyond its stdio (and, for process.run_script,
+            // the inherited policy and audit). This runs after the dup2 actions so the duplicated
+            // descriptors survive; glibc 2.34 provides addclosefrom_np.
+            var closeFrom = spec.AuditFileDescriptor >= 0
+                ? Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor + 1
+                : spec.PolicyFileDescriptor >= 0
+                    ? Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor + 1
+                    : 3;
+            var closeFromError = Libc.SpawnFileActionsAddCloseFrom(fileActions, closeFrom);
             if (closeFromError != 0)
             {
                 return closeFromError;

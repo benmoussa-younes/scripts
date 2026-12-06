@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Scripts.Core;
@@ -30,6 +31,8 @@ public sealed partial class ScriptsPolicy
     }
 
     public string PolicyPath { get; }
+
+    public string PolicyDigest { get; private set; } = string.Empty;
 
     public string Workspace { get; }
 
@@ -116,9 +119,11 @@ public sealed partial class ScriptsPolicy
         }
 
         string text;
+        string digest;
         try
         {
             text = File.ReadAllText(fullPolicyPath);
+            digest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPolicyPath))).ToLowerInvariant();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -146,7 +151,7 @@ public sealed partial class ScriptsPolicy
                 return false;
             }
 
-            var result = new ScriptsPolicy(fullPolicyPath, fullWorkspace);
+            var result = new ScriptsPolicy(fullPolicyPath, fullWorkspace) { PolicyDigest = digest };
             var policyDirectory = Path.GetDirectoryName(fullPolicyPath) ?? fullWorkspace;
             if (!result.ReadFilesystem(root, policyDirectory, out reason)
                 || !result.ReadProcess(root, policyDirectory, out reason)

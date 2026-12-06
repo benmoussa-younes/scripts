@@ -9,6 +9,7 @@ using Scripts.Runtime;
 using Scripts.Runtime.Interpreter;
 using Scripts.Runtime.Output;
 using Scripts.Runtime.Platform;
+using Scripts.Runtime.Processes;
 using Scripts.Syntax;
 
 namespace Scripts.App;
@@ -676,7 +677,7 @@ public static class ScriptsApplication
             return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
-        var audit = OpenPolicyAudit(policy, out var auditFailure);
+        var audit = OpenPolicyAudit(policy, command, out var auditFailure);
         if (auditFailure is not null)
         {
             return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
@@ -754,7 +755,7 @@ public static class ScriptsApplication
             return ReportPolicyFailure(policyFailure, runJson: true, errorsJson: false);
         }
 
-        var audit = OpenPolicyAudit(policy, out var auditFailure);
+        var audit = OpenPolicyAudit(policy, command, out var auditFailure);
         if (auditFailure is not null)
         {
             return ReportPolicyFailure(auditFailure, runJson: true, errorsJson: false);
@@ -814,6 +815,17 @@ public static class ScriptsApplication
     private static ScriptsPolicy? LoadPolicy(RunCommand command, out Diagnostic? failure)
     {
         failure = null;
+        if (command.PolicyFileDescriptor is { } descriptor)
+        {
+            if (!PolicyTransport.TryRead(descriptor, out var inherited, out var descriptorReason))
+            {
+                failure = CreatePolicyFailure(descriptorReason);
+                return null;
+            }
+
+            return inherited;
+        }
+
         if (command.PolicyPath is null)
         {
             return null;
@@ -831,9 +843,20 @@ public static class ScriptsApplication
         return policy;
     }
 
-    private static PolicyAudit? OpenPolicyAudit(ScriptsPolicy? policy, out Diagnostic? failure)
+    private static PolicyAudit? OpenPolicyAudit(ScriptsPolicy? policy, RunCommand command, out Diagnostic? failure)
     {
         failure = null;
+        if (command.AuditFileDescriptor is { } auditDescriptor)
+        {
+            if (policy is null)
+            {
+                failure = CreatePolicyFailure("an inherited audit descriptor requires an inherited policy");
+                return null;
+            }
+
+            return PolicyAudit.FromInheritedDescriptor(auditDescriptor, policy);
+        }
+
         if (policy?.AuditPath is not { } auditPath)
         {
             return null;

@@ -48,6 +48,13 @@ directory when the script is read from standard input.
   `process.run_script`) and an ELF whose `PT_INTERP` is a launcher. Without a
   policy the script has ambient authority; the checker still refuses a literal
   launcher.
+- `process.run_script(request)` runs a `.scs` child with the same binary and
+  the parent policy carried in an inherited descriptor: the child path is
+  resolved against the parent script's directory, must exist, be readable
+  under the policy and end in `.scs`; the child receives the request's
+  arguments, directory, environment and standard input, and its stdout/stderr
+  are captured (`process.run_script_inherit` shares them). The interpreter is
+  runnable only through this call; `process.run` of it stays refused.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:
