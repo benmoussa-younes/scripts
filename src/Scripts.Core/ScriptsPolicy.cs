@@ -7,7 +7,7 @@ public sealed record PolicyLimits(long CpuSeconds, long FileSizeBytes, long Open
     public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096);
 }
 
-public sealed class ScriptsPolicy
+public sealed partial class ScriptsPolicy
 {
     private static readonly string[] DefaultEnvironment = ["PATH", "HOME", "LANG", "LC_ALL", "TZ"];
     private static readonly string[] TopLevelKeys = ["schema_version", "filesystem", "process", "environment", "network", "limits", "audit"];
@@ -42,7 +42,10 @@ public sealed class ScriptsPolicy
 
     public IReadOnlySet<string> AllowedEnvironment => allowedEnvironment;
 
-    public bool Network { get; private set; }
+    /// <summary>The parsed <c>network</c> object; <see cref="NetworkPolicy.IsEnabled"/> is false when no host is allowed.</summary>
+    public NetworkPolicy NetworkCapability { get; private set; } = NetworkPolicy.None;
+
+    public bool Network => NetworkCapability.IsEnabled;
 
     public PolicyLimits Limits { get; private set; } = PolicyLimits.Default;
 
@@ -306,30 +309,6 @@ public sealed class ScriptsPolicy
             allowedEnvironment.Add(name);
         }
 
-        return true;
-    }
-
-    private bool ReadNetwork(JsonElement root, out string reason)
-    {
-        reason = string.Empty;
-        if (!root.TryGetProperty("network", out var network))
-        {
-            return true;
-        }
-
-        if (network.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            reason = "`network` must be a boolean";
-            return false;
-        }
-
-        if (network.GetBoolean())
-        {
-            reason = "`network: true` is not implemented in this build; set it to false";
-            return false;
-        }
-
-        Network = false;
         return true;
     }
 

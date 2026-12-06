@@ -1,0 +1,330 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Scripts.Core;
+
+public sealed partial class ScriptsPolicy
+{
+    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects"];
+    private static readonly string[] NetworkTlsKeys = ["minimum_version"];
+    private static readonly string[] NetworkTimeoutKeys = ["connect_ms", "total_ms"];
+    private static readonly string[] NetworkRedirectKeys = ["maximum", "cross_host"];
+    private static readonly string[] NetworkAllowKeys = ["host", "port"];
+
+    /// <summary>
+    /// Reads the <c>network</c> object. A missing field and <c>false</c> both deny; <c>true</c>
+    /// is refused because it names no host; an object lists the hosts the run may reach.
+    /// </summary>
+    private bool ReadNetwork(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (!root.TryGetProperty("network", out var network))
+        {
+            return true;
+        }
+
+        if (network.ValueKind == JsonValueKind.False)
+        {
+            return true;
+        }
+
+        if (network.ValueKind == JsonValueKind.True)
+        {
+            reason = "`network: true` is not supported; use an object with an `allow` list";
+            return false;
+        }
+
+        if (network.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network` must be false or an object";
+            return false;
+        }
+
+        if (network.TryGetProperty("proxy", out _))
+        {
+            reason = "`network.proxy` is not supported: the policy file is the only source of network access";
+            return false;
+        }
+
+        if (!TryRejectUnknown(network, NetworkKeys, "network", out reason))
+        {
+            return false;
+        }
+
+        var endpoints = new List<NetworkEndpoint>();
+        if (network.TryGetProperty("allow", out var allow) && !TryReadNetworkAllow(allow, endpoints, out reason))
+        {
+            return false;
+        }
+
+        var tls = TlsMinimumVersion.Tls12;
+        if (network.TryGetProperty("tls", out var tlsElement) && !TryReadNetworkTls(tlsElement, out tls, out reason))
+        {
+            return false;
+        }
+
+        var connectTimeout = NetworkPolicy.DefaultConnectTimeoutMilliseconds;
+        var totalTimeout = NetworkPolicy.DefaultTotalTimeoutMilliseconds;
+        if (network.TryGetProperty("timeouts", out var timeouts)
+            && !TryReadNetworkTimeouts(timeouts, out connectTimeout, out totalTimeout, out reason))
+        {
+            return false;
+        }
+
+        var bodyLimit = NetworkPolicy.DefaultBodyLimitBytes;
+        if (network.TryGetProperty("body_limit_bytes", out var bodyLimitElement))
+        {
+            if (!TryReadPositive(bodyLimitElement, "network.body_limit_bytes", out bodyLimit, out reason))
+            {
+                return false;
+            }
+
+            if (bodyLimit > NetworkPolicy.MaximumBodyLimitBytes)
+            {
+                reason = $"`network.body_limit_bytes` must be at most {NetworkPolicy.MaximumBodyLimitBytes}";
+                return false;
+            }
+        }
+
+        var maximumRedirects = NetworkPolicy.DefaultMaximumRedirects;
+        var crossHostRedirects = false;
+        if (network.TryGetProperty("redirects", out var redirects)
+            && !TryReadNetworkRedirects(redirects, out maximumRedirects, out crossHostRedirects, out reason))
+        {
+            return false;
+        }
+
+        if (endpoints.Count > 0 && allowedPrograms.Count > 0)
+        {
+            reason = "`network.allow` cannot be combined with a non-empty `process.allow`: an allowed program could bypass the host allowlist";
+            return false;
+        }
+
+        NetworkCapability = new NetworkPolicy(
+            endpoints,
+            tls,
+            connectTimeout,
+            totalTimeout,
+            bodyLimit,
+            maximumRedirects,
+            crossHostRedirects);
+        return true;
+    }
+
+    private static bool TryReadNetworkAllow(JsonElement allow, List<NetworkEndpoint> endpoints, out string reason)
+    {
+        reason = string.Empty;
+        if (allow.ValueKind != JsonValueKind.Array)
+        {
+            reason = "`network.allow` must be an array of `{host, port}` objects";
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in allow.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                reason = "`network.allow` entries must be objects";
+                return false;
+            }
+
+            if (!TryRejectUnknown(item, NetworkAllowKeys, "network.allow entry", out reason))
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("host", out var hostElement)
+                || hostElement.ValueKind != JsonValueKind.String
+                || hostElement.GetString() is not { Length: > 0 } host)
+            {
+                reason = "`network.allow[].host` must be a non-empty string";
+                return false;
+            }
+
+            if (!TryNormalizeNetworkHost(host, out var normalizedHost, out reason))
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("port", out var portElement)
+                || portElement.ValueKind != JsonValueKind.Number
+                || !portElement.TryGetInt32(out var port)
+                || port is < 1 or > 65535)
+            {
+                reason = "`network.allow[].port` must be an integer from 1 to 65535";
+                return false;
+            }
+
+            if (seen.Add(normalizedHost + ":" + port))
+            {
+                endpoints.Add(new NetworkEndpoint(normalizedHost, port));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Normalizes an allowed host for exact matching: an IP literal to its canonical text, a DNS
+    /// name to lowercase ASCII without the trailing dot. Non-ASCII names are refused because the
+    /// build has invariant globalization; write the punycode form instead.
+    /// </summary>
+    private static bool TryNormalizeNetworkHost(string host, out string normalizedHost, out string reason)
+    {
+        normalizedHost = string.Empty;
+        reason = string.Empty;
+        if (host.Contains('\0') || host.Any(char.IsWhiteSpace) || host.Contains('/') || host.Contains('@') || host.Contains('?') || host.Contains('#'))
+        {
+            reason = $"invalid `network.allow` host `{host}`";
+            return false;
+        }
+
+        var candidate = host;
+        if (candidate.Length > 1 && candidate[0] == '[' && candidate[^1] == ']')
+        {
+            candidate = candidate[1..^1];
+        }
+
+        if (IPAddress.TryParse(candidate, out var address))
+        {
+            normalizedHost = address.ToString();
+            return true;
+        }
+
+        if (candidate.EndsWith('.'))
+        {
+            candidate = candidate[..^1];
+        }
+
+        if (candidate.Length == 0
+            || !candidate.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '.' or '_')
+            || Uri.CheckHostName(candidate) != UriHostNameType.Dns)
+        {
+            reason = $"invalid `network.allow` host `{host}`";
+            return false;
+        }
+
+        normalizedHost = candidate.ToLowerInvariant();
+        return true;
+    }
+
+    private static bool TryReadNetworkTls(JsonElement tls, out TlsMinimumVersion version, out string reason)
+    {
+        version = TlsMinimumVersion.Tls12;
+        reason = string.Empty;
+        if (tls.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.tls` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(tls, NetworkTlsKeys, "network.tls", out reason))
+        {
+            return false;
+        }
+
+        if (!tls.TryGetProperty("minimum_version", out var element))
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+        {
+            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+            return false;
+        }
+
+        version = text switch
+        {
+            "1.2" => TlsMinimumVersion.Tls12,
+            "1.3" => TlsMinimumVersion.Tls13,
+            _ => TlsMinimumVersion.Tls12,
+        };
+        if (text is not ("1.2" or "1.3"))
+        {
+            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadNetworkTimeouts(JsonElement timeouts, out long connectTimeout, out long totalTimeout, out string reason)
+    {
+        connectTimeout = NetworkPolicy.DefaultConnectTimeoutMilliseconds;
+        totalTimeout = NetworkPolicy.DefaultTotalTimeoutMilliseconds;
+        reason = string.Empty;
+        if (timeouts.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.timeouts` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(timeouts, NetworkTimeoutKeys, "network.timeouts", out reason))
+        {
+            return false;
+        }
+
+        if (timeouts.TryGetProperty("connect_ms", out var connect)
+            && !TryReadPositive(connect, "network.timeouts.connect_ms", out connectTimeout, out reason))
+        {
+            return false;
+        }
+
+        if (timeouts.TryGetProperty("total_ms", out var total)
+            && !TryReadPositive(total, "network.timeouts.total_ms", out totalTimeout, out reason))
+        {
+            return false;
+        }
+
+        if (connectTimeout > NetworkPolicy.MaximumTimeoutMilliseconds || totalTimeout > NetworkPolicy.MaximumTimeoutMilliseconds)
+        {
+            reason = $"`network.timeouts` values must be at most {NetworkPolicy.MaximumTimeoutMilliseconds} ms";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadNetworkRedirects(JsonElement redirects, out int maximum, out bool crossHost, out string reason)
+    {
+        maximum = NetworkPolicy.DefaultMaximumRedirects;
+        crossHost = false;
+        reason = string.Empty;
+        if (redirects.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.redirects` must be an object";
+            return false;
+        }
+
+        if (!TryRejectUnknown(redirects, NetworkRedirectKeys, "network.redirects", out reason))
+        {
+            return false;
+        }
+
+        if (redirects.TryGetProperty("maximum", out var maximumElement))
+        {
+            if (maximumElement.ValueKind != JsonValueKind.Number
+                || !maximumElement.TryGetInt32(out maximum)
+                || maximum is < 0 or > NetworkPolicy.MaximumRedirectCount)
+            {
+                reason = $"`network.redirects.maximum` must be an integer from 0 to {NetworkPolicy.MaximumRedirectCount}";
+                return false;
+            }
+        }
+
+        if (redirects.TryGetProperty("cross_host", out var crossHostElement))
+        {
+            if (crossHostElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                reason = "`network.redirects.cross_host` must be a boolean";
+                return false;
+            }
+
+            crossHost = crossHostElement.GetBoolean();
+        }
+
+        return true;
+    }
+}
