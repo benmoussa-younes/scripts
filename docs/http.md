@@ -1,0 +1,97 @@
+# HTTP client
+
+`http` is a typed HTTP/1.1 client. It reaches the network only under a
+capability policy that names the host and port; without a profile every call
+returns `error(network_denied)` and no socket is opened. There is no `curl`,
+no shell and no raw-socket API in the language.
+
+## Surface
+
+```scs
+let header = http.header("authorization", crypto.secret_from_bytes("example".to_bytes()))
+let request = http.new_request("POST", "https://api.example.com/items")
+    .with_header(header)
+    .with_body("{\"name\":\"example\"}".to_bytes())
+    .with_timeout(10000)
+
+match http.request(request) {
+    ok(response) => {
+        io.write_standard_output_line("{response.status}")
+        io.write_standard_output_line(response.body.to_string()?)
+        io.write_standard_output_line(response.url)
+    }
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+```
+
+- `http.new_request(method, url) -> http_request` builds the record:
+  `method`, `url`, `headers`, `body` (`bytes`) and `timeout_milliseconds`.
+  `http_request.with_header`, `with_headers`, `with_body` and `with_timeout`
+  return a copy; the receiver is unchanged.
+- `http.header(name, secret) -> http_header` builds a header whose value is a
+  `secret`. The value cannot be interpolated, printed, JSON-encoded or audited;
+  a released secret makes the request `invalid_request`.
+- `http.request(request) -> result<http_response, error>`,
+  `http.get(url)` and `http.post(url, body)` send the request. `http.post` adds
+  no `Content-Type`; use `http.request` with a header when the server needs one.
+- `http_response` carries `status` (`integer`), `headers`
+  (`map<string, string>`; repeated fields are joined with `, `), `url` (the
+  final URL after redirects, without userinfo or fragment) and `body`
+  (`bytes`).
+
+## The network policy
+
+A run without a profile has no network. With `--profile`, the policy's
+`network` object is the boundary:
+
+```json
+{
+  "schema_version": 1,
+  "network": {
+    "allow": [{ "host": "api.example.com", "port": 443 }],
+    "tls": { "minimum_version": "1.2" },
+    "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
+    "body_limit_bytes": 8388608,
+    "redirects": { "maximum": 5, "cross_host": false }
+  }
+}
+```
+
+- `allow` entries are exact host/port pairs; a missing list, `false` or `null`
+  means no network, and `true` is refused.
+- Every DNS name is resolved **once at policy load** and pinned. A name that
+  resolves to loopback, link-local (including the metadata address), RFC1918,
+  carrier-grade NAT, unique-local, documentation, multicast or an unspecified
+  address refuses the run; an explicit IP literal is the documented waiver.
+  A name that resolves to nothing refuses the run too.
+- TLS verification is always on. `tls.minimum_version` is `"1.2"` (default,
+  which also permits 1.3) or `"1.3"`; there is no insecure switch.
+- `timeouts` bound the connect and the whole request; a positive
+  `http_request.timeout_milliseconds` is capped by the policy total.
+- `body_limit_bytes` bounds the response (default 8 MiB); the request body is
+  capped at 1 MiB.
+- `redirects.maximum` bounds the chain (0 to 100, default 5). A redirect is
+  followed only if its host and port are allowlisted; a host change is refused
+  unless `cross_host` is `true`, and a header carrying a `secret` is dropped on
+  a host change.
+- There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
+  `HTTPS_PROXY` are ignored.
+
+## Errors
+
+The nine `error.kind` values are `network_denied`, `dns_failed`, `tls_failed`,
+`timeout`, `redirect_refused`, `body_too_large`, `invalid_url`,
+`invalid_request` and `response_failed`. A non-2xx status is **not** an error:
+the response is `ok` and `status` carries the code.
+
+## Audit
+
+Each HTTP decision appends one JSONL event with `host`, `port`, `method`,
+`status` and the error kind when the decision failed. The URL, its query and
+its headers never enter the audit file. See [`policy.md`](policy.md).
+
+## Limits of this release
+
+No proxy, no cookie jar, no automatic decompression, no HTTP/2 and no
+re-resolution of a pinned name. A long-running script keeps the addresses
+resolved when its policy loaded.

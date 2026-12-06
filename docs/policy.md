@@ -41,21 +41,50 @@ directory when the script is read from standard input.
   allowlist check.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
-- `network` must be `false` in this release. The seccomp filter denies socket
-  creation and a set of namespace, mount, process-inspection and io_uring
-  syscalls.
+- `network` is `false` (or missing) when no network is allowed, or an object:
+
+  ```json
+  {
+    "network": {
+      "allow": [{ "host": "api.example.com", "port": 443 }],
+      "tls": { "minimum_version": "1.2" },
+      "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
+      "body_limit_bytes": 8388608,
+      "redirects": { "maximum": 5, "cross_host": false }
+    }
+  }
+  ```
+
+  `network: true` is refused because it names no host; a policy that lists no
+  host allows no host. Every host is resolved once at policy load and pinned;
+  a name that resolves to a loopback, link-local (including the metadata
+  address), private, carrier-grade NAT, unique-local, documentation,
+  multicast or unspecified address refuses the run unless the allowlist entry
+  is an explicit IP literal. TLS verification is always on, with a 1.2 floor
+  or an explicit 1.3 floor; there is no insecure switch and no proxy.
+  Redirects are followed only to an allowlisted host and port; a cross-host
+  redirect is refused unless `redirects.cross_host` is `true`. A policy that
+  allows a host cannot also have a non-empty `process.allow`, because an
+  allowed program would bypass the host check.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
-  start, process allow/deny and environment deny. The file must be writable.
+  start, process allow/deny, environment deny and each HTTP decision
+  (host, port, method and status; never the URL or a header). The file must be
+  writable.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
   `RLIMIT_NPROC`. `processes` must be at least 1024 and `open_files` at least
   64 because the runtime itself needs threads and descriptors.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
-execution restrictions; seccomp covers the network and dangerous syscalls;
-rlimits bound resource use. Landlock is available on Linux 5.13 and newer.
-The process allowlist is checked at each `scripts` launch. An allowed program
-runs with the filesystem and execution rights of the policy, so allow only
-programs whose own behaviour you accept.
+execution restrictions, and — for a network policy — TCP connect rules by
+port (Landlock ABI 4 or later; an older kernel fails closed with
+`SCRIPTS-RUNTIME-0023`). Seccomp always denies the namespace, mount, tracing,
+keyring and io_uring syscalls; when the policy allows network it permits only
+`AF_INET`/`AF_INET6` stream sockets with the TCP protocol. rlimits bound
+resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
+and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
+cover a custom CA path. The process allowlist is checked at each `scripts`
+launch. An allowed program runs with the filesystem and execution rights of
+the policy, so allow only programs whose own behaviour you accept.
 
 A policy is a security boundary only if the agent cannot edit it. Keep it
 outside the agent's writable roots and run the sandbox as a separate user when
