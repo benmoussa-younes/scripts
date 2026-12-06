@@ -18,7 +18,8 @@ or the standard-library catalogue.
 - A script that checks with `--deny-warnings` on a release is expected to check
   on the next patch.
 - A minor may add a reserved namespace. 0.5.1 reserves `crypto` and `cli`;
-  0.6.0 reserves `http`. A script that used either as a variable must rename it.
+  0.6.0 reserves `http`. A script that used any of them as a variable must
+  rename it.
 - 0.6.0 is a breaking minor for process execution: a literal launcher,
   interpreter, loader or libc basename is `SCRIPTS-PROCESS-0001` at check time,
   `process.allow` must equal `filesystem.execute`, and a helper runs through

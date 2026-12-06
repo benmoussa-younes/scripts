@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `find -exec` and `sed -e` escapes.
 - The `http` namespace is reserved.
 
+### Deferred
+
+- `scripts run --dry-run` and the arm64/musl builds are not in 0.6.0; the
+  0.5.0 note that named them for this release is superseded.
+
 ## [0.5.1] - 2026-12-06
 
 ### Fixed
