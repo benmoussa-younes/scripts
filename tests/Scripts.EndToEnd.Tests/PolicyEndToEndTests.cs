@@ -370,6 +370,34 @@ public sealed class PolicyEndToEndTests
     }
 
     [Fact]
+    public void Policy_with_network_allow_installs_landlock_port_rules_and_starts()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = Write(workspace, "network.json", """
+                {
+                  "schema_version": 1,
+                  "network": { "allow": [{ "host": "127.0.0.1", "port": 443 }] }
+                }
+                """);
+            var script = Write(workspace, "sandbox.scs", """io.write_standard_output_line("network-sandbox")""");
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("network-sandbox\n", result.StandardOutput);
+            Assert.DoesNotContain(ErrorCodes.Runtime0023, result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void Invalid_policy_fails_closed()
     {
         var workspace = CreateWorkspace();

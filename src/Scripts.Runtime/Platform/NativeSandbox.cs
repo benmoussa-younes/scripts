@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Scripts.Core;
 
@@ -10,6 +12,9 @@ internal static partial class NativeSandbox
     private const long LandlockRestrictSelfSyscall = 446;
     private const uint LandlockCreateRulesetVersion = 1;
     private const uint LandlockRulePathBeneath = 1;
+    private const uint LandlockRuleNetPort = 2;
+    private const uint LandlockNetworkAbiMinimum = 4;
+    private const ulong AccessNetConnectTcp = 1UL << 1;
     private const int PrSetNoNewPrivileges = 38;
     private const int PrSetSeccomp = 22;
     private const uint SeccompModeFilter = 2;
@@ -57,6 +62,14 @@ internal static partial class NativeSandbox
     private struct LandlockRulesetAttr
     {
         public ulong HandledAccessFileSystem;
+        public ulong HandledAccessNet;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LandlockNetPortAttr
+    {
+        public ulong AllowedAccess;
+        public ulong Port;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -110,12 +123,9 @@ internal static partial class NativeSandbox
     public static bool Apply(ScriptsPolicy policy, out string reason)
     {
         reason = string.Empty;
-        // WHY: the allowed-network filter belongs to the Landlock port layer, which does not exist
-        // yet; until it does, every policy runs the deny filter so a parsed allowlist cannot open a
-        // socket. The hardening filter is always applied.
         return TryApplyLandlock(policy, out reason)
             && TryApplyFilter(SeccompFilters.Hardening(), out reason)
-            && TryApplyFilter(SeccompFilters.DeniedNetwork(), out reason)
+            && TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
             && TryApplyLimits(policy.Limits, out reason);
     }
 
@@ -167,7 +177,16 @@ internal static partial class NativeSandbox
         }
 
         var handled = HandledAccessForAbi(abi);
-        var ruleset = new LandlockRulesetAttr { HandledAccessFileSystem = handled };
+        if (!TryGetNetworkAccess(abi, policy.Network, out var handledNetwork, out reason))
+        {
+            return false;
+        }
+
+        var ruleset = new LandlockRulesetAttr
+        {
+            HandledAccessFileSystem = handled,
+            HandledAccessNet = handledNetwork,
+        };
         var rulesetSize = Marshal.SizeOf<LandlockRulesetAttr>();
         var rulesetMemory = Marshal.AllocHGlobal(rulesetSize);
         var rulesetFileDescriptor = -1;
@@ -219,6 +238,17 @@ internal static partial class NativeSandbox
                 }
             }
 
+            if (policy.Network)
+            {
+                foreach (var port in policy.NetworkCapability.AllowedPorts)
+                {
+                    if (!TryAddNetPortRule(rulesetFileDescriptor, port, out reason))
+                    {
+                        return false;
+                    }
+                }
+            }
+
             if (Prctl(PrSetNoNewPrivileges, 1, 0, 0, 0) != 0)
             {
                 reason = $"prctl(PR_SET_NO_NEW_PRIVS) failed with errno {Marshal.GetLastPInvokeError()}";
@@ -228,6 +258,11 @@ internal static partial class NativeSandbox
             if (Syscall(LandlockRestrictSelfSyscall, rulesetFileDescriptor, 0, 0, 0, 0) != 0)
             {
                 reason = $"landlock_restrict_self failed with errno {Marshal.GetLastPInvokeError()}";
+                return false;
+            }
+
+            if (policy.Network && !TryProbeNetworkPort(policy.NetworkCapability, out reason))
+            {
                 return false;
             }
 
@@ -242,6 +277,102 @@ internal static partial class NativeSandbox
 
             Marshal.FreeHGlobal(rulesetMemory);
         }
+    }
+
+    /// <summary>
+    /// The Landlock network access a policy needs. A network policy requires ABI 4, which added
+    /// the TCP port rules; an older kernel fails closed instead of silently allowing any port.
+    /// </summary>
+    internal static bool TryGetNetworkAccess(long abi, bool networkEnabled, out ulong handledAccessNet, out string reason)
+    {
+        handledAccessNet = 0;
+        reason = string.Empty;
+        if (!networkEnabled)
+        {
+            return true;
+        }
+
+        if (abi < LandlockNetworkAbiMinimum)
+        {
+            reason = $"Landlock ABI {LandlockNetworkAbiMinimum} is required for TCP port rules, but this kernel reports ABI {abi}";
+            return false;
+        }
+
+        handledAccessNet = AccessNetConnectTcp;
+        return true;
+    }
+
+    private static bool TryAddNetPortRule(int rulesetFileDescriptor, int port, out string reason)
+    {
+        reason = string.Empty;
+        var rule = new LandlockNetPortAttr
+        {
+            AllowedAccess = AccessNetConnectTcp,
+            Port = (ulong)port,
+        };
+        var ruleMemory = Marshal.AllocHGlobal(Marshal.SizeOf<LandlockNetPortAttr>());
+        try
+        {
+            Marshal.StructureToPtr(rule, ruleMemory, false);
+            if (Syscall(LandlockAddRuleSyscall, rulesetFileDescriptor, (nint)LandlockRuleNetPort, ruleMemory, 0, 0) != 0)
+            {
+                reason = $"landlock_add_rule(TCP port {port}) failed with errno {Marshal.GetLastPInvokeError()}";
+                return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ruleMemory);
+        }
+    }
+
+    /// <summary>
+    /// Proves the port rules are enforced: after restrict_self, a connection to a port the policy
+    /// does not allow must fail with EACCES. A refused or successful connection means the kernel
+    /// did not apply the rule, and the run fails closed.
+    /// </summary>
+    private static bool TryProbeNetworkPort(NetworkPolicy network, out string reason)
+    {
+        reason = string.Empty;
+        var port = FindProbePort(network.AllowedPorts);
+        if (port is null)
+        {
+            reason = "the network allowlist covers every TCP port, so the Landlock port probe has no non-allowed port";
+            return false;
+        }
+
+        try
+        {
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            socket.ConnectAsync(new IPEndPoint(IPAddress.Loopback, port.Value), cancellation.Token).AsTask().GetAwaiter().GetResult();
+            reason = $"Landlock allowed a connection to non-allowed TCP port {port.Value}";
+            return false;
+        }
+        catch (SocketException exception) when (exception.ErrorCode is 13 or 1)
+        {
+            return true;
+        }
+        catch (Exception exception) when (exception is SocketException or OperationCanceledException)
+        {
+            reason = $"Landlock did not deny non-allowed TCP port {port.Value}: {exception.Message}";
+            return false;
+        }
+    }
+
+    private static int? FindProbePort(IReadOnlyList<int> allowedPorts)
+    {
+        for (var port = 1; port <= 65535; port++)
+        {
+            if (!allowedPorts.Contains(port))
+            {
+                return port;
+            }
+        }
+
+        return null;
     }
 
     private static bool TryAddWriteRule(int rulesetFileDescriptor, string path, ulong access, ulong handled, out string reason)
