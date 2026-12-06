@@ -42,6 +42,12 @@ directory when the script is read from standard input.
   for execution but absent from the runnable set would let an allowed program
   execute it (for example `find -exec`); the policy is refused. A symbolic
   link is resolved before the allowlist check.
+- With a policy, the runtime refuses a program under `/proc`, a basename that
+  is a launcher, an interpreter, the dynamic loader or libc (also when a
+  symbolic link resolves to it), a `#!` program (run a `.scs` child with
+  `process.run_script`) and an ELF whose `PT_INTERP` is a launcher. Without a
+  policy the script has ambient authority; the checker still refuses a literal
+  launcher.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:

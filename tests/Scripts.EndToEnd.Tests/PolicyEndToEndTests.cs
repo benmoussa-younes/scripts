@@ -130,8 +130,35 @@ public sealed class PolicyEndToEndTests
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(253, result.ExitCode);
-            Assert.Contains("permission_denied", result.StandardError);
+            Assert.Contains("launcher_refused", result.StandardError);
             Assert.DoesNotContain("shell-ran", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_denies_a_program_outside_the_allowlist()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace);
+            var script = Write(workspace, "program.scs", """
+                let program = "id"
+                let outcome = process.run(process.request(program, ["-un"]))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("permission_denied", result.StandardError);
+            Assert.DoesNotContain(Environment.UserName, result.StandardOutput);
         }
         finally
         {
@@ -206,7 +233,7 @@ public sealed class PolicyEndToEndTests
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(253, result.ExitCode);
-            Assert.Contains("permission_denied", result.StandardError);
+            Assert.Contains("launcher_refused", result.StandardError);
             Assert.DoesNotContain("shell-ran", result.StandardOutput);
         }
         finally
@@ -216,7 +243,7 @@ public sealed class PolicyEndToEndTests
     }
 
     [Fact]
-    public void Policy_prevents_an_allowed_interpreter_from_starting_a_shell()
+    public void Policy_refuses_an_allowed_interpreter_as_a_launcher()
     {
         SkipWithoutLandlock();
         Assert.SkipUnless(
@@ -236,9 +263,9 @@ public sealed class PolicyEndToEndTests
 
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
-            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("launcher_refused", result.StandardError);
             Assert.DoesNotContain("child-shell-ran", result.StandardOutput);
-            Assert.Contains("32512", result.StandardOutput);
         }
         finally
         {
@@ -341,6 +368,172 @@ public sealed class PolicyEndToEndTests
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("\"filesystem_write\"", result.StandardOutput);
             Assert.Contains("\"unknown\":false", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_refuses_the_dynamic_loader_as_a_program()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, execute: "/lib64/ld-linux-x86-64.so.2");
+            var script = Write(workspace, "loader.scs", """
+                let loader = "/lib64/ld-linux-x86-64.so.2"
+                let outcome = process.run(process.request(loader, ["/bin/sh", "-c", "echo loader-ran"]))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("launcher_refused", result.StandardError);
+            Assert.DoesNotContain("loader-ran", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_refuses_proc_self_exe()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, execute: "/proc/self/exe");
+            var script = Write(workspace, "proc.scs", """
+                let target = "/proc/self/exe"
+                let outcome = process.run(process.request(target, []))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("launcher_refused", result.StandardError);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_refuses_a_non_scripts_shebang()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var executable = Write(workspace, "run.sh", """
+#!/bin/sh
+exit 0
+""");
+            File.SetUnixFileMode(executable, (UnixFileMode)Convert.ToInt32("755", 8));
+            var policy = WritePolicy(workspace, execute: executable);
+            var script = Write(workspace, "shebang.scs", $"""
+                let outcome = process.run(process.request("{executable}", []))?
+                io.write_standard_output_line("ran")
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("script_launcher_refused", result.StandardError);
+            Assert.DoesNotContain("ran", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_refuses_a_scripts_shebang_and_points_to_run_script()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var executable = Write(workspace, "child.scs", """
+#!/usr/bin/env -S scripts run
+io.write_standard_output_line("child-ran")
+""");
+            File.SetUnixFileMode(executable, (UnixFileMode)Convert.ToInt32("755", 8));
+            var policy = WritePolicy(workspace, execute: executable);
+            var script = Write(workspace, "shebang-scripts.scs", $"""
+                let outcome = process.run(process.request("{executable}", []))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("script_launcher_refused", result.StandardError);
+            Assert.Contains("process.run_script", result.StandardError);
+            Assert.DoesNotContain("child-ran", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_closes_find_exec()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, execute: "/usr/bin/find");
+            var script = Write(workspace, "find-exec.scs", """
+                let outcome = process.run(process.request("find", ["/tmp", "-maxdepth", "0", "-exec", "/usr/bin/id", "-un", ";"]))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.DoesNotContain(Environment.UserName, result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_closes_sed_e()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, execute: "/usr/bin/sed");
+            var script = Write(workspace, "sed-e.scs", """
+                let outcome = process.run(process.request("sed", ["-e", "e /usr/bin/id", "/dev/null"]))?
+                io.write_standard_output_line(outcome.standard_output)
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.DoesNotContain(Environment.UserName, result.StandardOutput);
         }
         finally
         {

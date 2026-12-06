@@ -242,6 +242,8 @@ public static class BuiltinTypes
             "invalid_syntax", "depth_exceeded", "not_encodable",
             // parallel: refused worker bound, transform/visit failure, unspawnable child (no `ParallelError`).
             "invalid_worker_count", "transform_failed", "spawn_failed",
+            // process: a refused launcher or script launcher (card 8).
+            "launcher_refused", "script_launcher_refused",
             // http: policy/DNS/TLS/redirect/limit and request-shape failures (no `HttpError` type).
             "network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large",
             "invalid_url", "invalid_request", "response_failed",

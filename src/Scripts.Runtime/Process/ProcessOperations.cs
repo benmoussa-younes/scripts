@@ -236,14 +236,24 @@ internal static class ProcessOperations
         var workingDirectory = ResolveWorkingDirectory(program, requestedContext.WorkingDirectory);
         context.ThrowIfInterrupted();
         var resolvedPath = ProgramResolver.ResolveForLaunch(program, workingDirectory, requestedContext.EffectivePathVariable);
-        if (context.Policy is { } policy && !policy.AllowsProgram(resolvedPath))
+        if (context.Policy is { } policy)
         {
-            context.PolicyAudit?.Record("process", "deny", resolvedPath);
-            throw ProcessFailureException.PermissionDenied(program, "the capability policy does not allow this program");
-        }
+            try
+            {
+                ProcessLaunchGuard.Validate(program, resolvedPath);
+            }
+            catch (ProcessFailureException failure)
+            {
+                context.PolicyAudit?.Record("process", "deny", $"{resolvedPath} ({failure.Kind})");
+                throw;
+            }
 
-        if (context.Policy is not null)
-        {
+            if (!policy.AllowsProgram(resolvedPath))
+            {
+                context.PolicyAudit?.Record("process", "deny", resolvedPath);
+                throw ProcessFailureException.PermissionDenied(program, "the capability policy does not allow this program");
+            }
+
             context.PolicyAudit?.Record("process", "allow", resolvedPath);
         }
         if (program.Contains('/', StringComparison.Ordinal))

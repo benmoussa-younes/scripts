@@ -13,6 +13,8 @@ internal static class ProcessErrorKinds
     public const string InvalidArgument = "invalid_argument";
     public const string TimedOut = "timed_out";
     public const string InvalidEncoding = "invalid_encoding";
+    public const string LauncherRefused = "launcher_refused";
+    public const string ScriptLauncherRefused = "script_launcher_refused";
     public const string Other = "other";
 }
 
@@ -65,6 +67,12 @@ internal sealed class ProcessFailureException(string kind, string program, strin
 
     public static ProcessFailureException InvalidEncoding(string program) =>
         new(ProcessErrorKinds.InvalidEncoding, program, "the output is not valid UTF-8 text");
+
+    public static ProcessFailureException LauncherRefused(string program, string reason) =>
+        new(ProcessErrorKinds.LauncherRefused, program, reason);
+
+    public static ProcessFailureException ScriptLauncherRefused(string program, string reason) =>
+        new(ProcessErrorKinds.ScriptLauncherRefused, program, reason);
 
     public static ProcessFailureException TimedOut(string program, long timeoutMilliseconds) =>
         new(ProcessErrorKinds.TimedOut, program, $"timeout of {timeoutMilliseconds.ToString(CultureInfo.InvariantCulture)} ms exceeded");

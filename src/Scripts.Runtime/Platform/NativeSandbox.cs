@@ -462,7 +462,7 @@ internal static partial class NativeSandbox
             return false;
         }
 
-        var interpreter = ReadElfInterpreter(path);
+        var interpreter = ProcessFileProbe.ReadElfInterpreter(path);
         if (interpreter is null)
         {
             return true;
@@ -475,62 +475,13 @@ internal static partial class NativeSandbox
             return false;
         }
 
+        if (ProcessProgramRules.IsLauncherBaseName(Path.GetFileName(resolvedInterpreter)))
+        {
+            reason = $"the ELF interpreter of `{path}` is a launcher: `{interpreter}`";
+            return false;
+        }
+
         return TryAddPathRule(rulesetFileDescriptor, resolvedInterpreter, AccessExecute | AccessReadFile, handled, out reason);
-    }
-
-    private static string? ReadElfInterpreter(string path)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var header = new byte[64];
-            if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length
-                || header[0] != 0x7F || header[1] != (byte)'E' || header[2] != (byte)'L' || header[3] != (byte)'F'
-                || header[4] != 2 || header[5] != 1)
-            {
-                return null;
-            }
-
-            var programHeaderOffset = BitConverter.ToUInt64(header, 0x20);
-            var programHeaderSize = BitConverter.ToUInt16(header, 0x36);
-            var programHeaderCount = BitConverter.ToUInt16(header, 0x38);
-            for (var index = 0; index < programHeaderCount; index++)
-            {
-                var programHeader = new byte[programHeaderSize];
-                stream.Position = (long)(programHeaderOffset + ((ulong)index * programHeaderSize));
-                if (stream.ReadAtLeast(programHeader, programHeader.Length, throwOnEndOfStream: false) != programHeader.Length)
-                {
-                    return null;
-                }
-
-                if (BitConverter.ToUInt32(programHeader, 0) != 3)
-                {
-                    continue;
-                }
-
-                var interpreterOffset = BitConverter.ToUInt64(programHeader, 8);
-                var interpreterSize = BitConverter.ToUInt64(programHeader, 32);
-                if (interpreterSize == 0 || interpreterSize > 4096)
-                {
-                    return null;
-                }
-
-                var interpreterBytes = new byte[interpreterSize];
-                stream.Position = (long)interpreterOffset;
-                if (stream.ReadAtLeast(interpreterBytes, interpreterBytes.Length, throwOnEndOfStream: false) != interpreterBytes.Length)
-                {
-                    return null;
-                }
-
-                return System.Text.Encoding.UTF8.GetString(interpreterBytes).TrimEnd('\0');
-            }
-
-            return null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return null;
-        }
     }
 
     private static string? ResolveExistingPath(string path)
