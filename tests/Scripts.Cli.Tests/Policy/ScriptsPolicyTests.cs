@@ -19,15 +19,16 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Valid_policy_resolves_workspace_and_keeps_allowlists()
     {
-        var path = WritePolicy("""
+        var echo = File.ResolveLinkTarget("/usr/bin/echo", returnFinalTarget: true)?.FullName ?? "/usr/bin/echo";
+        var path = WritePolicy($$"""
             {
               "schema_version": 1,
               "filesystem": {
                 "read": ["${workspace}"],
                 "write": ["${workspace}/out"],
-                "execute": ["/usr/bin/echo"]
+                "execute": ["{{echo}}"]
               },
-              "process": { "allow": ["/usr/bin/echo"] },
+              "process": { "allow": ["{{echo}}"] },
               "environment": { "allow": ["PATH", "HOME"] },
               "network": false,
               "limits": { "cpu_seconds": 5, "file_size_bytes": 1048576, "open_files": 256, "processes": 4096 }
@@ -40,8 +41,8 @@ public sealed class ScriptsPolicyTests
             Assert.False(policy.Network);
             Assert.Contains(Path.GetFullPath(workspace), policy.ReadPaths);
             Assert.Contains(Path.GetFullPath(Path.Combine(workspace, "out")), policy.WritePaths);
-            Assert.Contains(Path.GetFullPath("/usr/bin/echo"), policy.ExecutePaths);
-            Assert.True(policy.AllowsProgram("/usr/bin/echo"));
+            Assert.Contains(echo, policy.ExecutePaths);
+            Assert.True(policy.AllowsProgram(echo));
             Assert.False(policy.AllowsProgram("/usr/bin/sh"));
             Assert.True(policy.AllowsEnvironment("PATH"));
             Assert.False(policy.AllowsEnvironment("TOKEN"));
