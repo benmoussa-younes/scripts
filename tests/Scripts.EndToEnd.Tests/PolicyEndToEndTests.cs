@@ -4,6 +4,9 @@ namespace Scripts.EndToEnd.Tests;
 
 public sealed class PolicyEndToEndTests
 {
+    private const string LandlockSkipReason =
+        "Landlock is not enabled in this kernel (/sys/kernel/security/lsm does not list landlock)";
+
     private static bool LandlockAvailable()
     {
         try
@@ -14,6 +17,31 @@ public sealed class PolicyEndToEndTests
         {
             return false;
         }
+    }
+
+    private static void SkipWithoutLandlock()
+    {
+        if (LandlockSkipReasonOrNull(LandlockAvailable()) is { } reason)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(reason);
+        }
+    }
+
+    internal static string? LandlockSkipReasonOrNull(bool landlockAvailable) =>
+        landlockAvailable ? null : LandlockSkipReason;
+
+    [Fact]
+    public void The_landlock_precondition_names_a_reason_when_landlock_is_absent()
+    {
+        var reason = LandlockSkipReasonOrNull(false);
+        Assert.NotNull(reason);
+        Assert.Contains("Landlock", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_landlock_precondition_is_silent_when_the_kernel_enforces_it()
+    {
+        Assert.Null(LandlockSkipReasonOrNull(true));
     }
 
     private static string CreateWorkspace()
@@ -56,10 +84,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_allows_workspace_read_write_and_audit()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
@@ -90,10 +115,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_denies_shell_and_does_not_run_it()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
@@ -119,10 +141,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_denies_reads_and_writes_outside_the_workspace()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
@@ -170,10 +189,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_denies_a_workspace_symlink_to_a_program_outside_the_allowlist()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
@@ -201,10 +217,10 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_prevents_an_allowed_interpreter_from_starting_a_shell()
     {
-        if (!LandlockAvailable() || !File.Exists("/usr/bin/python3"))
-        {
-            return;
-        }
+        SkipWithoutLandlock();
+        Assert.SkipUnless(
+            File.Exists("/usr/bin/python3"),
+            "/usr/bin/python3 is missing, so the allowed-interpreter path cannot be exercised");
 
         var workspace = CreateWorkspace();
         try
@@ -231,10 +247,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_denies_environment_outside_the_allowlist()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
@@ -261,10 +274,7 @@ public sealed class PolicyEndToEndTests
     [Fact]
     public void Policy_filters_the_child_environment_as_well_as_the_script_environment()
     {
-        if (!LandlockAvailable())
-        {
-            return;
-        }
+        SkipWithoutLandlock();
 
         var workspace = CreateWorkspace();
         try
