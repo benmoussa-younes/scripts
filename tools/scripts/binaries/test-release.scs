@@ -4,8 +4,9 @@
 #
 # Every check runs against a throwaway git repository with a local bare origin:
 # prepare green, then each red case (local tag, remote tag, version mismatch,
-# dirty tree, HEAD not origin/main, key mismatch), and next (update, idempotence,
-# downgrade, invalid input, Unreleased date). No tag is created or pushed.
+# dirty tree, HEAD not origin/main, key mismatch), and next (guard, update,
+# idempotence, downgrade, invalid input, Unreleased date). No tag is created or
+# pushed.
 import "../modules/next.scs" as next
 import "../modules/release.scs" as release
 
@@ -106,12 +107,25 @@ function expect_finding(label: string, findings: list<string>, marker: string, b
 function create_fixture(base: path, name: string, version: string, previous: string, key_text: string) -> path {
     let fixture = base / name
     make_directory(fixture / "packaging/debian")
-    write_file(fixture / "packaging/debian/changelog", "scripts ({version}) unstable; urgency=medium\n\n  * Fixture release.\n\n -- Test Maintainer <test@example.com>  Fri, 04 Dec 2026 20:00:00 +0000\n")
+    write_file(fixture / "packaging/debian/changelog", "scripts ({version}) unstable; urgency=medium\n\n  * Fixture release.\n\n -- Test Maintainer <test@example.com>  Fri, 04 Dec 2026 20:00:00 +0000\n\nscripts ({previous}) unstable; urgency=medium\n\n  * Previous release.\n\n -- Test Maintainer <test@example.com>  Thu, 03 Dec 2026 20:00:00 +0000\n")
     write_file(fixture / "packaging/debian/control", "Package: scripts\nVersion: {version}\nSection: utils\nPriority: optional\nArchitecture: amd64\nMaintainer: Test Maintainer <test@example.com>\nDescription: fixture\n")
     write_file(fixture / "CHANGELOG.md", "# Changelog\n\n## [{version}] - 2026-12-04\n\n### Changed\n\n- Fixture release.\n\n[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v{version}...HEAD\n[{version}]: https://github.com/benmoussa-younes/scripts/compare/v{previous}...v{version}\n")
     write_file(fixture / "README.md", "# Scripts\n\n[![Release](https://img.shields.io/badge/release-{version}-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v{version})\n\nReleases: {previous} and {version} have none.\n\nThe Release key is `{RELEASE_KEY_FINGERPRINT}`.\n\n```sh\nsudo apt install ./scripts_{version}_amd64.deb\ntar -xzf scripts_{version}_linux-x64.tar.gz\nsudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts\nScripts {version} is the current release\n```\n")
     write_file(fixture / "packaging/maintainer-key.asc", key_text)
     return fixture
+}
+
+function write_debian_entry(fixture: path, requested: string, rfc_date: string) {
+    let debian = read_text_file(fixture / "packaging/debian/changelog")
+    write_file(
+        fixture / "packaging/debian/changelog",
+        "scripts ({requested}) unstable; urgency=medium\n\n  * Next release.\n\n -- Test Maintainer <test@example.com>  {rfc_date}\n\n" + debian)
+}
+
+function write_changelog_section(fixture: path, previous: string, requested: string, date: string) {
+    let markdown = read_text_file(fixture / "CHANGELOG.md")
+    let section = "## [{requested}] - {date}\n\n### Changed\n\n- Next release.\n\n## [{previous}]"
+    write_file(fixture / "CHANGELOG.md", markdown.replace_first("## [{previous}]", section))
 }
 
 function initialize_repository(base: path, fixture: path, previous_tag: string) {
@@ -209,9 +223,19 @@ expect_no_finding("key fingerprint present", right_fingerprint, base)
 let extra_fingerprint = release.key_fingerprint_findings(["1F89983E0081FDE018F3CC9673A4F27B8DD47936", RELEASE_KEY_FINGERPRINT])
 expect_no_finding("key fingerprint present beside another key", extra_fingerprint, base)
 
-# 8. next green: one input updates the four surfaces.
+# 8. next refuses to rename a released Debian entry; the operator writes it.
+let guard = create_fixture(base, "next-guard", "9.8.7", "9.8.6", key_text)
+initialize_repository(base = base, fixture = guard, previous_tag = "v9.8.6")
+match next.next_surfaces(guard, "9.8.8", "2026-12-05") {
+    ok(message) => fail("next refuses to rename a released entry", message, base)
+    error(message) => expect_text("next refuses to rename a released entry", message, "by hand", base)
+}
+
+# 8a. next green: the hand-written entries are kept and the other surfaces move.
 let next_fixture = create_fixture(base, "next", "9.8.7", "9.8.6", key_text)
 initialize_repository(base = base, fixture = next_fixture, previous_tag = "v9.8.6")
+write_debian_entry(next_fixture, "9.8.8", "Sat, 05 Dec 2026 20:00:00 +0000")
+write_changelog_section(next_fixture, "9.8.7", "9.8.8", "2026-12-05")
 match next.next_surfaces(next_fixture, "9.8.8", "2026-12-05") {
     ok(message) => expect_text("next green", message, "9.8.7 -> 9.8.8", base)
     error(message) => fail("next green", message, base)
@@ -220,9 +244,11 @@ let changelog_after = read_text_file(next_fixture / "packaging/debian/changelog"
 let control_after = read_text_file(next_fixture / "packaging/debian/control")
 let markdown_after = read_text_file(next_fixture / "CHANGELOG.md")
 let readme_after = read_text_file(next_fixture / "README.md")
-expect_text("next updates the Debian changelog", changelog_after, "scripts (9.8.8)", base)
+expect_text("next keeps the hand-written Debian entry", changelog_after, "scripts (9.8.8)", base)
+expect_text("next keeps the previous Debian entry", changelog_after, "scripts (9.8.7)", base)
 expect_text("next updates the Debian control", control_after, "Version: 9.8.8", base)
-expect_text("next updates the CHANGELOG heading", markdown_after, "## [9.8.8] - 2026-12-05", base)
+expect_text("next keeps the CHANGELOG heading", markdown_after, "## [9.8.8] - 2026-12-05", base)
+expect_text("next keeps the previous CHANGELOG section", markdown_after, "## [9.8.7]", base)
 expect_text("next adds the CHANGELOG link", markdown_after, "[9.8.8]:", base)
 expect_text("next updates the README badge", readme_after, "release-9.8.8-blue", base)
 expect_text("next updates the README package", readme_after, "scripts_9.8.8_amd64.deb", base)
@@ -237,6 +263,8 @@ let long_list = create_fixture(base, "long-list", "9.8.7", "9.8.6", key_text)
 initialize_repository(base = base, fixture = long_list, previous_tag = "v9.8.6")
 let long_readme = read_text_file(long_list / "README.md").replace("Releases: 9.8.6 and 9.8.7 have none.", "Releases: 9.8.5, 9.8.6 and 9.8.7 have none.")
 write_file(long_list / "README.md", long_readme)
+write_debian_entry(long_list, "9.8.8", "Sat, 05 Dec 2026 20:00:00 +0000")
+write_changelog_section(long_list, "9.8.7", "9.8.8", "2026-12-05")
 match next.next_surfaces(long_list, "9.8.8", "2026-12-05") {
     ok(_) => {
         let readme = read_text_file(long_list / "README.md")
@@ -271,6 +299,7 @@ match next.next_surfaces(next_fixture, "9.8.9", "12-05-2026") {
 let unreleased = create_fixture(base, "unreleased", "9.8.7", "9.8.6", key_text)
 initialize_repository(base = base, fixture = unreleased, previous_tag = "v9.8.6")
 write_file(unreleased / "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Changed\n\n- Fixture release.\n\n[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v9.8.7...HEAD\n[9.8.7]: https://github.com/benmoussa-younes/scripts/compare/v9.8.6...v9.8.7\n")
+write_debian_entry(unreleased, "9.8.8", "Sat, 05 Dec 2026 20:00:00 +0000")
 match next.next_surfaces(unreleased, "9.8.8", "2026-12-05") {
     ok(_) => {
         let markdown = read_text_file(unreleased / "CHANGELOG.md")

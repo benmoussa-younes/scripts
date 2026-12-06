@@ -64,34 +64,40 @@ packaging check.
 
 ## Next version
 
-After the release, or when the top in-progress entry is ready for a version,
-move every surface from one input:
+After a release, write the two new entries by hand, then move the remaining
+surfaces from one input:
 
 ```sh
 scripts run tools/release.scs next X.Y.Z
 ```
 
-`next` reads the current version from `packaging/debian/changelog` and rewrites:
+Write by hand:
 
-- the first `packaging/debian/changelog` entry to `scripts (X.Y.Z)`;
+- the new `packaging/debian/changelog` entry at the top, `scripts (X.Y.Z)`,
+  with a date **later** than the previous entry; lintian rejects a duplicate
+  date (`latest-changelog-entry-without-new-date`);
+- the new `CHANGELOG.md` section at the top, `## [X.Y.Z] - <YYYY-MM-DD>`,
+  above the previous release section.
+
+`next` then validates the top Debian entry and the top CHANGELOG section and
+rewrites:
+
 - the single `Version:` field of `packaging/debian/control`;
-- the top `CHANGELOG.md` release heading (`## [X.Y.Z] - date`, with
-  `--date <YYYY-MM-DD>` setting the date for a renamed current heading or an
-  `## [Unreleased]` heading), the `[Unreleased]` compare link and a
-  `[X.Y.Z]` link;
+- the `[Unreleased]` compare link and a `[X.Y.Z]` link (the hand-written
+  `## [X.Y.Z]` heading is kept; an `## [Unreleased]` heading is dated from
+  `--date <YYYY-MM-DD>`);
 - the `README.md` release badge, the Debian and tarball install lines, the
   current-release sentence and the unsigned-release list; the historical
   first-release sentences are unchanged.
 
-`next` renames the current `packaging/debian/changelog` entry in place; it does
-not insert a new one. After a release the top entry is the previous release,
-so the rename is wrong for Debian: restore that entry and write the new one by
-hand, as `0.5.0` did, then run `next` for the other surfaces. The new Debian
-entry must carry a date later than the previous entry; lintian rejects a
-duplicate date (`latest-changelog-entry-without-new-date`).
+`next` never renames a released Debian entry or a released CHANGELOG section:
+when the top Debian line does not already name `X.Y.Z`, or the top CHANGELOG
+section is a released version, it refuses and names the hand-written entry
+that is missing. This is the guard against the 0.5.0 failure, where the tool
+renamed the previous release entry and produced a duplicate date.
 
 It verifies the new surfaces before writing and is idempotent. It refuses a
-version that is not greater than the current one and refuses a malformed
+version that is not greater than the previous release and refuses a malformed
 version or date. It does not commit: review the diff, run the gate, commit.
 
 ```sh
