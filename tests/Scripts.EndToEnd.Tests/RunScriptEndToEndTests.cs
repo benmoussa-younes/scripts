@@ -260,13 +260,17 @@ public sealed class RunScriptEndToEndTests
     [Fact]
     public void Run_script_child_inherits_the_network_policy()
     {
-        using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "network-child"));
         var workspace = CreateWorkspace();
+        var certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+        using var server = new LocalHttpServer(
+            IPAddress.Loopback,
+            _ => LocalHttpResponse.Text(200, "network-child"),
+            certificate);
         try
         {
             var policy = WriteRunPolicy(workspace, networkAllow: Allow("127.0.0.1", server.Port));
             Write(workspace, "child.scs", $$"""
-                match http.get("http://127.0.0.1:{{server.Port}}/") {
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
                     ok(response) => io.write_standard_output_line("{response.status}")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -278,7 +282,13 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("200\n", result.StandardOutput);
@@ -286,6 +296,7 @@ public sealed class RunScriptEndToEndTests
         }
         finally
         {
+            certificate.Dispose();
             DeleteWorkspace(workspace);
         }
     }
@@ -474,6 +485,7 @@ public sealed class RunScriptEndToEndTests
             {
               "schema_version": 1,
               "filesystem": { "read": ["${workspace}"]{{execute}} }{{process}},
+              "environment": { "allow": ["PATH", "HOME", "LANG", "SSL_CERT_FILE"] },
               "network": {{network}}{{auditLine}}
             }
             """;
