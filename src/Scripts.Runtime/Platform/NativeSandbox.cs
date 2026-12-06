@@ -13,9 +13,6 @@ internal static partial class NativeSandbox
     private const int PrSetNoNewPrivileges = 38;
     private const int PrSetSeccomp = 22;
     private const uint SeccompModeFilter = 2;
-    private const uint SeccompReturnAllow = 0x7fff0000;
-    private const uint SeccompReturnErrno = 0x00050000;
-    private const uint SeccompRetErrnoAccess = SeccompReturnErrno | 13;
 
     private const int ResourceCpu = 0;
     private const int ResourceFileSize = 1;
@@ -43,13 +40,6 @@ internal static partial class NativeSandbox
     private const int OpenPath = 0x200000;
     private const int OpenCloseOnExec = 0x80000;
 
-    private const ushort BpfLoadWordAbsolute = 0x20;
-    private const ushort BpfJumpEqualConstant = 0x15;
-    private const ushort BpfJumpGreaterEqualConstant = 0x35;
-    private const ushort BpfReturnConstant = 0x06;
-    private const uint AuditArchX8664 = 0xC000003E;
-    private const uint X32Bit = 0x40000000;
-
     private static readonly string[] BaselineReadPaths =
     [
         "/usr",
@@ -61,37 +51,6 @@ internal static partial class NativeSandbox
         "/etc/group",
         "/etc/nsswitch.conf",
         "/dev/urandom",
-    ];
-
-    private static readonly long[] DeniedSyscalls =
-    [
-        41,
-        42,
-        53,
-        101,
-        155,
-        161,
-        165,
-        166,
-        250,
-        272,
-        308,
-        298,
-        310,
-        311,
-        321,
-        323,
-        424,
-        425,
-        428,
-        429,
-        430,
-        431,
-        432,
-        433,
-        434,
-        438,
-        442,
     ];
 
     [StructLayout(LayoutKind.Sequential)]
@@ -151,8 +110,12 @@ internal static partial class NativeSandbox
     public static bool Apply(ScriptsPolicy policy, out string reason)
     {
         reason = string.Empty;
+        // WHY: the allowed-network filter belongs to the Landlock port layer, which does not exist
+        // yet; until it does, every policy runs the deny filter so a parsed allowlist cannot open a
+        // socket. The hardening filter is always applied.
         return TryApplyLandlock(policy, out reason)
-            && (policy.Network || TryApplyNetworkFilter(out reason))
+            && TryApplyFilter(SeccompFilters.Hardening(), out reason)
+            && TryApplyFilter(SeccompFilters.DeniedNetwork(), out reason)
             && TryApplyLimits(policy.Limits, out reason);
     }
 
@@ -479,53 +442,35 @@ internal static partial class NativeSandbox
         }
     }
 
-    private static bool TryApplyNetworkFilter(out string reason)
+    private static bool TryApplyFilter(IReadOnlyList<FilterInstruction> instructions, out string reason)
     {
         reason = string.Empty;
-        var filters = new List<SockFilter>
+        var filters = new SockFilter[instructions.Count];
+        for (var index = 0; index < instructions.Count; index++)
         {
-            new() { Code = BpfLoadWordAbsolute, Constant = 4 },
-            new() { Code = BpfJumpEqualConstant, JumpTrue = 1, JumpFalse = 0, Constant = AuditArchX8664 },
-            new() { Code = BpfReturnConstant, Constant = SeccompRetErrnoAccess },
-            new() { Code = BpfLoadWordAbsolute, Constant = 0 },
-            new() { Code = BpfJumpGreaterEqualConstant, JumpTrue = 0, JumpFalse = 1, Constant = X32Bit },
-            new() { Code = BpfReturnConstant, Constant = SeccompRetErrnoAccess },
-        };
-        foreach (var syscall in DeniedSyscalls)
-        {
-            filters.Add(new SockFilter
+            var instruction = instructions[index];
+            filters[index] = new SockFilter
             {
-                Code = BpfJumpEqualConstant,
-                JumpTrue = 0,
-                JumpFalse = 1,
-                Constant = (uint)syscall,
-            });
-            filters.Add(new SockFilter
-            {
-                Code = BpfReturnConstant,
-                Constant = SeccompRetErrnoAccess,
-            });
+                Code = instruction.Code,
+                JumpTrue = instruction.JumpTrue,
+                JumpFalse = instruction.JumpFalse,
+                Constant = instruction.Constant,
+            };
         }
 
-        filters.Add(new SockFilter
-        {
-            Code = BpfReturnConstant,
-            Constant = SeccompReturnAllow,
-        });
-
         var filterSize = Marshal.SizeOf<SockFilter>();
-        var filterMemory = Marshal.AllocHGlobal(filterSize * filters.Count);
+        var filterMemory = Marshal.AllocHGlobal(filterSize * filters.Length);
         var programMemory = Marshal.AllocHGlobal(Marshal.SizeOf<SockFilterProgram>());
         try
         {
-            for (var index = 0; index < filters.Count; index++)
+            for (var index = 0; index < filters.Length; index++)
             {
                 Marshal.StructureToPtr(filters[index], filterMemory + (index * filterSize), false);
             }
 
             var program = new SockFilterProgram
             {
-                Length = (ushort)filters.Count,
+                Length = (ushort)filters.Length,
                 Filter = filterMemory,
             };
             Marshal.StructureToPtr(program, programMemory, false);
