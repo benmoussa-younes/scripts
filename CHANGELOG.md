@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- `crypto`: an allowlisted cryptographic module — SHA-384/512, SHA3,
+  HMAC-SHA-384/512, HKDF-SHA-256/384/512, AES-256-GCM, ChaCha20-Poly1305,
+  XChaCha20-Poly1305, Argon2id, ML-KEM-768/1024, ML-DSA-65/87, SLH-DSA
+  SHA2/SHAKE 192/256 and composite ML-DSA-65 + Ed25519 — with the opaque
+  `secret` type, published-vector tests and OpenSSL interop tests. libsodium
+  is the one runtime dependency, used for Argon2id and XChaCha20 only.
+- `cli`: a declarative argument parser. A definition declares named options
+  and ordered positionals (`text`, `path`, `integer`, `enum`, `boolean`);
+  `cli.parse` returns a builtin `cli_arguments`; `--help` is a value with a
+  generated synopsis.
+- `filesystem.create_temporary_directory`: an opaque `temporary_directory`
+  handle with `path()` and an idempotent `release()`, which refuses while a
+  live file lock is inside the tree. `filesystem.make_temporary_directory`
+  stays the 0.4.0 path-returning form.
+- `scripts check --errors-json --compact` and `run --errors-json --compact`:
+  one-line diagnostics for tools.
+- The Debian package depends on `libsodium23` and `libssl3t64`;
+  `packaging/DEPENDENCIES` and the generated
+  `packaging/scripts-dependencies.spdx` list them.
+
+### Changed
+
+- `crypto` and `cli` are new intrinsic namespaces and therefore reserved
+  identifiers; a script that used either as a variable must rename it.
+- The package declares its runtime dependencies: libsodium for Argon2id and
+  XChaCha20 (absent → `error(unsupported_platform)` for those two only) and
+  OpenSSL for the .NET cryptography.
+
+### Deferred
+
+- Narrow `scripts run --dry-run` and the arm64/musl builds are 0.6.0.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
@@ -266,7 +302,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/benmoussa-younes/scripts/compare/v0.3.2...v0.3.3
 [0.3.0]: https://github.com/benmoussa-younes/scripts/compare/v0.2.2...v0.3.0

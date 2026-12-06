@@ -67,6 +67,11 @@ scripts run tools/release.scs next X.Y.Z
   current-release sentence and the unsigned-release list; the historical
   first-release sentences are unchanged.
 
+`next` renames the current `packaging/debian/changelog` entry in place; it does
+not insert a new one. After a release the top entry is the previous release,
+so the rename is wrong for Debian: restore that entry and write the new one by
+hand, as `0.5.0` did, then run `next` for the other surfaces.
+
 It verifies the new surfaces before writing and is idempotent. It refuses a
 version that is not greater than the current one and refuses a malformed
 version or date. It does not commit: review the diff, run the gate, commit.

@@ -15,3 +15,13 @@ FilesAnalyzed: false
 PackageLicenseConcluded: ISC
 PackageLicenseDeclared: ISC
 PackageCopyrightText: NOASSERTION
+
+PackageName: libssl3t64
+SPDXID: SPDXRef-Package-libssl3t64
+PackageVersion: 3.5.10-1~deb13u1
+PackageSupplier: Organization: libssl3t64
+PackageDownloadLocation: https://www.openssl.org
+FilesAnalyzed: false
+PackageLicenseConcluded: Apache-2.0
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION

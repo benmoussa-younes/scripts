@@ -135,8 +135,8 @@ primitive keeps working.
 | libsodium | `libsodium23` 1.0.18-1+deb13u1 | Argon2id and XChaCha20 only; the Debian revision carries the CVE-2025-69277 fix |
 
 The crypto audit (CVE status, CWE mapping, cross-implementation checks and the
-residual risks) is recorded in the session evidence
-`/tmp/opencode/review/SECURITY-AUDIT-CRYPTO-0.5.0.md`; the conformance vectors
+residual risks) is recorded in [`docs/security-audit-crypto.md`](security-audit-crypto.md);
+the conformance vectors
 live in `tests/Scripts.Runtime.Tests/Crypto/CryptoVectorTests.cs` and the
 OpenSSL interoperability tests in
 `tests/Scripts.EndToEnd.Tests/CryptoInteropTests.cs`.
