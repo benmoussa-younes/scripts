@@ -415,7 +415,7 @@ public sealed class InterpreterFunctionTests
                 }
                 """),
             ("/lib/text.scs", """
-                import "math.scs" as numbers
+                import "./math.scs" as numbers
                 public let WIDTH_TEXT = "w{numbers.LIMIT + 1}"
                 function exclaim(word: string) -> string {
                     return word + "!"

@@ -6,8 +6,8 @@
 # links and README. It never renames a released Debian entry or a released
 # CHANGELOG section, and it leaves the git tags alone. The preflight checks stay
 # in release.scs.
-import "release.scs" as release
-import "versions.scs" as versions
+import "./release.scs" as release
+import "./versions.scs" as versions
 
 function join_findings(findings: list<string>) -> string {
     return findings.join("; ")

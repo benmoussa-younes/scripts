@@ -114,16 +114,19 @@ public sealed class LoaderTests
     }
 
     [Fact]
-    public void Import_paths_are_relative_to_the_importing_file()
+    public void A_bare_import_resolves_from_the_entry_root_and_a_dot_slash_import_stays_local()
     {
         var program = LoadOk(
             "/project/main.scs",
             Provider(
                 ("/project/main.scs", "import \"sub/a.scs\" as a\n"),
-                ("/project/sub/a.scs", "import \"b.scs\" as b\nimport \"../top.scs\" as top\npublic let x = 1\n"),
-                ("/project/sub/b.scs", "public let y = 2\n"),
+                ("/project/sub/a.scs", "import \"b.scs\" as b\nimport \"./local.scs\" as local\nimport \"../top.scs\" as top\npublic let x = 1\n"),
+                ("/project/b.scs", "public let y = 2\n"),
+                ("/project/sub/local.scs", "public let l = 4\n"),
                 ("/project/top.scs", "public let z = 3\n")));
-        Assert.Equal(["/project/sub/b.scs", "/project/top.scs", "/project/sub/a.scs"], program.Modules.Select(module => module.CanonicalPath));
+        Assert.Equal(
+            ["/project/b.scs", "/project/sub/local.scs", "/project/top.scs", "/project/sub/a.scs"],
+            program.Modules.Select(module => module.CanonicalPath));
     }
 
     [Fact]
@@ -403,18 +406,22 @@ public sealed class LoaderTests
     }
 
     [Fact]
-    public void A_module_of_the_standard_input_entry_imports_relative_to_itself()
+    public void A_standard_input_module_uses_the_current_directory_root_and_dot_slash_is_local()
     {
         var files = new InMemorySourceProvider()
-            .AddText("/work/lib/a.scs", "import \"b.scs\" as b\npublic let one = 1\n")
-            .AddText("/work/lib/b.scs", "public let two = 2\n");
+            .AddText("/work/lib/a.scs", "import \"./b.scs\" as b\nimport \"root.scs\" as root\npublic let one = 1\n")
+            .AddText("/work/lib/b.scs", "public let two = 2\n")
+            .AddText("/work/root.scs", "public let three = 3\n");
         var provider = new CurrentDirectorySourceProvider(files, "/work");
 
         var result = ProgramLoader.LoadStandardInput("import \"lib/a.scs\" as a\n"u8.ToArray(), provider);
 
         Assert.True(result.Error is null, Parsing.Describe(result.Error));
-        Assert.Equal(["/work/lib/b.scs", "/work/lib/a.scs"], result.Program!.Modules.Select(module => module.CanonicalPath));
-        Assert.Same(result.Program.Modules[0], result.Program.Modules[1].Imports["b"]);
+        Assert.Equal(
+            ["/work/lib/b.scs", "/work/root.scs", "/work/lib/a.scs"],
+            result.Program!.Modules.Select(module => module.CanonicalPath));
+        Assert.Same(result.Program.Modules[0], result.Program.Modules[2].Imports["b"]);
+        Assert.Same(result.Program.Modules[1], result.Program.Modules[2].Imports["root"]);
     }
 
     [Fact]

@@ -1,0 +1,4 @@
+stdout:
+shared=42
+local=7
+exit: 0

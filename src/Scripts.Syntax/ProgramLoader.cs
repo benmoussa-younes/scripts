@@ -11,29 +11,32 @@ public static class ProgramLoader
     public const string StandardInputSourceName = "<stdin>";
 
     public static LoadResult Load(string entryPath, ISourceProvider provider, bool isModule = false) =>
-        new ModuleLoader(provider).Load(entryPath, isModule);
+        new ModuleLoader(provider, SourcePaths.GetDirectory(entryPath)).Load(entryPath, isModule);
 
     /// <summary>
     /// Loading phase of DESIGN §9 for `scripts run -` / `scripts check -`: the bytes of standard input are the entry file.
     /// The entry is named <see cref="StandardInputSourceName"/> and has no canonical path (the empty string); its
-    /// imports resolve against the current working directory at load time.
+    /// root is the current working directory at load time.
     /// </summary>
     public static LoadResult LoadStandardInput(byte[] bytes, ISourceProvider provider, bool isModule = false) =>
-        new ModuleLoader(provider).LoadEntryBytes(StandardInputSourceName, bytes, canonicalPath: string.Empty, isModule);
+        new ModuleLoader(provider, string.Empty).LoadEntryBytes(StandardInputSourceName, bytes, canonicalPath: string.Empty, isModule);
 }
 
 internal sealed class ModuleLoader
 {
     private readonly ISourceProvider provider;
+    /// <summary>The entry script's directory: the base of every bare import in the program.</summary>
+    private readonly string rootDirectory;
     private readonly Dictionary<string, LoadedFile> loadedModules = new(StringComparer.Ordinal);
     private readonly List<LoadedFile> orderedModules = [];
     private readonly List<ActiveFile> activeFiles = [];
     /// <summary>Name table shared by all files of the program: canonical identifiers end to end.</summary>
     private readonly NameTable names = new();
 
-    public ModuleLoader(ISourceProvider provider)
+    public ModuleLoader(ISourceProvider provider, string rootDirectory)
     {
         this.provider = provider;
+        this.rootDirectory = rootDirectory;
     }
 
     private sealed record ActiveFile(string CanonicalPath, string Path);
@@ -128,9 +131,13 @@ internal sealed class ModuleLoader
         }
 
         // DESIGN §4.2: the `.scs` extension is optional; every import carries an explicit `as` alias (checked by the parser).
+        // A `./`/`../` path stays local to the importing file; a bare path resolves from the entry script's
+        // directory, so every module of the program shares one project root.
         var resolvedRelativePath = SourcePaths.AppendBcsExtension(relativePath);
-        var importerDirectory = SourcePaths.GetDirectory(importerPath);
-        var resolvedPath = SourcePaths.Combine(importerDirectory, resolvedRelativePath);
+        var isLocal = relativePath.StartsWith("./", StringComparison.Ordinal)
+            || relativePath.StartsWith("../", StringComparison.Ordinal);
+        var baseDirectory = isLocal ? SourcePaths.GetDirectory(importerPath) : rootDirectory;
+        var resolvedPath = SourcePaths.Combine(baseDirectory, resolvedRelativePath);
         var canonicalPath = provider.Canonicalize(resolvedPath);
         var cycleStart = activeFiles.FindIndex(active => active.CanonicalPath == canonicalPath);
         if (cycleStart >= 0)
@@ -158,7 +165,7 @@ internal sealed class ModuleLoader
                 import,
                 ("path", resolvedRelativePath),
                 ("reason", reason),
-                ("importer_directory", importerDirectory.Length == 0 ? "." : importerDirectory));
+                ("importer_directory", baseDirectory.Length == 0 ? "." : baseDirectory));
         }
 
         return TryLoadFile(resolvedPath, bytes, isModule: true, canonicalPath, out module);
