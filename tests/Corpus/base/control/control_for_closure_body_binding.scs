@@ -1,0 +1,6 @@
+let mutable closures: list<function() -> integer> = []
+for value in [1, 2, 3] {
+    let copy = value * 10
+    closures.append(() => copy)
+}
+io.write_standard_output_line("a={closures[0]()} b={closures[1]()} c={closures[2]()}")
