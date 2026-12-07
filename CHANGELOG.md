@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   helper as a `.scs` child with `process.run_script`, use
   `run_request.with_environment` instead of `env`, and `list.map` instead of
   `xargs`.
+- The interpreter is reachable only through `process.run_script`: a literal
+  `scripts` in `process.run` is `SCRIPTS-PROCESS-0001` at check time, and a
+  computed `scripts` is refused at run time under a policy.
 - **Breaking:** `process.allow` and `filesystem.execute` must be the same set;
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.

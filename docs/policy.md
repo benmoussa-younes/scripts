@@ -62,7 +62,9 @@ directory when the script is read from standard input.
   are captured (`process.run_script_inherit` shares them). A nested chain
   deeper than 8 is `invalid_argument`, so a self-recursive child cannot
   exhaust the process limit. The interpreter is runnable only through this
-  call; `process.run` of it stays refused.
+  call: a literal `scripts` in `process.run` (or another launch form) is
+  `SCRIPTS-PROCESS-0001` at check time, and a computed `scripts` is refused at
+  run time under a policy.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:
