@@ -51,6 +51,7 @@ internal static class SeccompFilters
     /// </summary>
     private static readonly (uint Syscall, uint Action)[] HardeningSyscalls =
     [
+        (112, DenyAccess),
         (101, DenyAccess),
         (155, DenyAccess),
         (161, DenyAccess),

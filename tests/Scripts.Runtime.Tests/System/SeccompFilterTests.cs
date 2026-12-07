@@ -53,6 +53,7 @@ public sealed class SeccompFilterTests
 
     [Theory]
     [InlineData(101)]
+    [InlineData(112)]
     [InlineData(155)]
     [InlineData(161)]
     [InlineData(165)]
