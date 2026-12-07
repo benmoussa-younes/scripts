@@ -1,0 +1,4 @@
+# The Native AOT binary embeds the zlib used by the .NET HTTP stack. It is one
+# self-contained executable by design; there is no separate zlib package to
+# depend on, so lintian's embedded-library tag is expected here.
+scripts: embedded-library zlib [usr/bin/scripts]
