@@ -151,9 +151,10 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowEcho: true);
-            Write(workspace, "child.scs", """
-                match process.run(process.request("echo", ["child-allowlist"])) {
+            var echo = CopyProgram(workspace, "/usr/bin/echo");
+            var policy = WriteRunPolicy(workspace, echoPath: echo);
+            Write(workspace, "child.scs", $$"""
+                match process.run(process.request("{{echo}}", ["child-allowlist"])) {
                     ok(result) => io.write_standard_output_line("ran:{result.standard_output.trim_whitespace()}")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -182,9 +183,11 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowEcho: true);
-            Write(workspace, "child.scs", """
-                match process.run(process.request("id", ["-un"])) {
+            var echo = CopyProgram(workspace, "/usr/bin/echo");
+            var id = CopyProgram(workspace, "/usr/bin/id");
+            var policy = WriteRunPolicy(workspace, echoPath: echo);
+            Write(workspace, "child.scs", $$"""
+                match process.run(process.request("{{id}}", ["-un"])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -214,9 +217,10 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
+            var echo = CopyProgram(workspace, "/usr/bin/echo");
             var policy = WriteRunPolicy(workspace);
-            Write(workspace, "child.scs", """
-                match process.run(process.request("echo", ["transport-ran"])) {
+            Write(workspace, "child.scs", $$"""
+                match process.run(process.request("{{echo}}", ["transport-ran"])) {
                     ok(result) => io.write_standard_output_line("ran:{result.standard_output.trim_whitespace()}")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -244,7 +248,7 @@ public sealed class RunScriptEndToEndTests
             var standardOutput = process.StandardOutput.ReadToEndAsync();
             var standardError = process.StandardError.ReadToEndAsync();
             await Task.Delay(300);
-            WriteRunPolicy(workspace, allowEcho: true);
+            WriteRunPolicy(workspace, echoPath: echo);
             await process.WaitForExitAsync();
 
             Assert.Equal(0, process.ExitCode);
@@ -263,9 +267,10 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
-            var script = Write(workspace, "capture-limit.scs", """
-                match process.run(process.request("/usr/bin/seq", ["1", "1000000"])) {
+            var seq = CopyProgram(workspace, "/usr/bin/seq");
+            var policy = WriteRunPolicy(workspace, seqPath: seq, capturedOutputBytes: 4096);
+            var script = Write(workspace, "capture-limit.scs", $$"""
+                match process.run(process.request("{{seq}}", ["1", "1000000"])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -288,9 +293,10 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
-            var script = Write(workspace, "spawn-limit.scs", """
-                let handle = process.spawn("/usr/bin/seq", ["1", "1000000"])?
+            var seq = CopyProgram(workspace, "/usr/bin/seq");
+            var policy = WriteRunPolicy(workspace, seqPath: seq, capturedOutputBytes: 4096);
+            var script = Write(workspace, "spawn-limit.scs", $$"""
+                let handle = process.spawn("{{seq}}", ["1", "1000000"])?
                 match process.wait_for_process(handle, 5000) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
@@ -314,11 +320,13 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowSeq: true, allowCat: true, capturedOutputBytes: 4096);
-            var script = Write(workspace, "pipeline-limit.scs", """
+            var seq = CopyProgram(workspace, "/usr/bin/seq");
+            var cat = CopyProgram(workspace, "/usr/bin/cat");
+            var policy = WriteRunPolicy(workspace, seqPath: seq, catPath: cat, capturedOutputBytes: 4096);
+            var script = Write(workspace, "pipeline-limit.scs", $$"""
                 let requests = [
-                    process.request("/usr/bin/seq", ["1", "1000000"]),
-                    process.request("/usr/bin/cat", []),
+                    process.request("{{seq}}", ["1", "1000000"]),
+                    process.request("{{cat}}", []),
                 ]
                 match process.pipeline(requests) {
                     ok(_) => io.write_standard_output_line("unexpected")
@@ -343,11 +351,12 @@ public sealed class RunScriptEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WriteRunPolicy(workspace, allowSeq: true, capturedOutputBytes: 4096);
-            var script = Write(workspace, "parallel-limit.scs", """
+            var seq = CopyProgram(workspace, "/usr/bin/seq");
+            var policy = WriteRunPolicy(workspace, seqPath: seq, capturedOutputBytes: 4096);
+            var script = Write(workspace, "parallel-limit.scs", $$"""
                 let requests = [
-                    process.request("/usr/bin/seq", ["1", "1000000"]),
-                    process.request("/usr/bin/seq", ["1", "1000000"]),
+                    process.request("{{seq}}", ["1", "1000000"]),
+                    process.request("{{seq}}", ["1", "1000000"]),
                 ]
                 match parallel.run_all(requests, 2) {
                     ok(_) => io.write_standard_output_line("unexpected")
@@ -641,27 +650,27 @@ public sealed class RunScriptEndToEndTests
 
     private static string WriteRunPolicy(
         string workspace,
-        bool allowEcho = false,
-        bool allowCat = false,
-        bool allowSeq = false,
+        string? echoPath = null,
+        string? catPath = null,
+        string? seqPath = null,
         string? networkAllow = null,
         string? audit = null,
         long capturedOutputBytes = 8 * 1024 * 1024)
     {
         var programs = new List<string>();
-        if (allowEcho)
+        if (echoPath is not null)
         {
-            programs.Add("/usr/bin/echo");
+            programs.Add(echoPath);
         }
 
-        if (allowCat)
+        if (catPath is not null)
         {
-            programs.Add("/usr/bin/cat");
+            programs.Add(catPath);
         }
 
-        if (allowSeq)
+        if (seqPath is not null)
         {
-            programs.Add("/usr/bin/seq");
+            programs.Add(seqPath);
         }
 
         var programList = programs.Count == 0 ? string.Empty : string.Join(", ", programs.Select(program => $"\"{program}\""));
@@ -679,5 +688,17 @@ public sealed class RunScriptEndToEndTests
             }
             """;
         return Write(workspace, "policy.json", policy);
+    }
+
+    private static string CopyProgram(string workspace, string source)
+    {
+        var destination = Path.Combine(workspace, Path.GetFileName(source));
+        File.Copy(source, destination);
+        File.SetUnixFileMode(
+            destination,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        return destination;
     }
 }
