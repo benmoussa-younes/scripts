@@ -5,10 +5,18 @@ namespace Scripts.Runtime.Tests.SystemFunctions;
 
 public sealed class ProcessLaunchGuardTests
 {
+    /// <summary>
+    /// Creates a scratch directory on the same filesystem as the test binary: the
+    /// hard-link guard tests link the binary itself, and TMPDIR may be another mount
+    /// (the CI and the worktree layouts differ).
+    /// </summary>
+    private static DirectoryInfo CreateScratch(string prefix) =>
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, prefix + Guid.NewGuid().ToString("N")));
+
     [Fact]
     public void A_legitimate_program_with_multiple_hard_links_is_allowed()
     {
-        var directory = Directory.CreateTempSubdirectory("scripts-hardlink-allow-");
+        var directory = CreateScratch("scripts-hardlink-allow-");
         try
         {
             var source = Path.Combine(directory.FullName, "source");
@@ -31,7 +39,7 @@ public sealed class ProcessLaunchGuardTests
     [Fact]
     public void A_program_that_is_a_hard_link_to_the_running_binary_is_refused()
     {
-        var directory = Directory.CreateTempSubdirectory("scripts-hardlink-guard-");
+        var directory = CreateScratch("scripts-hardlink-guard-");
         try
         {
             var link = Path.Combine(directory.FullName, "tool");
