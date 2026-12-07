@@ -1,6 +1,6 @@
 # ADR 0005 — tagged value representation
 
-Status: **proposed** (owner decision pending)
+Status: **accepted** (2026-12-07, owner decision)
 Scope: `Scripts.Runtime` value representation; touches `Values.cs`, the
 interpreter, the standard library, JSON and records.
 Related: `PERF-0.6.0-INTERPRETER.md` §3–§4, cards P2 and P3.
