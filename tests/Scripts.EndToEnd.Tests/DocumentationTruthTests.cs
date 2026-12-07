@@ -44,8 +44,11 @@ public sealed class DocumentationTruthTests
         {
             var text = File.ReadAllText(RepoFile(relativePath));
             Assert.Contains("run_script", text, StringComparison.Ordinal);
-            Assert.Contains("process.run", text, StringComparison.Ordinal);
+            Assert.Contains("interpreter", text, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("SCRIPTS-PROCESS-0001", text, StringComparison.Ordinal);
+            Assert.True(
+                System.Text.RegularExpressions.Regex.IsMatch(text, @"process\.run(?!_)"),
+                $"{relativePath} must name a refusal of `process.run`, not only `process.run_script`.");
         }
     }
 

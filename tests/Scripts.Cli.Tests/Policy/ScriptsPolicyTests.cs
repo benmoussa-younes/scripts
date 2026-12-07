@@ -425,6 +425,21 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Network_cookies_false_disables_the_jar()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": false } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.Null(policy.NetworkCapability.Cookies);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
     public void Network_cookies_true_and_unknown_keys_are_refused()
     {
         var truePath = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": true } }""");
@@ -497,6 +512,7 @@ public sealed class ScriptsPolicyTests
         var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
         var subset = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "encodings": ["gzip", "br"] } } }""");
         var disabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": false } }""");
+        var objectDisabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": false } } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
@@ -514,12 +530,17 @@ public sealed class ScriptsPolicyTests
             Assert.True(ScriptsPolicy.TryLoad(disabled, "/tmp", out var disabledPolicy, out var disabledReason), disabledReason);
             Assert.False(disabledPolicy.NetworkCapability.Decompression.IsEnabled);
             Assert.Equal(DecompressionMethods.None, disabledPolicy.NetworkCapability.Decompression.Methods);
+
+            Assert.True(ScriptsPolicy.TryLoad(objectDisabled, "/tmp", out var objectDisabledPolicy, out var objectDisabledReason), objectDisabledReason);
+            Assert.False(objectDisabledPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(DecompressionMethods.None, objectDisabledPolicy.NetworkCapability.Decompression.Methods);
         }
         finally
         {
             DeletePolicy(absent);
             DeletePolicy(subset);
             DeletePolicy(disabled);
+            DeletePolicy(objectDisabled);
         }
     }
 

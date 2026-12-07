@@ -208,7 +208,9 @@ public sealed class HttpCookieEndToEndTests
                         ("Set-Cookie", "__Host-bad=4; Path=/; Secure; Domain=127.0.0.1"),
                         ("Set-Cookie", "__Secure-valid=5; Path=/; Secure"),
                         ("Set-Cookie", "__Secure-bad=6; Path=/"),
-                        ("Set-Cookie", "__Host-path=7; Path=/sub; Secure")
+                        ("Set-Cookie", "__Host-path=7; Path=/sub; Secure"),
+                        ("Set-Cookie", "plain-match=8; Path=/; Domain=127.0.0.1"),
+                        ("Set-Cookie", "plain-other=9; Path=/; Domain=127.0.0.2")
                     ],
                     Array.Empty<byte>())
                 : LocalHttpResponse.Text(200, "ok"));
@@ -234,10 +236,12 @@ public sealed class HttpCookieEndToEndTests
             Assert.Contains("good=1", cookie, StringComparison.Ordinal);
             Assert.Contains("__Host-valid=3", cookie, StringComparison.Ordinal);
             Assert.Contains("__Secure-valid=5", cookie, StringComparison.Ordinal);
+            Assert.Contains("plain-match=8", cookie, StringComparison.Ordinal);
             Assert.DoesNotContain("insecure_none", cookie, StringComparison.Ordinal);
             Assert.DoesNotContain("__Host-bad", cookie, StringComparison.Ordinal);
             Assert.DoesNotContain("__Secure-bad", cookie, StringComparison.Ordinal);
             Assert.DoesNotContain("__Host-path", cookie, StringComparison.Ordinal);
+            Assert.DoesNotContain("plain-other", cookie, StringComparison.Ordinal);
         }
         finally
         {
@@ -293,6 +297,68 @@ public sealed class HttpCookieEndToEndTests
     }
 
     [Fact]
+    public void The_jar_evicts_the_least_recently_used_cookie_after_a_send()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path switch
+            {
+                "/set/a" => LocalHttpResponse.Text(200, "a", ("Set-Cookie", "a=1; Path=/a")),
+                "/set/b" => LocalHttpResponse.Text(200, "b", ("Set-Cookie", "b=1; Path=/b")),
+                "/set/c" => LocalHttpResponse.Text(200, "c", ("Set-Cookie", "c=1; Path=/c")),
+                "/a/check" => LocalHttpResponse.Text(200, "a"),
+                "/b/check" => LocalHttpResponse.Text(200, "b"),
+                _ => LocalHttpResponse.Text(200, "c"),
+            });
+        try
+        {
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", server.Port),
+                cookies: """{"maximum": 2, "maximum_bytes": 4096}""");
+            var script = Write(workspace, "lru.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/set/a") {
+                    ok(_) => io.write_standard_output_line("a")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/set/b") {
+                    ok(_) => io.write_standard_output_line("b")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/a/check") {
+                    ok(_) => io.write_standard_output_line("a-check")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/set/c") {
+                    ok(_) => io.write_standard_output_line("c")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/b/check") {
+                    ok(_) => io.write_standard_output_line("b-check")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/c/check") {
+                    ok(_) => io.write_standard_output_line("c-check")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("a\nb\na-check\nc\nb-check\nc-check\n", result.StandardOutput);
+            Assert.Equal("a=1", server.Requests[2].Headers["Cookie"]);
+            Assert.False(server.Requests[4].Headers.ContainsKey("Cookie"));
+            Assert.Equal("c=1", server.Requests[5].Headers["Cookie"]);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void The_cookie_byte_bound_evicts_until_the_new_cookie_fits()
     {
         var workspace = CreateWorkspace();
@@ -340,6 +406,51 @@ public sealed class HttpCookieEndToEndTests
     }
 
     [Fact]
+    public void A_cookie_larger_than_the_byte_bound_is_ignored_without_evicting_the_jar()
+    {
+        var workspace = CreateWorkspace();
+        var huge = new string('x', 1100);
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path == "/set-large"
+                ? LocalHttpResponse.Text(200, "large", ("Set-Cookie", "huge=" + huge + "; Path=/"))
+                : request.Path == "/set-small"
+                    ? LocalHttpResponse.Text(200, "small", ("Set-Cookie", "small=1; Path=/"))
+                    : LocalHttpResponse.Text(200, "check"));
+        try
+        {
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", server.Port),
+                cookies: """{"maximum": 8, "maximum_bytes": 1024}""");
+            var script = Write(workspace, "oversize.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/set-large") {
+                    ok(_) => io.write_standard_output_line("large")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/set-small") {
+                    ok(_) => io.write_standard_output_line("small")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/check") {
+                    ok(_) => io.write_standard_output_line("check")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("large\nsmall\ncheck\n", result.StandardOutput);
+            Assert.Equal("small=1", server.Requests[2].Headers["Cookie"]);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void Expiry_and_a_malformed_set_cookie_do_not_fail_the_request()
     {
         var workspace = CreateWorkspace();
@@ -350,6 +461,9 @@ public sealed class HttpCookieEndToEndTests
                 "/set" => LocalHttpResponse.Text(200, "set", ("Set-Cookie", "session=alive; Path=/")),
                 "/delete" => LocalHttpResponse.Text(200, "delete", ("Set-Cookie", "session=; Max-Age=0; Path=/")),
                 "/malformed" => LocalHttpResponse.Text(200, "malformed", ("Set-Cookie", "broken")),
+                "/set-age" => LocalHttpResponse.Text(200, "age", ("Set-Cookie", "age=1; Max-Age=60; Path=/")),
+                "/set-future" => LocalHttpResponse.Text(200, "future", ("Set-Cookie", "future=1; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Path=/")),
+                "/set-past" => LocalHttpResponse.Text(200, "past", ("Set-Cookie", "past=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/")),
                 _ => LocalHttpResponse.Text(200, "check"),
             });
         try
@@ -376,15 +490,32 @@ public sealed class HttpCookieEndToEndTests
                     ok(_) => io.write_standard_output_line("malformed")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
+                match http.get("https://127.0.0.1:{{server.Port}}/set-age") {
+                    ok(_) => io.write_standard_output_line("age")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/set-future") {
+                    ok(_) => io.write_standard_output_line("future")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/set-past") {
+                    ok(_) => io.write_standard_output_line("past")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/check") {
+                    ok(_) => io.write_standard_output_line("check")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
                 """);
 
             var result = RunProfile(workspace, policy, script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal("set\ncheck\ndelete\ncheck\nmalformed\n", result.StandardOutput);
+            Assert.Equal("set\ncheck\ndelete\ncheck\nmalformed\nage\nfuture\npast\ncheck\n", result.StandardOutput);
             Assert.Equal("session=alive", server.Requests[1].Headers["Cookie"]);
             Assert.False(server.Requests[3].Headers.ContainsKey("Cookie"));
             Assert.False(server.Requests[4].Headers.ContainsKey("Cookie"));
+            Assert.Equal("age=1; future=1", server.Requests[8].Headers["Cookie"]);
         }
         finally
         {

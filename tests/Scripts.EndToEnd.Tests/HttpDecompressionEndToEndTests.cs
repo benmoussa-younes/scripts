@@ -208,6 +208,42 @@ public sealed class HttpDecompressionEndToEndTests
     }
 
     [Fact]
+    public void Without_decompression_allows_a_script_accept_encoding_while_the_policy_is_on()
+    {
+        var workspace = CreateWorkspace();
+        var compressed = Compress("hello", "gzip");
+        using var server = CreateTlsServer(
+            workspace,
+            _ => new LocalHttpResponse(200, [("Content-Encoding", "gzip")], compressed));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "request-off-accept.scs", $$"""
+                let request = http.new_request("GET", "https://127.0.0.1:{{server.Port}}/")
+                    .without_decompression()
+                    .with_header(http.header("accept-encoding", crypto.secret_from_bytes("gzip".to_bytes())))
+                match http.request(request) {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line("{response.body.length()}")
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal($"200\n{compressed.Length}\n", result.StandardOutput);
+            Assert.Equal("gzip", server.Requests[0].Headers["Accept-Encoding"]);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void A_script_accept_encoding_header_is_invalid_request_while_decompression_is_on()
     {
         var workspace = CreateWorkspace();
@@ -368,14 +404,17 @@ public sealed class HttpDecompressionEndToEndTests
     }
 
     [Fact]
-    public void Head_and_no_content_keep_their_empty_body()
+    public void Head_no_content_and_not_modified_keep_their_empty_body()
     {
         var workspace = CreateWorkspace();
         using var server = CreateTlsServer(
             workspace,
-            request => request.Path == "/head"
-                ? LocalHttpResponse.Text(200, "")
-                : LocalHttpResponse.Text(204, ""));
+            request => request.Path switch
+            {
+                "/head" => LocalHttpResponse.Text(200, ""),
+                "/no-content" => LocalHttpResponse.Text(204, ""),
+                _ => LocalHttpResponse.Text(304, ""),
+            });
         try
         {
             var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
@@ -394,12 +433,19 @@ public sealed class HttpDecompressionEndToEndTests
                     }
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
+                match http.get("https://127.0.0.1:{{server.Port}}/not-modified") {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line("{response.body.length()}")
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
                 """);
 
             var result = RunProfile(workspace, policy, script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal("200\n0\n204\n0\n", result.StandardOutput);
+            Assert.Equal("200\n0\n204\n0\n304\n0\n", result.StandardOutput);
         }
         finally
         {
