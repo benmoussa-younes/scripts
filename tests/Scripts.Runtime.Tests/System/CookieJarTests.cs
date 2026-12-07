@@ -31,4 +31,15 @@ public sealed class CookieJarTests
         Assert.True(jar.TryBuildHeader(url, out var header));
         Assert.Equal("matching=1", header);
     }
+
+    [Fact]
+    public void The_context_creates_one_jar_for_concurrent_first_use()
+    {
+        var context = new RuntimeContext();
+        var jars = new CookieJar[32];
+        System.Threading.Tasks.Parallel.For(0, jars.Length, index =>
+            jars[index] = context.GetOrCreateCookieJar(new CookieSettings(8, 4096)));
+
+        Assert.All(jars, jar => Assert.Same(jars[0], jar));
+    }
 }

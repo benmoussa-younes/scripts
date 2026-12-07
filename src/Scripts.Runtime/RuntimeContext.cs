@@ -25,7 +25,10 @@ public sealed partial class RuntimeContext
     public PolicyAudit? PolicyAudit { get; set; }
 
     /// <summary>The run's cookie jar when <c>network.cookies</c> is enabled; null means no jar.</summary>
-    internal CookieJar? CookieJar { get; set; }
+    private CookieJar? cookieJar;
+
+    internal CookieJar GetOrCreateCookieJar(CookieSettings settings) =>
+        LazyInitializer.EnsureInitialized(ref cookieJar, () => new CookieJar(settings));
 
     /// <summary>Set by the interpreter: calls a user function/lambda (counts toward the call depth limit, checks for interruption).</summary>
     public Func<FunctionValue, IReadOnlyList<Value>, Value>? FunctionInvoker { get; set; }

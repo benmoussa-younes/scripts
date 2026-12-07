@@ -88,8 +88,8 @@ A run without a profile has no network. With `--profile`, the policy's
   never redirected to HTTP; a host change is refused unless `cross_host` is
   `true`, and a header carrying a `secret` is dropped on a host, port or
   scheme change. A body-preserving redirect (307/308, or a non-POST 301/302)
-  that changes origin is `redirect_refused`; a body-dropping redirect also
-  drops its content headers.
+  with a body that changes origin is `redirect_refused`; a body-dropping
+  redirect also drops its content headers.
 - There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
   `HTTPS_PROXY` are ignored.
 - Certificate revocation is offline only. `tls.revocation` is `"none"` (the

@@ -391,6 +391,7 @@ public sealed class HttpPolicyEndToEndTests
                 let request = http.new_request("POST", "https://127.0.0.1:{{server.Port}}/start")
                     .with_body("payload".to_bytes())
                     .with_header(http.header("content-type", crypto.secret_from_bytes("text/plain".to_bytes())))
+                    .with_header(http.header("content-md5", crypto.secret_from_bytes("x".to_bytes())))
                 match http.request(request) {
                     ok(response) => io.write_standard_output_line("{response.status} {response.body.to_string()?}")
                     error(failure) => io.write_standard_output_line(failure.kind)
@@ -402,6 +403,8 @@ public sealed class HttpPolicyEndToEndTests
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("200 done\n", result.StandardOutput);
             Assert.Equal(["/start", "/final"], server.Requests.Select(request => request.Path));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-Type"));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-MD5"));
         }
         finally
         {

@@ -61,7 +61,7 @@ internal static class HttpOperations
         CookieJar? jar = null;
         if (policy.NetworkCapability.Cookies is { } cookieSettings)
         {
-            jar = context.CookieJar ??= new CookieJar(cookieSettings);
+            jar = context.GetOrCreateCookieJar(cookieSettings);
         }
 
         var decompressionEnabled = policy.NetworkCapability.Decompression.IsEnabled && request.Decompression;
@@ -498,8 +498,5 @@ internal static class HttpOperations
     private static bool IsRedirect(int status) => status is 301 or 302 or 303 or 307 or 308;
 
     private static bool IsContentHeader(string name) =>
-        string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "Content-Encoding", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "Content-Language", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "Content-Location", StringComparison.OrdinalIgnoreCase);
+        name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase);
 }
