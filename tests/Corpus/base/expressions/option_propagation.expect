@@ -1,0 +1,4 @@
+stdout:
+some=5
+none
+exit: 0

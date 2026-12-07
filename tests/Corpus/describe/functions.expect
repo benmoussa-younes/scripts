@@ -1,7 +1,7 @@
 exit: 0
 stream: stdout
-# The 308 entries of DESIGN §7 / SPEC-STDLIB: 4 global functions + 159 module functions + 145 methods.
-check: len(doc["functions"]) == 308
+# The 311 entries of DESIGN §7 / SPEC-STDLIB: 4 global functions + 159 module functions + 148 methods.
+check: len(doc["functions"]) == 311
 check: sum(1 for f in doc["functions"] if f["kind"] == "function") == 4
 check: sum(1 for f in doc["functions"] if f["kind"] == "module_function") == 159
 check: sum(1 for f in doc["functions"] if f["kind"] == "method") == 145

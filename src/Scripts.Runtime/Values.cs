@@ -438,6 +438,30 @@ public sealed class ResultValue : Value
     public override int GetHashCode() => HashCode.Combine(IsOk, Payload);
 }
 
+/// <summary>some(payload) or none; none carries UnitValue.Instance.</summary>
+public sealed class OptionValue : Value
+{
+    private OptionValue(bool isSome, Value payload)
+    {
+        IsSome = isSome;
+        Payload = payload;
+    }
+
+    public bool IsSome { get; }
+
+    public Value Payload { get; }
+
+    public static OptionValue Some(Value payload) => new(true, payload);
+
+    public static OptionValue None { get; } = new(false, UnitValue.Instance);
+
+    public override Value DeepCopy() => new OptionValue(IsSome, Payload.DeepCopy());
+
+    public override bool Equals(object? other) => other is OptionValue value && IsSome == value.IsSome && Payload.Equals(value.Payload);
+
+    public override int GetHashCode() => HashCode.Combine(IsSome, Payload);
+}
+
 /// <summary>Built-in record or error value (process_result, path_status, error...). Fields follow BuiltinTypes.FieldsOf order.</summary>
 public sealed class RecordValue : Value
 {

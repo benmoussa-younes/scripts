@@ -668,7 +668,7 @@ public static class StdlibCatalogData
             "splits at every **non-overlapping** match of `pattern` (the `matches` engine); captures are **not** included; leading, trailing and adjacent matches produce empty elements; no match → `[receiver]`; an empty **literal** pattern is `SCRIPTS-TYPE-0065` before execution, a zero-length match (including an empty pattern computed at run time) → `error(invalid_argument)`; an invalid/unsupported pattern → `error(invalid_regex)`; an unpaired surrogate half in a piece is replaced by U+FFFD."),
         new(
             "string.find_all_regex", StdlibKind.Method, "string", null, "find_all_regex",
-            [new("pattern", "string")], "result<list<string>, error>", "string.find_all_regex(pattern: string) -> result<list<string>, error>", "let numbers = \"a12b345c\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(numbers.join(\",\"))\nlet none = \"abc\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(\"{none.length()}\")", "12,345\n0",
+            [new("pattern", "string")], "result<list<string>, error>", "string.find_all_regex(pattern: string) -> result<list<string>, error>", "let numbers = \"a12b345c\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(numbers.join(\",\"))\nlet missing = \"abc\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(\"{missing.length()}\")", "12,345\n0",
             "returns all **non-overlapping** matches of `pattern` in order of appearance (the `NonBacktracking` engine)",
             ["invalid_regex"], ["none"], false, false, false, true,
             "finds all matches of {pattern} in {receiver}",
@@ -1282,6 +1282,27 @@ public static class StdlibCatalogData
             [], ["none"], false, false, false, true,
             "converts the error of {receiver} with {converter}",
             "`ok(v)` is returned unchanged (the `converter` is not called); `error(x)` becomes `error(converter(x))`; used to unify error types before a `?`; `F` is inferred from the body of the lambda."),
+        new(
+            "option<T>.is_some", StdlibKind.Method, "option<T>", null, "is_some",
+            [], "boolean", "option<T>.is_some() -> boolean", "let present = some(7)\nlet absent: option<integer> = none\nio.write_standard_output_line(\"{present.is_some()} {absent.is_some()}\")", "true false",
+            "`true` for `some(…)`, `false` for `none`",
+            [], ["none"], false, false, false, true,
+            "tests whether {receiver} is present",
+            "`true` for `some(…)`, `false` for `none`; evaluates nothing else."),
+        new(
+            "option<T>.is_none", StdlibKind.Method, "option<T>", null, "is_none",
+            [], "boolean", "option<T>.is_none() -> boolean", "let present = some(7)\nlet absent: option<integer> = none\nio.write_standard_output_line(\"{present.is_none()} {absent.is_none()}\")", "false true",
+            "`true` for `none`, `false` for `some(…)`",
+            [], ["none"], false, false, false, true,
+            "tests whether {receiver} is absent",
+            "`true` for `none`, `false` for `some(…)`; evaluates nothing else."),
+        new(
+            "option<T>.value_or", StdlibKind.Method, "option<T>", null, "value_or",
+            [new("default_value", "T")], "T", "option<T>.value_or(default_value: T) -> T", "let absent: option<integer> = none\nlet present = some(7)\nio.write_standard_output_line(\"{absent.value_or(3)} {present.value_or(3)}\")", "3 7",
+            "the value of `some(v)`, otherwise `default_value`",
+            [], ["none"], false, false, false, true,
+            "extracts the value of {receiver}, or {default_value} on `none`",
+            "the value of `some(v)`, otherwise `default_value`; `default_value` is **always evaluated** (arguments are evaluated before the call); the absence is not an error."),
         new(
             "io.read_standard_input", StdlibKind.ModuleFunction, null, "io", "read_standard_input",
             [], "result<string, error>", "io.read_standard_input() -> result<string, error>", "match io.read_standard_input() {\n    ok(text) => io.write_standard_output_line(\"lu {text.length()} caractères\")\n    error(e) => io.write_standard_output_line(\"failure {e.kind}\")\n}", "lu 0 caractères",

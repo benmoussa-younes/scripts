@@ -1,0 +1,2 @@
+# expect: SCRIPTS-TYPE-0077 2:13
+let value = 1 or exit(2)

@@ -97,7 +97,7 @@ internal sealed partial class FileAnalyzer
     /// share this predicate so the two declaration sites cannot drift.
     /// </summary>
     private static bool IsDiscardedFallibleBinding(string name, ScriptType type, bool isRead) =>
-        name.StartsWith('_') && TypeRelations.ContainsResult(type) && !isRead;
+        name.StartsWith('_') && TypeRelations.ContainsFallible(type) && !isRead;
 
 
     private void Report(string code, Span span, params (string Name, string Value)[] arguments) =>
@@ -130,7 +130,7 @@ internal sealed partial class FileAnalyzer
         foreach (var binding in trackedBindings)
         {
             var reportedBefore = sink.Errors.Count + sink.Warnings.Count;
-            if (!binding.IsRead && !binding.Name.StartsWith('_') && TypeRelations.ContainsResult(binding.Type))
+            if (!binding.IsRead && !binding.Name.StartsWith('_') && TypeRelations.ContainsFallible(binding.Type))
             {
                 Report(ErrorCodes.Type0049, binding.NameSpan, ("name", binding.Name));
             }

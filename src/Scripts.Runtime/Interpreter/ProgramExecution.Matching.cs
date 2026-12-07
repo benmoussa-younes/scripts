@@ -110,6 +110,12 @@ internal sealed partial class ProgramExecution
                 return value is ResultValue result
                     && result.IsOk == resultPattern.IsOk
                     && TryMatch(resultPattern.Inner, result.Payload, scope, ref armScope);
+            case SomePattern somePattern:
+                return value is OptionValue option
+                    && option.IsSome
+                    && TryMatch(somePattern.Inner, option.Payload, scope, ref armScope);
+            case NonePattern:
+                return value is OptionValue none && !none.IsSome;
             case EnumPattern enumPattern:
                 var enumName = enumPattern.TypeName[(enumPattern.TypeName.LastIndexOf('.') + 1)..];
                 return value is EnumValue item

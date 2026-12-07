@@ -333,6 +333,14 @@ internal static class JsonFunctions
 
                 node = DataNode.Map([new DataProperty(result.IsOk ? "ok" : "error", payloadNode!)]);
                 return true;
+            case OptionValue option:
+                if (!option.IsSome)
+                {
+                    node = Scalar(DataValue.Null);
+                    return true;
+                }
+
+                return TryToNode(option.Payload, out node);
             case JsonValue json:
                 node = json.Node;
                 return true;

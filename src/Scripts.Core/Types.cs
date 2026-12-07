@@ -54,6 +54,16 @@ public sealed record ResultType(ScriptType Success, ScriptType Failure) : Script
     }
 }
 
+public sealed record OptionType(ScriptType Element) : ScriptType
+{
+    internal override void Render(StringBuilder builder)
+    {
+        builder.Append("option<");
+        Element.Render(builder);
+        builder.Append('>');
+    }
+}
+
 public sealed record FunctionType(IReadOnlyList<ScriptType> Parameters, ScriptType Return) : ScriptType
 {
     public bool Equals(FunctionType? other) =>
@@ -384,6 +394,7 @@ public static class TypeText
                 ("list", 1) => new ListType(arguments[0]),
                 ("map", 2) => new MapType(arguments[0], arguments[1]),
                 ("result", 2) => new ResultType(arguments[0], arguments[1]),
+                ("option", 1) => new OptionType(arguments[0]),
                 _ => throw new FormatException($"Unknown generic type '{name}' in '{text}'"),
             };
         }

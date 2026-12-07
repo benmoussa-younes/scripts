@@ -219,6 +219,17 @@ internal sealed partial class SyntaxParser
             return ParseResultPattern(token);
         }
 
+        if (token.Text == "some" && Fetch(position + 1).Kind == TokenKind.LeftParenthesis)
+        {
+            return ParseSomePattern(token);
+        }
+
+        if (token.Text == "none")
+        {
+            Advance();
+            return new NonePattern(SpanOf(token));
+        }
+
         RejectFutureReserved(token);
         Advance();
         return new BindingPattern(SpanOf(token), token.Text);
@@ -233,6 +244,17 @@ internal sealed partial class SyntaxParser
         Expect(TokenKind.RightParenthesis, "`)`");
         PopContext();
         return new ResultPattern(SpanFrom(name.Start), name.Text == "ok", inner);
+    }
+
+    private SomePattern ParseSomePattern(Token name)
+    {
+        Advance();
+        var open = Advance();
+        PushContext(ContextKind.Parenthesis, open);
+        var inner = ParseResultPatternContent();
+        Expect(TokenKind.RightParenthesis, "`)`");
+        PopContext();
+        return new SomePattern(SpanFrom(name.Start), inner);
     }
 
     private Pattern ParseResultPatternContent()
@@ -252,7 +274,7 @@ internal sealed partial class SyntaxParser
 
         if (token.Kind is TokenKind.Integer or TokenKind.Float or TokenKind.String or TokenKind.True or TokenKind.False or TokenKind.Minus)
         {
-            throw ErrorAt(ErrorCodes.Parse0045, token, ("detail", "`ok(…)` and `error(…)` accept only a name or `_`"));
+            throw ErrorAt(ErrorCodes.Parse0045, token, ("detail", "`ok(…)`, `error(…)` and `some(…)` accept only a name or `_`"));
         }
 
         throw TokenKinds.IsKeyword(token.Kind)

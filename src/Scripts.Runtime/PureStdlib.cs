@@ -13,6 +13,7 @@ public static class PureStdlib
         ListFunctions.Register(table);
         MapFunctions.Register(table);
         ResultFunctions.Register(table);
+        OptionFunctions.Register(table);
         EnvironmentFunctions.Register(table);
         JsonFunctions.Register(table);
         EncodingFunctions.Register(table);

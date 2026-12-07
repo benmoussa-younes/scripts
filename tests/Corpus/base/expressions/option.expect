@@ -1,0 +1,5 @@
+stdout:
+present=7
+absent
+some=true none=true default=3
+exit: 0

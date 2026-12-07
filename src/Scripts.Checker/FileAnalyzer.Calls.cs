@@ -818,6 +818,7 @@ internal sealed partial class FileAnalyzer
         ListType list => new ListType(WithPlaceholderTypes(list.Element)),
         MapType map => new MapType(WithPlaceholderTypes(map.Key), WithPlaceholderTypes(map.Value)),
         ResultType result => new ResultType(WithPlaceholderTypes(result.Success), WithPlaceholderTypes(result.Failure)),
+        OptionType option => new OptionType(WithPlaceholderTypes(option.Element)),
         FunctionType function => new FunctionType(
             [.. function.Parameters.Select(WithPlaceholderTypes)],
             WithPlaceholderTypes(function.Return)),

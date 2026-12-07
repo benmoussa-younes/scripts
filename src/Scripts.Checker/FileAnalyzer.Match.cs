@@ -254,6 +254,12 @@ internal sealed partial class FileAnalyzer
             case ResultPattern resultPattern:
                 CheckResultPattern(resultPattern, scrutineeType, coverage, wasFullyCovered);
                 break;
+            case SomePattern somePattern:
+                CheckSomePattern(somePattern, scrutineeType, coverage, wasFullyCovered);
+                break;
+            case NonePattern nonePattern:
+                CheckNonePattern(nonePattern, scrutineeType, coverage, wasFullyCovered);
+                break;
             case EnumPattern enumPattern:
                 CheckEnumPattern(enumPattern, scrutineeType, coverage, wasFullyCovered);
                 break;
@@ -457,6 +463,56 @@ internal sealed partial class FileAnalyzer
         }
     }
 
+    private void CheckSomePattern(SomePattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        var innerType = scrutineeType is OptionType option ? option.Element : ErrorType.Instance;
+        if (pattern.Inner is BindingPattern binding)
+        {
+            DeclareVariable(binding.Name, binding.Span, VariableKind.PatternBinding, false, innerType, null);
+        }
+
+        if (scrutineeType is not OptionType)
+        {
+            if (scrutineeType is not ErrorType)
+            {
+                Report(ErrorCodes.Type0025, pattern.Span, ("found", "option<_, _>"), ("expected", scrutineeType.ToString()));
+            }
+
+            return;
+        }
+
+        if (wasFullyCovered)
+        {
+            ReportUnreachableArm(pattern.Span, coverage);
+        }
+        else if (!coverage.TryCoverOption(isSome: true))
+        {
+            Report(ErrorCodes.Type0027, pattern.Span, ("reason", "this pattern is already covered by an earlier arm"));
+        }
+    }
+
+    private void CheckNonePattern(NonePattern pattern, ScriptType scrutineeType, PatternCoverage coverage, bool wasFullyCovered)
+    {
+        if (scrutineeType is not OptionType)
+        {
+            if (scrutineeType is not ErrorType)
+            {
+                Report(ErrorCodes.Type0025, pattern.Span, ("found", "option<_, _>"), ("expected", scrutineeType.ToString()));
+            }
+
+            return;
+        }
+
+        if (wasFullyCovered)
+        {
+            ReportUnreachableArm(pattern.Span, coverage);
+        }
+        else if (!coverage.TryCoverOption(isSome: false))
+        {
+            Report(ErrorCodes.Type0027, pattern.Span, ("reason", "this pattern is already covered by an earlier arm"));
+        }
+    }
+
     private void DeclareBindingsAsError(Pattern pattern)
     {
         switch (pattern)
@@ -466,6 +522,9 @@ internal sealed partial class FileAnalyzer
                 break;
             case ResultPattern { Inner: BindingPattern innerBinding }:
                 DeclareVariable(innerBinding.Name, innerBinding.Span, VariableKind.PatternBinding, false, ErrorType.Instance, null);
+                break;
+            case SomePattern { Inner: BindingPattern someBinding }:
+                DeclareVariable(someBinding.Name, someBinding.Span, VariableKind.PatternBinding, false, ErrorType.Instance, null);
                 break;
             case RecordPattern recordPattern:
                 foreach (var field in recordPattern.Fields)

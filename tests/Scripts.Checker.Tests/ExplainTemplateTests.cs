@@ -261,6 +261,9 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "result<T,E>.value_or_fail")] = "let parsed = \"1\".parse_integer()\nlet _r = parsed.value_or_fail()",
         [SnippetKey(StdlibKind.Method, "result<T,E>.transform_error")] = "let parsed = \"1\".parse_integer()\nlet _r = parsed.transform_error(e => e)?",
         [SnippetKey(StdlibKind.Method, "result<T,E>.ignore_error")] = "filesystem.remove_file(p\"absent.txt\").ignore_error()",
+        [SnippetKey(StdlibKind.Method, "option<T>.is_some")] = "let present = some(1)\nlet _r = present.is_some()",
+        [SnippetKey(StdlibKind.Method, "option<T>.is_none")] = "let absent: option<integer> = none\nlet _r = absent.is_none()",
+        [SnippetKey(StdlibKind.Method, "option<T>.value_or")] = "let absent: option<integer> = none\nlet _r = absent.value_or(0)",
 
         // --- process_result method ---
         [SnippetKey(StdlibKind.Method, "process_result.require_success")] = "let _p = process.run(process.request(\"true\", []))?\nlet _r = _p.require_success()?",
@@ -374,7 +377,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(308, StdlibCatalog.All.Count);
+        Assert.Equal(311, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -411,7 +414,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(308, reached.Count);
+        Assert.Equal(311, reached.Count);
     }
 
     /// <summary>

@@ -24,10 +24,10 @@ internal enum CopyMode
     ForImmutableBinding,
 }
 
-/// <summary>Raised by a nested <c>?</c> on an error result; caught by the enclosing function call.</summary>
-internal sealed class PropagationSignal(ResultValue errorResult) : Exception("error propagation")
+/// <summary>Raised by a nested <c>?</c> on an error result or an absent option; caught by the enclosing function call.</summary>
+internal sealed class PropagationSignal(Value propagatedValue) : Exception("value propagation")
 {
-    public ResultValue ErrorResult { get; } = errorResult;
+    public Value PropagatedValue { get; } = propagatedValue;
 }
 
 /// <summary>

@@ -74,6 +74,7 @@ internal sealed partial class ProgramExecution
         // container for aliasing: every non-fresh, non-immutable source is copied on store.
         StringValue or ListValue or MapValue => true,
         ResultValue result => HoldsMutableContainer(result.Payload),
+        OptionValue option => option.IsSome && HoldsMutableContainer(option.Payload),
         // Records (process_result, path_status, …) hold immutable-by-construction fields, but a field could in principle
         // be a buffered string; copying is cheap and keeps the aliasing invariant unconditional.
         RecordValue or EnumValue or BytesValue => true,
@@ -85,6 +86,7 @@ internal sealed partial class ProgramExecution
     {
         IdentifierExpression or IndexExpression or MemberAccessExpression => false,
         PropagateExpression propagate => IsFresh(propagate.Operand),
+        OrExitExpression orExit => IsFresh(orExit.Operand),
         _ => true,
     };
 
@@ -95,6 +97,7 @@ internal sealed partial class ProgramExecution
         MemberAccessExpression member => (member.Target is IdentifierExpression qualifier && scope.FileEnvironment.Imports.ContainsKey(qualifier.Name))
             || RootIsImmutable(member.Target, scope),
         PropagateExpression propagate => RootIsImmutable(propagate.Operand, scope),
+        OrExitExpression orExit => RootIsImmutable(orExit.Operand, scope),
         _ => false,
     };
 

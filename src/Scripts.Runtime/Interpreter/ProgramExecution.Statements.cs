@@ -269,7 +269,21 @@ internal sealed partial class ProgramExecution
         var state = State;
         if (expression is PropagateExpression propagate && state.CallDepth > 0)
         {
-            var result = AsResult(Evaluate(propagate.Operand, scope));
+            var operand = Evaluate(propagate.Operand, scope);
+            if (operand is OptionValue option)
+            {
+                if (!option.IsSome)
+                {
+                    state.ReturnValue = Prepare(propagate.Operand, option, CopyMode.Owned, scope);
+                    value = UnitValue.Instance;
+                    return false;
+                }
+
+                value = Prepare(propagate, option.Payload, mode, scope);
+                return true;
+            }
+
+            var result = AsResult(operand);
             if (!result.IsOk)
             {
                 state.ReturnValue = Prepare(propagate.Operand, result, CopyMode.Owned, scope);

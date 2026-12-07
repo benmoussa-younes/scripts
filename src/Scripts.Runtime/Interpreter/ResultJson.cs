@@ -47,6 +47,17 @@ public static class ResultJson
                 Write(writer, result.Payload);
                 writer.EndObject();
                 break;
+            case OptionValue option:
+                if (option.IsSome)
+                {
+                    Write(writer, option.Payload);
+                }
+                else
+                {
+                    writer.WriteNull();
+                }
+
+                break;
             case RecordValue record:
                 WriteRecord(writer, record);
                 break;

@@ -38,7 +38,7 @@ public static class LanguageTables
         "import", "as", "public", "private", "true", "false", "and", "or", "not",
     ];
 
-    public static readonly string[] ReservedIdentifiers = [.. StdlibCatalog.IntrinsicModuleNames, "ok", "error"];
+    public static readonly string[] ReservedIdentifiers = [.. StdlibCatalog.IntrinsicModuleNames, "ok", "error", "some", "none"];
 
     public static readonly string[] FutureReserved =
     [

@@ -34,6 +34,10 @@ internal sealed partial class FileAnalyzer
                 return HasTypeArgumentCount(named, 2, "result<T, E>")
                     ? new ResultType(ResolveType(arguments[0], unitAllowed: true), ResolveType(arguments[1], unitAllowed: false))
                     : ResolveArgumentsForErrors(named);
+            case "option":
+                return HasTypeArgumentCount(named, 1, "option<T>")
+                    ? new OptionType(ResolveType(arguments[0], unitAllowed: false))
+                    : ResolveArgumentsForErrors(named);
             case "never":
                 Report(ErrorCodes.Type0038, named.Span);
                 return ErrorType.Instance;

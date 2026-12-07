@@ -37,6 +37,8 @@ internal sealed partial class ProgramExecution
                 return new FloatValue(number.Value);
             case PropagateExpression propagate:
                 return EvaluatePropagate(propagate, scope);
+            case OrExitExpression orExit:
+                return EvaluateOrExit(orExit, scope);
             case ListLiteral list:
                 return EvaluateList(list, scope);
             case MapLiteral map:
@@ -47,6 +49,10 @@ internal sealed partial class ProgramExecution
                 return EvaluateValueBlock(block.Body.Statements, new Scope(scope, scope.FileEnvironment));
             case OkExpression okExpression:
                 return ResultValue.Ok(okExpression.Value is null ? UnitValue.Instance : EvaluateOwned(okExpression.Value, scope));
+            case SomeExpression someExpression:
+                return OptionValue.Some(EvaluateOwned(someExpression.Value, scope));
+            case NoneExpression:
+                return OptionValue.None;
             case ErrorExpression errorExpression:
                 return ResultValue.Error(EvaluateOwned(errorExpression.Value, scope));
             case ErrorConstructorExpression errorConstructor:
@@ -252,7 +258,23 @@ internal sealed partial class ProgramExecution
     private Value EvaluatePropagate(PropagateExpression propagate, Scope scope)
     {
         var state = State;
-        var result = AsResult(Evaluate(propagate.Operand, scope));
+        var value = Evaluate(propagate.Operand, scope);
+        if (value is OptionValue option)
+        {
+            if (option.IsSome)
+            {
+                return option.Payload;
+            }
+
+            if (state.CallDepth == 0)
+            {
+                throw new RuntimeFailure(ErrorCodes.Runtime0017, ("error_description", "none"));
+            }
+
+            throw new PropagationSignal((OptionValue)Prepare(propagate.Operand, option, CopyMode.Owned, scope));
+        }
+
+        var result = AsResult(value);
         if (result.IsOk)
         {
             return result.Payload;
@@ -264,5 +286,46 @@ internal sealed partial class ProgramExecution
         }
 
         throw new PropagationSignal((ResultValue)Prepare(propagate.Operand, result, CopyMode.Owned, scope));
+    }
+
+    private Value EvaluateOrExit(OrExitExpression orExit, Scope scope)
+    {
+        var operand = Evaluate(orExit.Operand, scope);
+        if (operand is ResultValue result)
+        {
+            return result.IsOk
+                ? result.Payload
+                : ExitWithFailure(orExit, ErrorValues.Describe(result.Payload), scope);
+        }
+
+        if (operand is OptionValue option)
+        {
+            return option.IsSome
+                ? option.Payload
+                : ExitWithFailure(orExit, "none", scope);
+        }
+
+        throw InternalError("or exit applied to a value that is not a result or an option");
+    }
+
+    private Value ExitWithFailure(OrExitExpression orExit, string description, Scope scope)
+    {
+        var code = ((IntegerValue)EvaluateOwned(orExit.Code, scope)).Number;
+        if (code is < 1 or > 255)
+        {
+            throw new RuntimeFailure(
+                "SCRIPTS-RUNTIME-0016",
+                ("code", code.ToString(CultureInfo.InvariantCulture)),
+                ("range", "1..255"));
+        }
+
+        var message = orExit.Message is null
+            ? description
+            : ((StringValue)EvaluateOwned(orExit.Message, scope)).Text;
+        context.StandardOutput.Flush();
+        context.StandardError.Write(message);
+        context.StandardError.Write("\n");
+        context.StandardError.Flush();
+        throw new ScriptExit((int)code);
     }
 }

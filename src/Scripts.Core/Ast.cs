@@ -194,6 +194,9 @@ public sealed record IndexExpression(Span Span, Expression Target, Expression In
 /// <summary>Postfix ? operator.</summary>
 public sealed record PropagateExpression(Span Span, Expression Operand) : Expression(Span);
 
+/// <summary>Postfix <c>or exit(code[, message])</c>: the success value, or a printed failure and the exit code.</summary>
+public sealed record OrExitExpression(Span Span, Expression Operand, Expression Code, Expression? Message) : Expression(Span);
+
 public sealed record LambdaParameter(Span Span, string Name, TypeSyntax? Annotation) : Node(Span)
 {
     public int Slot { get; set; } = SlotEncoding.None;
@@ -205,6 +208,12 @@ public sealed record BlockExpression(Span Span, BlockStatement Body) : Expressio
 
 /// <summary>ok(value) or ok() (Value null, only valid for result&lt;unit, E&gt;).</summary>
 public sealed record OkExpression(Span Span, Expression? Value) : Expression(Span);
+
+/// <summary>some(value): the present branch of option&lt;T&gt;.</summary>
+public sealed record SomeExpression(Span Span, Expression Value) : Expression(Span);
+
+/// <summary>none: the absent branch of option&lt;T&gt;.</summary>
+public sealed record NoneExpression(Span Span) : Expression(Span);
 
 public sealed record ErrorExpression(Span Span, Expression Value) : Expression(Span);
 
@@ -232,6 +241,12 @@ public sealed record AlternativePattern(Span Span, IReadOnlyList<Pattern> Altern
 
 /// <summary>ok(x) or error(x); Inner is WildcardPattern or BindingPattern.</summary>
 public sealed record ResultPattern(Span Span, bool IsOk, Pattern Inner) : Pattern(Span);
+
+/// <summary>some(x); Inner is WildcardPattern or BindingPattern.</summary>
+public sealed record SomePattern(Span Span, Pattern Inner) : Pattern(Span);
+
+/// <summary>none: the absent option branch.</summary>
+public sealed record NonePattern(Span Span) : Pattern(Span);
 
 public sealed record EnumPattern(Span Span, string TypeName, string MemberName) : Pattern(Span);
 

@@ -1,0 +1,8 @@
+# expect: SCRIPTS-TYPE-0078 6:26
+function present() -> option<integer> {
+    return some(1)
+}
+function wrong() -> result<integer, error> {
+    let value = present()?
+    return ok(value)
+}

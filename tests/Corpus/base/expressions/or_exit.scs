@@ -1,0 +1,5 @@
+let present = "12".parse_integer() or exit(9)
+io.write_standard_output_line("present={present}")
+let absent: option<integer> = none
+let value = absent or exit(7)
+io.write_standard_output_line("unexpected={value}")

@@ -12,6 +12,8 @@ internal sealed class PatternCoverage(ScriptType scrutineeType, IReadOnlyList<st
     private bool falseCovered;
     private bool okCovered;
     private bool errorCovered;
+    private bool someCovered;
+    private bool noneCovered;
 
     public bool HasCatchAll => catchAll;
 
@@ -22,7 +24,8 @@ internal sealed class PatternCoverage(ScriptType scrutineeType, IReadOnlyList<st
         // of forcing a wildcard (P4).
         || (closedValues is not null && closedValues.All(strings.Contains))
         || (scrutineeType.Equals(ScriptTypes.Boolean) && trueCovered && falseCovered)
-        || (scrutineeType is ResultType && okCovered && errorCovered);
+        || (scrutineeType is ResultType && okCovered && errorCovered)
+        || (scrutineeType is OptionType && someCovered && noneCovered);
 
     public void CoverEverything() => catchAll = true;
 
@@ -38,6 +41,8 @@ internal sealed class PatternCoverage(ScriptType scrutineeType, IReadOnlyList<st
         };
 
     public bool TryCoverResult(bool isOk) => !Exchange(ref isOk ? ref okCovered : ref errorCovered);
+
+    public bool TryCoverOption(bool isSome) => !Exchange(ref isSome ? ref someCovered : ref noneCovered);
 
     public bool TryCoverEnum(string tag) => strings.Add(tag);
 
@@ -63,6 +68,13 @@ internal sealed class PatternCoverage(ScriptType scrutineeType, IReadOnlyList<st
         {
             AddIf(missing, !okCovered, "`ok(_)`");
             AddIf(missing, !errorCovered, "`error(_)`");
+            return missing.Count == 0 ? "none" : string.Join(" and ", missing) + (missing.Count > 1 ? " are not covered" : " is not covered");
+        }
+
+        if (scrutineeType is OptionType)
+        {
+            AddIf(missing, !someCovered, "`some(_)`");
+            AddIf(missing, !noneCovered, "`none`");
             return missing.Count == 0 ? "none" : string.Join(" and ", missing) + (missing.Count > 1 ? " are not covered" : " is not covered");
         }
 

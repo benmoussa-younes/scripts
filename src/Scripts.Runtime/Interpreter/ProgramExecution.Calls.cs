@@ -217,6 +217,7 @@ internal sealed partial class ProgramExecution
         ListValue => "list",
         MapValue => "map",
         ResultValue => "result",
+        OptionValue => "option",
         RecordValue { TypeName: "process_result" } => "process_result",
         RecordValue { TypeName: "pipeline_result" } => "pipeline_result",
         RecordValue { TypeName: "run_request" } => "run_request",
@@ -413,7 +414,7 @@ internal sealed partial class ProgramExecution
         }
         catch (PropagationSignal signal)
         {
-            return signal.ErrorResult;
+            return signal.PropagatedValue;
         }
     }
 

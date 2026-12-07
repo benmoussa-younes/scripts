@@ -1,0 +1,5 @@
+stdout:
+present=12
+stderr:
+none
+exit: 7

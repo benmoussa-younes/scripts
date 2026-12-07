@@ -40,9 +40,10 @@ internal static class SyntaxDepthChecker
     {
         "NamedTypeSyntax", "FunctionTypeSyntax", "InterpolatedString", "PathLiteral", "InterpolationPart", "ListLiteral",
         "MapLiteral", "MapEntry", "UnaryExpression", "BinaryExpression", "CallExpression", "MemberAccessExpression",
-        "IndexExpression", "PropagateExpression", "LambdaParameter", "LambdaExpression", "BlockExpression", "OkExpression",
+        "IndexExpression", "PropagateExpression", "OrExitExpression", "LambdaParameter", "LambdaExpression", "BlockExpression", "OkExpression",
+        "SomeExpression",
         "ErrorExpression", "ErrorConstructorExpression", "MatchExpression", "MatchArm", "LiteralPattern",
-        "AlternativePattern", "ResultPattern", "RecordPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
+        "AlternativePattern", "ResultPattern", "SomePattern", "RecordPattern", "BlockStatement", "LetStatement", "AssignmentStatement", "IfBranch",
         "IfStatement", "WhileStatement", "ForStatement", "ReturnStatement", "Parameter", "FunctionDeclaration",
         "RecordField", "RecordDeclaration", "EnumDeclaration", "DestructuringLetStatement", "ExpressionStatement",
     };
@@ -109,6 +110,11 @@ internal static class SyntaxDepthChecker
             case PropagateExpression propagation:
                 children.Add(propagation.Operand);
                 break;
+            case OrExitExpression orExit:
+                children.Add(orExit.Operand);
+                children.Add(orExit.Code);
+                AddIfPresent(children, orExit.Message);
+                break;
             case LambdaParameter parameter:
                 AddIfPresent(children, parameter.Annotation);
                 break;
@@ -121,6 +127,12 @@ internal static class SyntaxDepthChecker
                 break;
             case OkExpression ok:
                 AddIfPresent(children, ok.Value);
+                break;
+            case SomeExpression some:
+                children.Add(some.Value);
+                break;
+            case SomePattern somePattern:
+                children.Add(somePattern.Inner);
                 break;
             case ErrorExpression error:
                 children.Add(error.Value);
