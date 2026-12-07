@@ -13,37 +13,37 @@
 set -euo pipefail
 
 # --- Constants -------------------------------------------------------------
-PAQUET="scripts"
+PACKAGE="scripts"
 ARCHITECTURE="amd64"
-BINAIRE="scripts"
+BINARY="scripts"
 
 # Single project version: computed from git (tools/scripts/binaries/version.sh), the same as
 # the one built into the binary (LanguageReference.Version). The Version
 # field of DEBIAN/control is rewritten below with this value. A tag build names the
 # package X.Y.Z; a clean post-tag build names it X.Y.Z+N.<hash>, the version the
 # binary also reports, so a development package never overwrites a release one.
-RACINE_DEPOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION_COMPLETE="$(sh "${RACINE_DEPOT}/tools/scripts/binaries/version.sh")"
-VERSION="$(printf '%s' "${VERSION_COMPLETE}" | sed 's/[+_].*$//')"
+REPOSITORY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+FULL_VERSION="$(sh "${REPOSITORY_ROOT}/tools/scripts/binaries/version.sh")"
+VERSION="$(printf '%s' "${FULL_VERSION}" | sed 's/[+_].*$//')"
 [ -n "${VERSION}" ] || VERSION="0.1.0"
 # The package carries the full computed version (tag: X.Y.Z, post-tag: X.Y.Z+N.<hash>), the one the
 # binary reports, so a development package never overwrites a release one.
-DEB_VERSION="${VERSION_COMPLETE:-${VERSION}}"
+DEB_VERSION="${FULL_VERSION:-${VERSION}}"
 # Reproducible timestamp: identical for all files and archive headers.
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1700000000}"
 
-DOSSIER_PACKAGING="${RACINE_DEPOT}/packaging"
-CONTROL_SOURCE="${DOSSIER_PACKAGING}/debian/control"
+PACKAGING_DIRECTORY="${REPOSITORY_ROOT}/packaging"
+CONTROL_SOURCE="${PACKAGING_DIRECTORY}/debian/control"
 
 # Temporary working directory (never /tmp directly).
-TMP_BASE="${TMPDIR:-/tmp}"
-DOSSIER_TRAVAIL="${TMP_BASE}/scripts-deb-build.$$"
+TEMP_BASE="${TMPDIR:-/tmp}"
+WORK_DIRECTORY="${TEMP_BASE}/scripts-deb-build.$$"
 
 # Output of the published binary.
-BINAIRE_PUBLIE="${RACINE_DEPOT}/src/Scripts.App/bin/Release/net10.0/linux-x64/publish/${BINAIRE}"
+PUBLISHED_BINARY="${REPOSITORY_ROOT}/src/Scripts.App/bin/Release/net10.0/linux-x64/publish/${BINARY}"
 
 # Name of the produced .deb (where this script lives, next to SHA256SUMS).
-DEB_FINAL="${DOSSIER_PACKAGING}/${PAQUET}_${DEB_VERSION}_${ARCHITECTURE}.deb"
+DEB_FINAL="${PACKAGING_DIRECTORY}/${PACKAGE}_${DEB_VERSION}_${ARCHITECTURE}.deb"
 
 # --- Utilities --------------------------------------------------------------
 msg()  { printf '%s\n' "$*"; }
@@ -51,25 +51,25 @@ info() { printf '[build-deb] %s\n' "$*"; }
 warn() { printf '[build-deb] WARNING: %s\n' "$*" >&2; }
 die()  { printf '[build-deb] ERROR: %s\n' "$*" >&2; exit 1; }
 
-nettoyage() { rm -rf "${DOSSIER_TRAVAIL}"; }
-trap nettoyage EXIT
+cleanup() { rm -rf "${WORK_DIRECTORY}"; }
+trap cleanup EXIT
 
 # --- Preflight checks -------------------------------------------------------
 # A dirty tree is refused: packaging uncommitted work under a released name is exactly how a
 # released artefact gets overwritten (checked here, where `die` exists).
 # A repository with no commit cannot be clean: `version.sh` falls back to 0.1.0 without a
 # describe, so the `_dirty` suffix cannot appear; refuse explicitly.
-if ! git -C "${RACINE_DEPOT}" rev-parse --verify HEAD >/dev/null 2>&1; then
+if ! git -C "${REPOSITORY_ROOT}" rev-parse --verify HEAD >/dev/null 2>&1; then
     die "the repository has no commit: commit the release tree before packaging."
 fi
 # Untracked source files are compiled by the SDK globs but absent from git: a package
 # built with them would not match the tagged source. `--untracked-files=all` also sees
 # files inside an untracked directory.
-if [ -n "$(git -C "${RACINE_DEPOT}" status --porcelain --untracked-files=all)" ]; then
+if [ -n "$(git -C "${REPOSITORY_ROOT}" status --porcelain --untracked-files=all)" ]; then
     die "the tree is dirty or has untracked files: commit first, so the package matches the tagged source."
 fi
-case "${VERSION_COMPLETE}" in
-    *_*) die "the tree is dirty (${VERSION_COMPLETE}): commit before packaging, so the package matches the binary." ;;
+case "${FULL_VERSION}" in
+    *_*) die "the tree is dirty (${FULL_VERSION}): commit before packaging, so the package matches the binary." ;;
 esac
 
 command -v dotnet    >/dev/null 2>&1 || die "\"dotnet\" was not found in PATH."
@@ -84,14 +84,14 @@ esac
 
 # The shipped changelog must describe the package that carries it: a package with a different
 # top entry misleads `apt changelog` (release audit m6).
-CHANGELOG_SOURCE="${DOSSIER_PACKAGING}/debian/changelog"
+CHANGELOG_SOURCE="${PACKAGING_DIRECTORY}/debian/changelog"
 if [ -f "${CHANGELOG_SOURCE}" ]; then
     CHANGELOG_VERSION="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "${CHANGELOG_SOURCE}")"
     if [ "${CHANGELOG_VERSION}" != "${VERSION}" ]; then
-        if [ "${VERSION_COMPLETE}" = "${VERSION}" ]; then
+        if [ "${FULL_VERSION}" = "${VERSION}" ]; then
             die "debian/changelog starts at ${CHANGELOG_VERSION}, the tagged tree is ${VERSION}: add the release entry first."
         fi
-        die "debian/changelog starts at ${CHANGELOG_VERSION}, the tree is ${VERSION_COMPLETE} (base ${VERSION}): the package is built on its release tag."
+        die "debian/changelog starts at ${CHANGELOG_VERSION}, the tree is ${FULL_VERSION} (base ${VERSION}): the package is built on its release tag."
     fi
 fi
 
@@ -101,52 +101,52 @@ info "version=${DEB_VERSION} (base ${VERSION}) architecture=${ARCHITECTURE} SOUR
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_NOLOGO=1
 info "publishing the AOT binary (dotnet publish -c Release -r linux-x64)…"
-if ! dotnet publish "${RACINE_DEPOT}/src/Scripts.App/Scripts.App.csproj" -c Release -r linux-x64; then
+if ! dotnet publish "${REPOSITORY_ROOT}/src/Scripts.App/Scripts.App.csproj" -c Release -r linux-x64; then
     die "the AOT publish failed (Native AOT unavailable or compilation error)."
 fi
-[ -x "${BINAIRE_PUBLIE}" ] || die "the published binary is missing or not executable: ${BINAIRE_PUBLIE}"
+[ -x "${PUBLISHED_BINARY}" ] || die "the published binary is missing or not executable: ${PUBLISHED_BINARY}"
 
 # --- 2. Assemble the package tree -------------------------------------------
 info "assembling the package tree…"
-rm -rf "${DOSSIER_TRAVAIL}"
-mkdir -p "${DOSSIER_TRAVAIL}/racine/usr/bin"
-mkdir -p "${DOSSIER_TRAVAIL}/racine/DEBIAN"
-mkdir -p "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}"
+rm -rf "${WORK_DIRECTORY}"
+mkdir -p "${WORK_DIRECTORY}/root/usr/bin"
+mkdir -p "${WORK_DIRECTORY}/root/DEBIAN"
+mkdir -p "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}"
 
-install -m 0755 "${BINAIRE_PUBLIE}" "${DOSSIER_TRAVAIL}/racine/usr/bin/${BINAIRE}"
+install -m 0755 "${PUBLISHED_BINARY}" "${WORK_DIRECTORY}/root/usr/bin/${BINARY}"
 
 # Debian documents (copyright + compressed changelog).
-if [ -f "${DOSSIER_PACKAGING}/debian/copyright" ]; then
-    install -m 0644 "${DOSSIER_PACKAGING}/debian/copyright" \
-        "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/copyright"
+if [ -f "${PACKAGING_DIRECTORY}/debian/copyright" ]; then
+    install -m 0644 "${PACKAGING_DIRECTORY}/debian/copyright" \
+        "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/copyright"
 fi
 # Licence texts (GPL v3 for scripts, LGPL v3 for the pinned Core library), shipped verbatim,
 # plus THIRD-PARTY, LICENSE.DOTNET and THIRD-PARTY-DOTNET, which record the provenance of the Core and runtime components.
-install -m 0644 "${RACINE_DEPOT}/LICENSES/LGPL-3.0-or-later.txt" \
-    "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/LICENSE.LGPL3"
-for document in "${RACINE_DEPOT}/LICENSE" "${RACINE_DEPOT}/LICENSE.DOTNET" "${RACINE_DEPOT}/THIRD-PARTY" "${RACINE_DEPOT}/THIRD-PARTY-DOTNET.txt"; do
+install -m 0644 "${REPOSITORY_ROOT}/LICENSES/LGPL-3.0-or-later.txt" \
+    "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/LICENSE.LGPL3"
+for document in "${REPOSITORY_ROOT}/LICENSE" "${REPOSITORY_ROOT}/LICENSE.DOTNET" "${REPOSITORY_ROOT}/THIRD-PARTY" "${REPOSITORY_ROOT}/THIRD-PARTY-DOTNET.txt"; do
     [ -f "${document}" ] || continue
-    install -m 0644 "${document}" "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/$(basename "${document}")"
+    install -m 0644 "${document}" "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/$(basename "${document}")"
 done
-install -m 0644 "${RACINE_DEPOT}/LICENSES/CC-BY-SA-4.0.txt" \
-    "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/LICENSE.CC-BY-SA-4.0"
-if [ -f "${DOSSIER_PACKAGING}/debian/changelog" ]; then
+install -m 0644 "${REPOSITORY_ROOT}/LICENSES/CC-BY-SA-4.0.txt" \
+    "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/LICENSE.CC-BY-SA-4.0"
+if [ -f "${PACKAGING_DIRECTORY}/debian/changelog" ]; then
     # gzip -n: records neither name nor timestamp in the header (reproducibility).
-    gzip -n -9 -c "${DOSSIER_PACKAGING}/debian/changelog" \
-        > "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/changelog.gz"
-    chmod 0644 "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/changelog.gz"
+    gzip -n -9 -c "${PACKAGING_DIRECTORY}/debian/changelog" \
+        > "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/changelog.gz"
+    chmod 0644 "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/changelog.gz"
 fi
 
-if [ -f "${DOSSIER_PACKAGING}/debian/scripts.1" ]; then
-    install -d "${DOSSIER_TRAVAIL}/racine/usr/share/man/man1"
-    gzip -n -9 -c "${DOSSIER_PACKAGING}/debian/scripts.1" \
-        > "${DOSSIER_TRAVAIL}/racine/usr/share/man/man1/scripts.1.gz"
-    chmod 0644 "${DOSSIER_TRAVAIL}/racine/usr/share/man/man1/scripts.1.gz"
+if [ -f "${PACKAGING_DIRECTORY}/debian/scripts.1" ]; then
+    install -d "${WORK_DIRECTORY}/root/usr/share/man/man1"
+    gzip -n -9 -c "${PACKAGING_DIRECTORY}/debian/scripts.1" \
+        > "${WORK_DIRECTORY}/root/usr/share/man/man1/scripts.1.gz"
+    chmod 0644 "${WORK_DIRECTORY}/root/usr/share/man/man1/scripts.1.gz"
 fi
 
 # md5sums: lets `dpkg -V` and `debsums` verify the installed files.
 (
-    cd "${DOSSIER_TRAVAIL}/racine"
+    cd "${WORK_DIRECTORY}/root"
     find . -type f ! -path "./DEBIAN/*" -printf '%P\n' | LC_ALL=C sort \
         | xargs -r md5sum > DEBIAN/md5sums
     chmod 0644 DEBIAN/md5sums
@@ -167,45 +167,45 @@ info "generating DEBIAN/control…"
             if (!vu_arch)    print "Architecture: " ARCH
         }
     ' DEB_VERSION="${DEB_VERSION}" ARCH="${ARCHITECTURE}" "${CONTROL_SOURCE}"
-} > "${DOSSIER_TRAVAIL}/racine/DEBIAN/control"
+} > "${WORK_DIRECTORY}/root/DEBIAN/control"
 
 # Installed-Size = sum of 1 KiB blocks rounded up (like dh_installdeb).
-TAILLE_KIO="$(du -sk "${DOSSIER_TRAVAIL}/racine/usr" | cut -f1)"
+SIZE_KIB="$(du -sk "${WORK_DIRECTORY}/root/usr" | cut -f1)"
 {
-    awk -v taille="${TAILLE_KIO}" '
-        BEGIN { remplace=0 }
-        /^Installed-Size:/ { print "Installed-Size: " taille; remplace=1; next }
+    awk -v size="${SIZE_KIB}" '
+        BEGIN { replaced=0 }
+        /^Installed-Size:/ { print "Installed-Size: " size; replaced=1; next }
         { print }
-        END { if (!remplace) print "Installed-Size: " taille }
-    ' "${DOSSIER_TRAVAIL}/racine/DEBIAN/control" > "${DOSSIER_TRAVAIL}/control.tmp"
+        END { if (!replaced) print "Installed-Size: " size }
+    ' "${WORK_DIRECTORY}/root/DEBIAN/control" > "${WORK_DIRECTORY}/control.tmp"
 }
-mv "${DOSSIER_TRAVAIL}/control.tmp" "${DOSSIER_TRAVAIL}/racine/DEBIAN/control"
-printf '\n' >> "${DOSSIER_TRAVAIL}/racine/DEBIAN/control"
+mv "${WORK_DIRECTORY}/control.tmp" "${WORK_DIRECTORY}/root/DEBIAN/control"
+printf '\n' >> "${WORK_DIRECTORY}/root/DEBIAN/control"
 
-chmod 0755 "${DOSSIER_TRAVAIL}/racine/DEBIAN"
-chmod 0755 "${DOSSIER_TRAVAIL}/racine" "${DOSSIER_TRAVAIL}/racine/usr" "${DOSSIER_TRAVAIL}/racine/usr/bin"
-if [ -d "${DOSSIER_TRAVAIL}/racine/usr/share" ]; then
-    find "${DOSSIER_TRAVAIL}/racine/usr/share" -type d -exec chmod 0755 {} +
+chmod 0755 "${WORK_DIRECTORY}/root/DEBIAN"
+chmod 0755 "${WORK_DIRECTORY}/root" "${WORK_DIRECTORY}/root/usr" "${WORK_DIRECTORY}/root/usr/bin"
+if [ -d "${WORK_DIRECTORY}/root/usr/share" ]; then
+    find "${WORK_DIRECTORY}/root/usr/share" -type d -exec chmod 0755 {} +
 fi
 
 # --- 4. Normalize timestamps (reproducible build) ---------------------------
 info "normalizing timestamps to @${SOURCE_DATE_EPOCH}…"
-find "${DOSSIER_TRAVAIL}/racine" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} + 2>/dev/null \
-    || find "${DOSSIER_TRAVAIL}/racine" -exec touch -h -t "$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%d%H%M.%S)" {} +
+find "${WORK_DIRECTORY}/root" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} + 2>/dev/null \
+    || find "${WORK_DIRECTORY}/root" -exec touch -h -t "$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%d%H%M.%S)" {} +
 
 # --- 5. Build the .deb ------------------------------------------------------
 # xz is pinned: dpkg 1.22 (Ubuntu 24.04) defaults to zstd, which a dpkg older
 # than 1.21.18 cannot read, and the default would make the package differ
 # between build hosts.
 info "building the .deb (dpkg-deb -Zxz --build --root-owner-group)…"
-DEB_TEMP="${DOSSIER_TRAVAIL}/${PAQUET}_${DEB_VERSION}_${ARCHITECTURE}.deb"
-dpkg-deb -Zxz --build --root-owner-group "${DOSSIER_TRAVAIL}/racine" "${DEB_TEMP}" >/dev/null
+DEB_TEMP="${WORK_DIRECTORY}/${PACKAGE}_${DEB_VERSION}_${ARCHITECTURE}.deb"
+dpkg-deb -Zxz --build --root-owner-group "${WORK_DIRECTORY}/root" "${DEB_TEMP}" >/dev/null
 
 # dpkg-deb 1.22.x does not honor SOURCE_DATE_EPOCH for the timestamp of the "ar"
 # archive headers (mtime fields of the members debian-binary, control.tar.*,
 # data.tar.*): they take the current time, which prevents a bit-for-bit
 # identical build. We rewrite these fields to @SOURCE_DATE_EPOCH.
-reproductible_ok=0
+reproducible_ok=0
 if command -v python3 >/dev/null 2>&1; then
     if python3 - "${SOURCE_DATE_EPOCH}" "${DEB_TEMP}" <<'PYEOF'
 import sys
@@ -218,22 +218,22 @@ if donnees[:8] != b"!<arch>\n":
 offset = 8
 n = 0
 while offset + 60 <= len(donnees):
-    entete = donnees[offset:offset + 60]
-    if entete[58:60] != b"\x60\n":
+    header = donnees[offset:offset + 60]
+    if header[58:60] != b"\x60\n":
         break
     donnees[offset + 16:offset + 28] = (str(epoch).ljust(12))[:12].encode("ascii")
     n += 1
-    taille = int(entete[48:58].decode("ascii").strip())
-    offset += 60 + taille + (taille & 1)
+    size = int(header[48:58].decode("ascii").strip())
+    offset += 60 + size + (size & 1)
 with open(chemin, "wb") as flux:
     flux.write(donnees)
 PYEOF
     then
-        reproductible_ok=1
+        reproducible_ok=1
     fi
 fi
 
-if [ "${reproductible_ok}" -eq 0 ]; then
+if [ "${reproducible_ok}" -eq 0 ]; then
     warn "\"ar\" header timestamps not normalized: this .deb is not guaranteed"
     warn "bit-for-bit identical between two builds (dpkg-deb does not honor SOURCE_DATE_EPOCH"
     warn "and \"python3\" is unavailable to rewrite the archive headers)."
@@ -244,17 +244,17 @@ fi
 mv "${DEB_TEMP}" "${DEB_FINAL}"
 
 (
-    cd "${DOSSIER_PACKAGING}"
-    sha256sum "${PAQUET}_${DEB_VERSION}_${ARCHITECTURE}.deb" > SHA256SUMS
+    cd "${PACKAGING_DIRECTORY}"
+    sha256sum "${PACKAGE}_${DEB_VERSION}_${ARCHITECTURE}.deb" > SHA256SUMS
 )
 
-taille_octets="$(stat -c '%s' "${DEB_FINAL}")"
-somme="$(cut -d' ' -f1 "${DOSSIER_PACKAGING}/SHA256SUMS")"
+size_bytes="$(stat -c '%s' "${DEB_FINAL}")"
+digest="$(cut -d' ' -f1 "${PACKAGING_DIRECTORY}/SHA256SUMS")"
 
 info "package: ${DEB_FINAL}"
-info "size: ${taille_octets} bytes"
-info "sha256: ${somme}"
-if [ "${reproductible_ok}" -eq 1 ]; then
+info "size: ${size_bytes} bytes"
+info "sha256: ${digest}"
+if [ "${reproducible_ok}" -eq 1 ]; then
     info "reproducible build: timestamps normalized (SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH})"
 fi
 msg ""
