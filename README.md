@@ -193,8 +193,9 @@ filesystem corpus is generated at test time.
 
 ## Layout
 
-- `src/`: the lexer, parser and static checker, the interpreter/runtime, the
-  CLI and the vendored Core subset.
+- `src/`: the lexer, parser and static checker, the interpreter/runtime and the
+  CLI; Core is consumed as source from the pinned `build-dependencies/core`
+  checkout (`tools/scripts/binaries/core-dependency.scs`).
 - `tests/`: the xUnit projects, published and run as Native AOT executables;
   `Scripts.Corpus.Tests` runs the `Corpus/` data (base, stdlib, errors,
   explain, stdin, migration, differential, json, describe) and the four
@@ -219,10 +220,9 @@ filesystem corpus is generated at test time.
 
 ## Licence
 
-Scripts is GPL-3.0-or-later. The vendored Core subset (`Results`,
-`Serialization.Values`, `Concurrency`) under
-`src/Scripts.Core/Compatibility/Core/` is LGPL-3.0-or-later; the local JSON
-codecs are GPL-3.0-or-later; the .NET 10 runtime components are MIT. The prose
+Scripts is GPL-3.0-or-later. The pinned Core library (`Results`,
+`Serialization`, `Concurrency`) fetched into `build-dependencies/core` is
+LGPL-3.0-or-later; the .NET 10 runtime components are MIT. The prose
 documents (README, AGENTS, CHANGELOG, THIRD-PARTY) are CC-BY-SA-4.0. See
 [`LICENSE`](LICENSE), [`LICENSES/`](LICENSES/), [`LICENSE.DOTNET`](LICENSE.DOTNET)
 and [`THIRD-PARTY`](THIRD-PARTY) for the exact texts and provenance.

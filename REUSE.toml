@@ -54,7 +54,13 @@ path = ["REUSE.toml", ".gitattributes", ".gitignore", ".editorconfig", "global.j
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@pm.me>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+
 [[annotations]]
-path = ["src/Scripts.Core/Compatibility/Core/Results/**", "src/Scripts.Core/Compatibility/Core/Serialization/Values/**", "src/Scripts.Core/Compatibility/Core/Concurrency/**"]
+path = ["build-dependencies/**"]
+SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@pm.me>"
+SPDX-License-Identifier = "LGPL-3.0-or-later"
+
+[[annotations]]
+path = ["CORE_VERSION", "CORE_COMMIT"]
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@pm.me>"
 SPDX-License-Identifier = "LGPL-3.0-or-later"

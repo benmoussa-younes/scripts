@@ -8,17 +8,12 @@
 | OpenSSL | `libssl3t64` 3.5.10-1~deb13u1 | Apache-2.0 | https://www.openssl.org | a runtime dependency, not shipped: `libcrypto.so.3` is used by the .NET cryptography; see `docs/crypto.md` |
 | Test-only NuGet packages (`xunit.v3.aot` and transitive dependencies) | xunit.v3.aot 4.0.3 | MIT/Apache-2.0 (per package) | https://www.nuget.org | not distributed; used only to build and run the test suites |
 
-The Core subset is vendored by source, not as a binary. The v0.1.1 security fix
-(CWE-119/120/122/788) is in `Core.Platform.Linux.RawFileWalker`, which Scripts
-does not vendor; its directory walker reads entries with `readdir(3)`. The
-`Results`, `Serialization.Values` and `Concurrency` trees are identical between
-v0.1.0 and v0.1.1, apart from the deliberate project-name wording in one
-comment, so the pin moved without a source change. The JSON codecs used by the
-language live under
-`src/Scripts.Core/Compatibility/Core/Serialization/Codecs/Json/`: they are
-local adaptations of Core's JSON codecs by the same copyright holder,
-relicensed GPL-3.0-or-later; the three vendored trees above remain
-LGPL-3.0-or-later.
+Core is consumed as source from the pinned checkout (`CORE_VERSION` and
+`CORE_COMMIT`, cloned into `build-dependencies/core`), not vendored. Its
+`Results`, `Serialization` and `Concurrency` trees are LGPL-3.0-or-later. The
+JSON node codecs used by the language come from Core's `Core.Serialization`
+project under the same licence; the earlier local GPL adaptation is gone. The
+source archive ships the pinned Core tree under `core/` with `CORE-COMMIT.txt`.
 
 The published Native AOT binary contains .NET runtime components. The MIT
 licence of the .NET runtime is in `LICENSE.DOTNET`; the runtime's own

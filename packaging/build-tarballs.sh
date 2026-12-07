@@ -73,7 +73,8 @@ if [ -n "$(git -C "${project_root}" status --porcelain --untracked-files=all -- 
 fi
 
 # The source archive is the complete corresponding source of the binary: the
-# vendored Core subset is part of it, so no external CORE-COMMIT.txt is needed.
+# pinned Core checkout (build-dependencies/core) is archived under core/ and the
+# pin is recorded in CORE-COMMIT.txt, because the checkout is not tracked.
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/scripts-tarballs.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT
@@ -83,9 +84,12 @@ staging="${work}/${source_prefix}"
 mkdir -p "${staging}/licences"
 cp "${binary}" "${staging}/scripts"
 chmod 755 "${staging}/scripts"
-for document in LICENSE LICENSE.LGPL3 LICENSE.DOTNET THIRD-PARTY THIRD-PARTY-DOTNET.txt LICENSES/CC-BY-SA-4.0.txt; do
+cp "${project_root}/LICENSES/LGPL-3.0-or-later.txt" "${staging}/licences/LICENSE.LGPL3"
+for document in LICENSE LICENSE.DOTNET THIRD-PARTY THIRD-PARTY-DOTNET.txt LICENSES/CC-BY-SA-4.0.txt; do
     [ -f "${project_root}/${document}" ] && cp "${project_root}/${document}" "${staging}/licences/$(basename "${document}")"
 done
+printf '%s %s\n%s\n' "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" \
+    "https://github.com/benmoussa-younes/core.git" >"${staging}/CORE-COMMIT.txt"
 cat >"${staging}/INSTALL.txt" <<EOF
 scripts ${release_version} — Scripts (single native binary, no .NET runtime)
 
@@ -93,7 +97,7 @@ scripts ${release_version} — Scripts (single native binary, no .NET runtime)
   scripts --version
 
 Requires Linux x86_64, glibc >= 2.34; links only against libc and libm.
-Licences: GPL-3.0-or-later (scripts), LGPL-3.0-or-later (the vendored Core subset),
+Licences: GPL-3.0-or-later (scripts), LGPL-3.0-or-later (the pinned Core library),
 MIT (.NET 10 runtime components; see LICENSE.DOTNET and THIRD-PARTY-DOTNET.txt).
 The complete corresponding source is in scripts_${release_version}_src.tar.gz.
 EOF
@@ -102,26 +106,46 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${stamp}" \
 
 # --- source archive (GPL §6) ----------------------------------------------------------------
 git -C "${project_root}" archive --format=tar.gz --prefix="${source_prefix}/" HEAD \
-    -o "${script_directory}/${source_archive}"
-# Normalize the archive members (owner, group, timestamps) so two runs give the same bytes.
-python3 - "${script_directory}/${source_archive}" "${stamp}" "${source_prefix}" "${release_version}" <<'PYNORMALIZE'
-import gzip, io, os, sys, tarfile, time
-path, stamp = sys.argv[1], int(sys.argv[2])
-source_prefix = sys.argv[3] if len(sys.argv) > 3 else ""
-release_version = sys.argv[4] if len(sys.argv) > 4 else ""
-with tarfile.open(path, "r:gz") as source:
-    members = [(member, source.extractfile(member).read() if member.isfile() else None) for member in source.getmembers()]
-if release_version and source_prefix:
-    # Without git, version.sh reads this file: a build from the source archive reports the
-    # release version instead of a hard-coded fallback (release audit M10).
-    data = (release_version + "\n").encode()
-    info = tarfile.TarInfo(f"{source_prefix}/VERSION")
+    -o "${work}/scripts-src.tar.gz"
+git -C "${project_root}/build-dependencies/core" archive --format=tar.gz \
+    --prefix="${source_prefix}/core/" HEAD -o "${work}/core-src.tar.gz"
+# Normalize the archive members (owner, group, timestamps) so two runs give the same bytes,
+# and merge the pinned Core source under core/ with a CORE-COMMIT.txt at the root.
+python3 - "${work}/scripts-src.tar.gz" "${work}/core-src.tar.gz" "${script_directory}/${source_archive}" \
+    "${stamp}" "${source_prefix}" "${release_version}" "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" <<'PYNORMALIZE'
+import gzip, io, sys, tarfile
+path, core_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+stamp = int(sys.argv[4])
+source_prefix = sys.argv[5] if len(sys.argv) > 5 else ""
+release_version = sys.argv[6] if len(sys.argv) > 6 else ""
+core_version = sys.argv[7] if len(sys.argv) > 7 else ""
+core_commit = sys.argv[8] if len(sys.argv) > 8 else ""
+
+def read_members(archive):
+    with tarfile.open(archive, "r:gz") as source:
+        return [(member, source.extractfile(member).read() if member.isfile() else None)
+                for member in source.getmembers()]
+
+members = read_members(path) + read_members(core_path)
+
+def add_text(name, text):
+    data = text.encode()
+    info = tarfile.TarInfo(name)
     info.size = len(data)
     info.mode = 0o644
     info.uid = info.gid = 0
     info.uname = info.gname = "root"
     info.mtime = stamp
     members.append((info, data))
+
+if release_version and source_prefix:
+    # Without git, version.sh reads this file: a build from the source archive reports the
+    # release version instead of a hard-coded fallback (release audit M10).
+    add_text(f"{source_prefix}/VERSION", release_version + "\n")
+if core_version and core_commit:
+    add_text(f"{source_prefix}/CORE-COMMIT.txt",
+             f"{core_version} {core_commit}\nhttps://github.com/benmoussa-younes/core.git\n")
+
 buffer = io.BytesIO()
 with tarfile.open(fileobj=buffer, mode="w", format=tarfile.GNU_FORMAT) as target:
     for member, data in members:
@@ -133,7 +157,7 @@ with tarfile.open(fileobj=buffer, mode="w", format=tarfile.GNU_FORMAT) as target
             target.addfile(member, io.BytesIO(data))
         else:
             target.addfile(member)
-with open(path, "wb") as raw:
+with open(out_path, "wb") as raw:
     with gzip.GzipFile(fileobj=raw, mode="wb", mtime=stamp) as compressed:
         compressed.write(buffer.getvalue())
 PYNORMALIZE
