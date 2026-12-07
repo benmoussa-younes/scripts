@@ -74,11 +74,11 @@ child with the same running binary:
 - the child receives the request's arguments (`process.arguments()`), working
   directory, environment overlay and standard input; stdout/stderr are
   captured by default (`run_script_inherit` shares them);
-- the interpreter is runnable only through this call: a literal `scripts` in
-  `process.run` is `SCRIPTS-PROCESS-0001` at check time and a computed
-  `scripts` is refused at run time under a policy. The parent's Landlock
-  ruleset grants the running binary execute as the explicit interpreter
-  exemption;
+- under a capability policy, the interpreter is runnable only through this
+  call: a literal `scripts` in `process.run` is `SCRIPTS-PROCESS-0001` at check
+  time and a computed `scripts` is refused at run time under a policy. The
+  parent's Landlock ruleset grants the running binary execute as the explicit
+  interpreter exemption;
 - a parent without a policy is `invalid_argument`; a child that names a
   different profile cannot: the runtime places the request arguments after the
   child path, and the inherited-policy child treats them as script arguments.
@@ -96,8 +96,8 @@ interpreter instead; it returns `script_launcher_refused` and names
 `process.run_script`.
 
 **Invariant.** `process.run_script` and `process.run_script_inherit` are the
-only paths to the interpreter. No other launch form (`process.run`,
-`process.spawn`, `process.run_inherit`, a pipeline stage or
+only paths to the interpreter under a capability policy. No other launch form
+(`process.run`, `process.spawn`, `process.run_inherit`, a pipeline stage or
 `parallel.run_all`) carries the parent policy to a `scripts` child; a literal
 `scripts` is `SCRIPTS-PROCESS-0001` at check time, and a computed basename is
 refused at run time under a policy.

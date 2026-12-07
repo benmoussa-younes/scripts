@@ -8,12 +8,15 @@ Every program is a `.scs` file run by one native binary.
 ```sh
 scripts describe --format json --compact --name process
 scripts describe --format json --compact --name filesystem
+scripts describe --format json --compact --name cli
 scripts check --effects script.scs
 ```
 
 The full `describe` document is authoritative but large. Prefer `--compact`;
 it returns signatures, summaries, effects and risk flags without examples or
-the error catalogue.
+the error catalogue. `scripts --help` prints the command synopsis. `cli.parse`
+treats `--help` as a value: `is_help()` is true and `help_text()` returns the
+synopsis; the parser prints nothing.
 
 ## Write a program
 
@@ -35,7 +38,12 @@ let health = Health.healthy
 
 Values are immutable unless bound with `let mutable`; lists and maps have value
 semantics. Use `result<T, error>` and `?` for expected failures, and `match`
-for exhaustive decisions.
+for exhaustive decisions. Use `option<T>` (`some`/`none`) when absence is not an
+error, and `or exit(code[, message])` at a terminal empty match.
+
+A bare `import "path.scs"` resolves from the entry script's directory, so every
+module in a program shares one project root; `./` and `../` stay local to the
+importing file.
 
 Records support named construction, field access, structural equality,
 `json.encode`, record patterns, `let` destructuring and `from_json`:
@@ -63,9 +71,9 @@ let outcome = process.run(process.request("git", ["status", "--short"]))?
 the loader) is refused at check time; a `#!` program is refused at run time
 under a policy. `scripts` itself is not a `process.run` program: a literal
 basename is `SCRIPTS-PROCESS-0001` at check time, and the only interpreter
-path is `process.run_script`. Run a helper as a `.scs` child with
-`process.run_script`; the child inherits the parent's policy. For untrusted or generated scripts, use a
-capability policy:
+path under a capability policy is `process.run_script`. Run a helper as a
+`.scs` child with `process.run_script`; the child inherits the parent's policy.
+For untrusted or generated scripts, use a capability policy:
 
 ```sh
 scripts run --profile agent.json --json-out script.scs
@@ -96,8 +104,8 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
 
 ## Current limits
 
-- Record `from_json` accepts primitive, list, string-keyed map and nested
-  record/enum fields; recursive records are not decoded.
+- Record `from_json` accepts primitive, list, string-keyed map, nested
+  record/enum and `option<T>` fields; recursive records are not decoded.
 - `let` destructuring is for records only.
 - Module-qualified enum values are supported; module-qualified type
   annotations are not.

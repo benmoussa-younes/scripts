@@ -2,15 +2,25 @@ scripts (0.6.0) unstable; urgency=medium
 
   * Add the typed HTTP client and the network policy: DNS pinned at policy
     load, a TLS 1.2 floor, Landlock TCP port rules, redirect and body limits,
-    secret headers and no proxy.
+    secret headers and no proxy. The client now decodes gzip, deflate and br
+    with a decompressed-body bound, offers an origin-scoped cookie jar off by
+    default, and checks offline CRLs when the policy names them.
+  * Depend on libssl3 | libssl3t64, so the package installs on Debian
+    bookworm and trixie.
+  * Add option<T> with some/none, `?` propagation and `or exit`; some/none
+    become reserved identifiers (breaking).
   * Restrict process execution: a literal launcher is refused at check time,
     the executable set must equal process.allow, and process.run_script runs a
     .scs child with the parent policy through an inherited descriptor. This is
     a breaking change; see CHANGELOG.md.
+  * Resolve a bare import from the entry script's directory (breaking); ./ and
+    ../ stay local to the importing file.
+  * Build the native binary with OptimizationPreference=Speed and pin the
+    Core dependency at v0.4.1; packaging identifiers are English.
   * release.scs next no longer renames a released Debian changelog entry or a
     released CHANGELOG section.
 
- -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Mon, 07 Dec 2026 09:00:00 +0000
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Mon, 07 Dec 2026 22:00:00 +0000
 
 scripts (0.5.1) unstable; urgency=medium
 

@@ -14,7 +14,7 @@ bound must stay on the **decompressed** body or a small gzip bomb becomes a
 memory exhaustion path. The client must also own `Accept-Encoding` while it
 decodes; a script-set value could name an encoding the client does not decode.
 
-The probe `/tmp/opencode/decompression-probe` and the BCL
+The build-host decompression probe and the BCL
 `DecompressionHandler` show two facts that shape the design: the handler
 removes `Content-Encoding` and `Content-Length` after it wraps the stream, and
 it decodes only the **last** `Content-Encoding` token. A stacked value such as
@@ -68,9 +68,9 @@ no header value enters the audit.
 
 ## Consequences
 
-- An existing policy is unchanged: absent `network.decompression` now decodes,
-  which is the documented 0.6.0 behavior change; a policy that needs raw bytes
-  sets `false`.
+- An existing policy file needs no change: absent `network.decompression` now
+  decodes, which is the documented 0.6.0 behavior change; a policy that needs
+  raw bytes sets `false`.
 - `HEAD`, 204 and 304 keep their empty-body behavior.
 - The request record gains one boolean field and one copy method; the
   catalogue, `describe` and the corpus counts move with it.

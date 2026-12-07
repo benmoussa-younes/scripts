@@ -61,10 +61,10 @@ directory when the script is read from standard input.
   arguments, directory, environment and standard input, and its stdout/stderr
   are captured (`process.run_script_inherit` shares them). A nested chain
   deeper than 8 is `invalid_argument`, so a self-recursive child cannot
-  exhaust the process limit. The interpreter is runnable only through this
-  call: a literal `scripts` in `process.run` (or another launch form) is
-  `SCRIPTS-PROCESS-0001` at check time, and a computed `scripts` is refused at
-  run time under a policy.
+  exhaust the process limit. Under a capability policy, the interpreter is
+  runnable only through this call: a literal `scripts` in `process.run` (or
+  another launch form) is `SCRIPTS-PROCESS-0001` at check time, and a computed
+  `scripts` is refused at run time under a policy.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:
@@ -94,7 +94,9 @@ directory when the script is read from standard input.
   no proxy. `tls.revocation` is `"none"` (the default) or `"offline"`;
   `tls.crl` lists the signed CRL files read at policy load (PEM or DER, inside
   the read roots, at most 16 MiB), and `tls.revocation_required` makes a
-  missing or expired CRL a failure (the default is soft fail). There is no
+  missing, expired or wrongly signed CRL a failure (the default is soft fail).
+  Both `tls.crl` and `tls.revocation_required` require
+  `tls.revocation: "offline"`; the policy is refused otherwise. There is no
   OCSP and no online fetch; the CRL check never leaves the pinned policy.
   Redirects are followed only to an allowlisted host and port; an
   HTTPS request is never redirected to HTTP; a cross-host redirect is refused
@@ -142,8 +144,8 @@ at process start and is honored even when it is not in `environment.allow`, so
 keep the launcher environment trusted. Certificate revocation is checked only
 when the policy sets `tls.revocation: "offline"`: the signed CRLs are read and
 parsed at policy load, and a revoked leaf or intermediate is `tls_failed`.
-There is no OCSP and no online fetch. The process allowlist is checked at each `scripts`
-launch. An allowed program runs with the filesystem and execution rights of
+There is no OCSP and no online fetch. The process allowlist is checked at each
+program launch. An allowed program runs with the filesystem and execution rights of
 the policy, so allow only programs whose own behaviour you accept.
 
 A policy is a security boundary only if the agent cannot edit it. Keep it

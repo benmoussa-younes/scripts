@@ -17,7 +17,7 @@ accepted until it expires. Two mechanisms could fix this:
 .NET's built-in offline chain check on Linux cannot take a CRL supplied by the
 application: `X509ChainPolicy.ExtraStore` accepts certificates, not CRLs, and
 the trust-store loader does not load a hashed CRL from `SSL_CERT_DIR`
-(probe `/tmp/opencode/revocation-probe`). `X509RevocationMode.Online` would
+(the build-host revocation probe). `X509RevocationMode.Online` would
 fetch CRL/OCSP URLs named by the peer certificate, outside the pinned host
 allowlist — a new SSRF path and a second DNS path that the policy does not
 control.

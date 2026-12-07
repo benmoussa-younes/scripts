@@ -92,11 +92,13 @@ A run without a profile has no network. With `--profile`, the policy's
   `HTTPS_PROXY` are ignored.
 - Certificate revocation is offline only. `tls.revocation` is `"none"` (the
   default) or `"offline"`; `tls.crl` lists signed CRL files (PEM or DER,
-  inside the read roots, at most 16 MiB) and `tls.revocation_required` makes a
-  missing or expired CRL a failure. The leaf and each intermediate are checked
-  against the CRL of their issuer; the root is the trust anchor. A revoked
-  certificate is `tls_failed` and the request is not sent. There is no OCSP and
-  no online fetch: a CRL is a policy input, not a second network path.
+  inside the read roots, at most 16 MiB) and `tls.revocation_required` makes
+  a missing, expired or wrongly signed CRL a failure (soft fail by default).
+  The leaf and each intermediate are checked against the CRL of their issuer;
+  the root is the trust anchor. A revoked certificate is `tls_failed` and the
+  request is not sent. There is no OCSP and no online fetch: a CRL is a policy
+  input, not a second network path. `tls.crl` and `revocation_required`
+  require `tls.revocation: "offline"`, otherwise the policy is refused.
 
 ## Cookies
 
@@ -113,8 +115,9 @@ and never persists cookies to disk.
 - Every `Set-Cookie` response field is parsed: name, value, `Path` (default
   `/`), `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite` and `Domain`.
   `__Host-` requires `Secure`, `Path=/` and no `Domain`; `__Secure-` requires
-  `Secure`; `SameSite=None` requires `Secure`. `HttpOnly` is kept but never
-  exposed to the script. A malformed field is ignored, not a request failure.
+  `Secure`; `SameSite=None` requires `Secure`. `HttpOnly` is kept in the jar
+  but has no script-facing API; it does not change sending. A malformed field
+  is ignored, not a request failure.
 - Path matching follows RFC 6265. `Max-Age=0` or an expiry in the past deletes
   the cookie; a session cookie lives until the process exits. The jar evicts
   the least recently used cookie when the count or byte bound is reached.
