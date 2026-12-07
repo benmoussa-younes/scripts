@@ -1,7 +1,7 @@
 # Security audit — Scripts 0.6.0
 
 Date: 2026-12-07. Release 0.6.0, branch `work/0.6.0-backlog`, final code head
-`a052b60` and release-notes head `124d927`. The findings below are fixed
+`d3266b7`. The findings below are fixed
 before the release gate; the test names
 are the in-tree regression net and the probes are the build-host campaign
 harness. The fixed findings are marked **Fixed**; the accepted boundaries are
@@ -248,8 +248,8 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
    the script's write roots.
 2. Add a slow-body and an expired-certificate regression test (the code paths
    are already bounded/validated).
-3. The full gate (`GATE-0.6.0-FINAL.log`) passes at `124d927`; the heavy
-   suite (`HEAVY-SECURITY-0.6.0.log`) passes at `a052b60`; the F12/F13 probes are in the
+3. The full gate (`GATE-0.6.0-FINAL3.log`) and the heavy suite
+   (`HEAVY-0.6.0-FINAL.log`) pass at `d3266b7`; the F12/F13 probes are in the
    build-host campaign harness, and the in-tree e2e tests are the regression
    net. This document is committed immediately after that code head and changes
    no code.
