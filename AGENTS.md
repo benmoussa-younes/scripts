@@ -8,6 +8,8 @@ never re-parsed as code.
 ## Build and test
 
 ```sh
+git clone --branch "$(cat CORE_VERSION)" --depth 1 \
+  https://github.com/benmoussa-younes/core.git build-dependencies/core
 dotnet build Scripts.slnx -c Release
 reuse lint
 tools/scripts/binaries/gate            # check-all: build, AOT app, helpers, packaging, shellcheck, AOT tests, licences
@@ -35,9 +37,11 @@ generated at test time.
 
 ## Repository facts
 
-- Scripts is `GPL-3.0-or-later`; the vendored Core subset under
-  `src/Scripts.Core/Compatibility/Core/` is `LGPL-3.0-or-later`; the .NET 10
-  runtime components are MIT (`LICENSE.DOTNET`, `THIRD-PARTY-DOTNET.txt`).
+- Scripts is `GPL-3.0-or-later`; Core is consumed as source from the pinned
+  `build-dependencies/core` checkout (`CORE_VERSION`, `CORE_COMMIT`, fetched by
+  `tools/scripts/binaries/core-dependency.scs`) and is `LGPL-3.0-or-later`; the
+  .NET 10 runtime components are MIT (`LICENSE.DOTNET`,
+  `THIRD-PARTY-DOTNET.txt`).
 - The prose documents (README, AGENTS, CHANGELOG, THIRD-PARTY) are
   `CC-BY-SA-4.0`; see `THIRD-PARTY` and `LICENSES/`.
 - Scripts is consumed as source; no NuGet package is produced.
