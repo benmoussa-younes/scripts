@@ -8,6 +8,4 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)obj/Generated/BuildVersion.g.cs" />
   </ItemGroup>
-  <ItemGroup>
-  </ItemGroup>
 </Project>

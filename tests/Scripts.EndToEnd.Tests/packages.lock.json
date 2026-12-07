@@ -121,6 +121,33 @@
           "xunit.v3.runner.common.aot": "[4.0.3]"
         }
       },
+      "core": {
+        "type": "Project"
+      },
+      "core.concurrency": {
+        "type": "Project"
+      },
+      "core.io": {
+        "type": "Project",
+        "dependencies": {
+          "Core": "[0.4.1, )",
+          "Core.Platform": "[0.4.1, )"
+        }
+      },
+      "core.platform": {
+        "type": "Project",
+        "dependencies": {
+          "Core": "[0.4.1, )"
+        }
+      },
+      "core.serialization": {
+        "type": "Project",
+        "dependencies": {
+          "Core": "[0.4.1, )",
+          "Core.IO": "[0.4.1, )",
+          "Core.Platform": "[0.4.1, )"
+        }
+      },
       "scripts": {
         "type": "Project",
         "dependencies": {
@@ -149,6 +176,8 @@
       "scripts.runtime": {
         "type": "Project",
         "dependencies": {
+          "Core.Concurrency": "[0.4.1, )",
+          "Core.Serialization": "[0.4.1, )",
           "Scripts.Core": "[0.1.0, )"
         }
       },

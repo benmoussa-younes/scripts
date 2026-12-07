@@ -39,6 +39,15 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Core dependency
+        if: matrix.language == 'csharp'
+        run: |
+          pin="$(cat CORE_VERSION)"
+          commit="$(cat CORE_COMMIT)"
+          git clone --branch "$pin" --depth 1 https://github.com/benmoussa-younes/core.git build-dependencies/core
+          test "$(git -C build-dependencies/core describe --tags --exact-match)" = "$pin"
+          test "$(git -C build-dependencies/core rev-parse HEAD)" = "$commit"
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:

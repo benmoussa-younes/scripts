@@ -9,5 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Scripts.Core\Scripts.Core.csproj" />
+    <ProjectReference Include="..\..\build-dependencies\core\src\Core.Serialization\Core.Serialization.csproj" />
+    <ProjectReference Include="..\..\build-dependencies\core\src\Core.Concurrency\Core.Concurrency.csproj" />
   </ItemGroup>
 </Project>
