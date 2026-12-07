@@ -100,6 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 8 MiB per stream); a child that exceeds it is killed and the call
   returns `too_large`. A `run_script` chain is capped at 8; a deeper call is
   `invalid_argument`. Both close the OOM and process-exhaustion paths.
+- A policy whose `filesystem.execute` path is inside a `filesystem.write` root
+  is refused: the script could replace the allowed program with another
+  executable under the same path.
+- Argon2id hash and verify are capped at 64 MiB and 10 iterations; verify also
+  bounds the PHC parallelism at 4 lanes. A larger stored value is
+  `invalid_format` instead of an unbounded allocation.
+- A body-preserving redirect that changes origin is `redirect_refused`; a
+  redirect that drops the body also drops its content headers, and the cookie
+  jar is serialized for parallel workers.
 
 ### Deferred
 
@@ -199,7 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tight loops, calls and `for` loops are faster: identifiers resolve through
   frame slots, file-level calls skip the scope walk, and the interpreter keeps
-  its run state ready. `tools/scripts/binaries/gate --bench` compares ten pinned
+  its run state ready. `tools/scripts/binaries/gate --bench` compares eleven pinned
   workloads against `dd2a56f`.
 - `process.allow` is an exact canonical path; a symbolic link is resolved
   before the allowlist check, and `filesystem.execute` names executable files

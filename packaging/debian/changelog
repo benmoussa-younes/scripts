@@ -7,6 +7,10 @@ scripts (0.6.0) unstable; urgency=medium
     default, and checks offline CRLs when the policy names them.
   * Depend on libssl3 | libssl3t64, so the package installs on Debian
     bookworm and trixie.
+  * Refuse an execute path inside a write root, bound the Argon2id hash and
+    verify parameters, and refuse a body-bearing redirect across an origin.
+    There is no aggregate memory or wall-clock limit; use a cgroup/container
+    boundary for untrusted scripts.
   * Add option<T> with some/none, `?` propagation and `or exit`; some/none
     become reserved identifiers (breaking).
   * Restrict process execution: a literal launcher is refused at check time,
