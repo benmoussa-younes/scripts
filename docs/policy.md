@@ -50,7 +50,7 @@ directory when the script is read from standard input.
   link is resolved before the allowlist check.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
-  symbolic link resolves to it), a program with more than one hard link, a
+  symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
   `#!` program (run a `.scs` child with `process.run_script`) and an ELF whose
   `PT_INTERP` is a launcher. Without a policy the script has ambient authority;
   the checker still refuses a literal launcher.

@@ -45,7 +45,7 @@ refused. The tests exercise both escapes under Landlock.
 
 When a policy is active, the runtime refuses a program under `/proc` (requested
 path and resolved target), a refused basename (also through a symbolic link), a
-program with more than one hard link, a `#!` program and an ELF whose
+hard link to a known launcher or the running scripts binary, a `#!` program and an ELF whose
 `PT_INTERP` is a launcher. A `#!` program is `script_launcher_refused`; a
 `.scs` shebang points at `process.run_script`. Without a policy the script has
 ambient authority; the checker still refuses a literal launcher.

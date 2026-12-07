@@ -6,15 +6,36 @@ namespace Scripts.Runtime.Tests.SystemFunctions;
 public sealed class ProcessLaunchGuardTests
 {
     [Fact]
-    public void A_program_with_more_than_one_hard_link_is_refused()
+    public void A_legitimate_program_with_multiple_hard_links_is_allowed()
+    {
+        var directory = Directory.CreateTempSubdirectory("scripts-hardlink-allow-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "source");
+            File.Copy("/usr/bin/echo", source);
+            var link = Path.Combine(directory.FullName, "tool");
+            using (var process = Process.Start("ln", [source, link])!)
+            {
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            ProcessLaunchGuard.Validate(link, link);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_program_that_is_a_hard_link_to_the_running_binary_is_refused()
     {
         var directory = Directory.CreateTempSubdirectory("scripts-hardlink-guard-");
         try
         {
-            var source = Path.Combine(directory.FullName, "source");
-            File.Copy("/bin/dash", source);
             var link = Path.Combine(directory.FullName, "tool");
-            using (var process = Process.Start("ln", [source, link])!)
+            using (var process = Process.Start("ln", [Environment.ProcessPath!, link])!)
             {
                 process.WaitForExit();
                 Assert.Equal(0, process.ExitCode);

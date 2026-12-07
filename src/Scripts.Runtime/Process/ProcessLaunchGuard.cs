@@ -11,6 +11,16 @@ namespace Scripts.Runtime.Processes;
 /// </summary>
 internal static class ProcessLaunchGuard
 {
+    private static readonly string[] LauncherDirectories = ["/bin", "/usr/bin", "/usr/local/bin"];
+
+    private static readonly string[] LauncherLibraries =
+    [
+        "/lib64/ld-linux-x86-64.so.2",
+        "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "/lib/x86_64-linux-gnu/libc.so.6",
+        "/lib/ld.so",
+    ];
+
     public static void Validate(string program, string resolvedPath)
     {
         var canonicalPath = ResolveFinalPath(resolvedPath);
@@ -31,11 +41,12 @@ internal static class ProcessLaunchGuard
         var probePath = canonicalPath ?? resolvedPath;
         if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(probePath), followLinks: true, out var status) == 0
             && status.IsRegularFile
-            && status.LinkCount > 1)
+            && status.LinkCount > 1
+            && IsHardLinkToRefusedProgram(status))
         {
             throw ProcessFailureException.LauncherRefused(
                 program,
-                "the program has more than one hard link, so its name does not identify its content");
+                "the program is a hard link to a launcher or the running scripts binary");
         }
         if (ProcessFileProbe.TryReadShebang(probePath, out var shebang))
         {
@@ -87,6 +98,41 @@ internal static class ProcessLaunchGuard
 
         return index < parts.Length && string.Equals(Path.GetFileName(parts[index]), "scripts", StringComparison.Ordinal);
     }
+
+    private static bool IsHardLinkToRefusedProgram(NativeFileStatus status)
+    {
+        if (Environment.ProcessPath is { Length: > 0 } running
+            && TryGetStatus(running, out var self)
+            && status.IsSameFileAs(self))
+        {
+            return true;
+        }
+
+        foreach (var directory in LauncherDirectories)
+        {
+            foreach (var name in ProcessProgramRules.LauncherBaseNames)
+            {
+                if (TryGetStatus(Path.Combine(directory, name), out var launcher)
+                    && status.IsSameFileAs(launcher))
+                {
+                    return true;
+                }
+            }
+        }
+
+        foreach (var library in LauncherLibraries)
+        {
+            if (TryGetStatus(library, out var launcher) && status.IsSameFileAs(launcher))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetStatus(string path, out NativeFileStatus status) =>
+        NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(path), followLinks: true, out status) == 0;
 
     private static bool IsProcPath(string? path) =>
         path is not null

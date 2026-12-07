@@ -58,9 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The HTTP client refuses an HTTPS-to-HTTP redirect, a script-set `Host`
   header and a header value with a control character other than a horizontal
   tab. The `Host` and framing headers stay under the client's control.
-- The process launch guard refuses a program with more than one hard link, so
-  a hard link to an interpreter or a launcher cannot hide behind a harmless
-  basename.
+- The process launch guard refuses a hard link to a known launcher or the
+  running scripts binary, so an interpreter cannot hide behind a harmless
+  basename; a legitimate program with multiple hard links is allowed.
 - Captured child stdout/stderr is bounded by `limits.captured_output_bytes`
   (default 8 MiB per stream); a child that exceeds it is killed and the call
   returns `too_large`. A `run_script` chain is capped at 8; a deeper call is
