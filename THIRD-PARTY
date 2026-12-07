@@ -11,8 +11,10 @@
 Core is consumed as source from the pinned checkout (`CORE_VERSION` and
 `CORE_COMMIT`, cloned into `build-dependencies/core`), not vendored. Its
 `Results`, `Serialization` and `Concurrency` trees are LGPL-3.0-or-later. The
-JSON node codecs used by the language come from Core's `Core.Serialization`
-project under the same licence; the earlier local GPL adaptation is gone. The
+JSON writer used by the language comes from Core's `Core.Serialization` project
+under the same licence; the JSON reader is a Scripts GPL-3.0-or-later adapter
+(`src/Scripts.Runtime/Json/`) that enforces the language's duplicate-key
+rejection, which Core's node reader does not. The
 source archive ships the pinned Core tree under `core/` with `CORE-COMMIT.txt`.
 
 The published Native AOT binary contains .NET runtime components. The MIT
