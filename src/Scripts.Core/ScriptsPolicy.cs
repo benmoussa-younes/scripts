@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace Scripts.Core;
@@ -126,8 +127,18 @@ public sealed partial class ScriptsPolicy
         string digest;
         try
         {
-            text = File.ReadAllText(fullPolicyPath);
-            digest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPolicyPath))).ToLowerInvariant();
+            var policyBytes = File.ReadAllBytes(fullPolicyPath);
+            digest = Convert.ToHexString(SHA256.HashData(policyBytes)).ToLowerInvariant();
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(policyBytes);
+            if (text.Length > 0 && text[0] == '\uFEFF')
+            {
+                text = text[1..];
+            }
+        }
+        catch (DecoderFallbackException)
+        {
+            reason = $"the policy `{fullPolicyPath}` is not valid UTF-8";
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -292,6 +303,12 @@ public sealed partial class ScriptsPolicy
             if (!allowedPrograms.Contains(path))
             {
                 reason = $"`filesystem.execute` names `{path}` but `process.allow` does not grant it; every executable path must be runnable through the allowlist";
+                return false;
+            }
+
+            if (AllowsWritePath(path, followLinks: true))
+            {
+                reason = $"`filesystem.execute` names `{path}` inside a `filesystem.write` root; a script could replace the allowed program with another executable";
                 return false;
             }
         }

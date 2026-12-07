@@ -108,6 +108,37 @@ public static class NetworkAddress
             return false;
         }
 
-        return !(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8);
+        if (bytes[0] == 0x20 && bytes[1] == 0x01)
+        {
+            // Teredo (2001::/32), ORCHIDv2 (2001:20::/28), ORCHID (2001:10::/28)
+            // and the documentation prefix (2001:db8::/32).
+            if (bytes[2] == 0x00 && bytes[3] == 0x00)
+            {
+                return false;
+            }
+
+            if (bytes[2] == 0x00 && (bytes[3] & 0xf0) is 0x10 or 0x20)
+            {
+                return false;
+            }
+
+            if (bytes[2] == 0x0d && bytes[3] == 0xb8)
+            {
+                return false;
+            }
+        }
+
+        // 6to4 (2002::/16) embeds an IPv4 address, and 3fff::/20 is documentation.
+        if (bytes[0] == 0x20 && bytes[1] == 0x02)
+        {
+            return false;
+        }
+
+        if (bytes[0] == 0x3f && bytes[1] == 0xff && (bytes[2] & 0xf0) == 0x00)
+        {
+            return false;
+        }
+
+        return true;
     }
 }

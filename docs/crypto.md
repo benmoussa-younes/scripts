@@ -75,15 +75,17 @@ classical half is deprecated after 2030.
 
 `crypto.argon2id_hash(password: secret, operations_limit, memory_limit_bytes)`
 returns the PHC string (`$argon2id$…`), which carries the salt and the
-parameters. `crypto.argon2id_verify` accepts only an Argon2id PHC string.
-Argon2id is RFC 9106 and the first OWASP choice; a bare hash is never a
-password store.
+parameters. `operations_limit` is 1..10 and `memory_limit_bytes` is 8192..
+67108864 (64 MiB); `crypto.argon2id_verify` accepts only a bounded
+`$argon2id$v=19$` PHC string, so a stored value cannot force an unbounded
+allocation. Argon2id is RFC 9106 and the first OWASP choice; a bare hash is
+never a password store.
 
 ## Randomness
 
 `crypto.random_bytes(length)` and `crypto.random_key(length)` draw from the
-operating-system CSPRNG. `random.*` is **not** cryptographic and is never a key
-source.
+operating-system CSPRNG. `random.*` is the general-purpose helper, not the
+sanctioned key source; use `crypto.random_bytes`/`random_key` for keys.
 
 ## The `secret` type
 

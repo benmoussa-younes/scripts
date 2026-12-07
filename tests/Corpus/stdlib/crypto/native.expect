@@ -4,6 +4,8 @@ true
 false
 invalid_format
 invalid_format
+invalid_length
+invalid_format
 11 16
 secret text
 authentication_failed

@@ -47,7 +47,9 @@ directory when the script is read from standard input.
   list, and every execute entry must appear in the allowlist. A path granted
   for execution but absent from the runnable set would let an allowed program
   execute it (for example `find -exec`); the policy is refused. A symbolic
-  link is resolved before the allowlist check.
+  link is resolved before the allowlist check. An execute path inside a
+  `filesystem.write` root refuses the policy: the script could overwrite the
+  allowed program and run the new content under the same path.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
   symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
@@ -129,7 +131,9 @@ directory when the script is read from standard input.
   child that exceeds it is killed and the call returns `too_large`; the
   `run_inherit` form streams instead of capturing. `processes` must be at
   least 1024 and `open_files` at least 64 because the runtime itself needs
-  threads and descriptors.
+  threads and descriptors. These are per-process and per-stream bounds; the
+  policy has no aggregate memory or wall-clock limit, so run an untrusted
+  script under a cgroup/container boundary for those.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
 execution restrictions, and — for a network policy — TCP connect rules by

@@ -109,6 +109,35 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Policy_with_an_execute_path_inside_a_write_root_is_refused()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-writable-exec-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var tool = Path.Combine(directory, "tool");
+        File.WriteAllText(tool, string.Empty);
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 1,
+              "filesystem": {
+                "write": ["{{directory}}"],
+                "execute": ["{{tool}}"]
+              },
+              "process": { "allow": ["{{tool}}"] }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("filesystem.write", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Policy_with_execute_outside_process_allow_is_refused()
     {
         var path = WritePolicy("""{ "schema_version": 1, "filesystem": { "execute": ["/usr/bin/echo"] } }""");

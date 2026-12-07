@@ -12,6 +12,14 @@ match crypto.argon2id_verify(password, r"$argon2id$v=19$m=65536$broken") {
     ok(_) => io.write_standard_output_line("unexpected")
     error(failure) => io.write_standard_output_line(failure.kind)
 }
+match crypto.argon2id_hash(password, 1, 1073741824) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match crypto.argon2id_verify(password, r"$argon2id$v=19$m=1048576,t=1,p=1$c2FsdA$aGFzaA") {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
 let key = crypto.secret_from_bytes("0123456789abcdef0123456789abcdef".to_bytes())
 let nonce = "0123456789abcdefghijklmn".to_bytes()
 let sealed = crypto.xchacha20_poly1305_seal(key, nonce, "secret text".to_bytes(), "header".to_bytes())?
