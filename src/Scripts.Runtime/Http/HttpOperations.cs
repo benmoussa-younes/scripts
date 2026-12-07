@@ -58,10 +58,16 @@ internal static class HttpOperations
             throw HttpFailureException.NetworkDenied(url.Host);
         }
 
+        CookieJar? jar = null;
+        if (policy.NetworkCapability.Cookies is { } cookieSettings)
+        {
+            jar = context.CookieJar ??= new CookieJar(cookieSettings);
+        }
+
         var totalMilliseconds = request.TimeoutMilliseconds == 0
             ? policy.NetworkCapability.TotalTimeoutMilliseconds
             : Math.Min(request.TimeoutMilliseconds, policy.NetworkCapability.TotalTimeoutMilliseconds);
-        return SendCore(context, policy, request, url, totalMilliseconds).GetAwaiter().GetResult();
+        return SendCore(context, policy, request, url, totalMilliseconds, jar).GetAwaiter().GetResult();
     }
 
     private static async Task<RecordValue> SendCore(
@@ -69,7 +75,8 @@ internal static class HttpOperations
         ScriptsPolicy policy,
         HttpRequestData request,
         HttpUrl url,
-        long totalMilliseconds)
+        long totalMilliseconds,
+        CookieJar? jar)
     {
         using var handler = CreateHandler(policy);
         using var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
@@ -86,10 +93,15 @@ internal static class HttpOperations
         {
             using var message = new HttpRequestMessage(new HttpMethod(currentMethod), currentUrl.Uri);
             var content = currentBody.Length == 0 ? null : new ByteArrayContent(currentBody);
-            if (!TryApplyHeaders(message, content, currentHeaders, out var headerReason))
+            if (!TryApplyHeaders(message, content, currentHeaders, jar is not null, out var headerReason))
             {
                 context.PolicyAudit?.RecordHttp("deny", currentUrl.Host, currentUrl.Port, currentMethod, 0, HttpErrorKinds.InvalidRequest);
                 throw HttpFailureException.InvalidRequest(headerReason);
+            }
+
+            if (jar is not null && jar.TryBuildHeader(currentUrl, out var cookieHeader))
+            {
+                message.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
             }
 
             message.Content = content;
@@ -105,6 +117,11 @@ internal static class HttpOperations
 
             using (response)
             {
+                if (jar is not null)
+                {
+                    jar.Store(currentUrl, response.Headers);
+                }
+
                 var status = (int)response.StatusCode;
                 if (IsRedirect(status) && response.Headers.Location is { } location)
                 {
@@ -238,6 +255,7 @@ internal static class HttpOperations
         HttpRequestMessage message,
         HttpContent? content,
         IReadOnlyList<HttpRequestHeader> headers,
+        bool jarActive,
         out string reason)
     {
         reason = string.Empty;
@@ -246,6 +264,12 @@ internal static class HttpOperations
             if (!HttpHeaderValidation.IsToken(header.Name))
             {
                 reason = $"the header name `{header.Name}` is not a valid HTTP token";
+                return false;
+            }
+
+            if (jarActive && string.Equals(header.Name, "Cookie", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "the `Cookie` header is controlled by the cookie jar and cannot be set by a script";
                 return false;
             }
 

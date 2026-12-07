@@ -402,6 +402,93 @@ public sealed class ScriptsPolicyTests
         }
     }
 
+    [Fact]
+    public void Network_cookies_default_to_the_documented_bounds_and_are_off_when_absent()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": {} } }""");
+        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.NotNull(policy.NetworkCapability.Cookies);
+            Assert.Equal(NetworkPolicy.DefaultCookieMaximum, policy.NetworkCapability.Cookies.Maximum);
+            Assert.Equal(NetworkPolicy.DefaultCookieMaximumBytes, policy.NetworkCapability.Cookies.MaximumBytes);
+
+            Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
+            Assert.Null(absentPolicy.NetworkCapability.Cookies);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            DeletePolicy(absent);
+        }
+    }
+
+    [Fact]
+    public void Network_cookies_true_and_unknown_keys_are_refused()
+    {
+        var truePath = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": true } }""");
+        var unknown = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": { "unexpected": 1 } } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(truePath, "/tmp", out _, out var trueReason));
+            Assert.Contains("network.cookies: true", trueReason);
+            Assert.False(ScriptsPolicy.TryLoad(unknown, "/tmp", out _, out var unknownReason));
+            Assert.Contains("unknown key", unknownReason);
+        }
+        finally
+        {
+            DeletePolicy(truePath);
+            DeletePolicy(unknown);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "maximum": 0 }""")]
+    [InlineData("""{ "maximum": 1025 }""")]
+    [InlineData("""{ "maximum_bytes": 1023 }""")]
+    [InlineData("""{ "maximum_bytes": 1048577 }""")]
+    public void Network_cookies_out_of_range_are_refused(string cookies)
+    {
+        var path = WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [], "cookies": {{cookies}} } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("cookies", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_cookie_bounds_survive_the_inherited_policy_transport()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 1,
+              "network": {
+                "allow": [{ "host": "127.0.0.1", "port": 443 }],
+                "cookies": { "maximum": 4, "maximum_bytes": 2048 }
+              }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            var transported = ScriptsPolicy.FromTransport(policy.ToTransportBytes(0), out var childReason);
+            Assert.NotNull(transported);
+            Assert.Equal(4, transported.NetworkCapability.Cookies?.Maximum);
+            Assert.Equal(2048, transported.NetworkCapability.Cookies?.MaximumBytes);
+            Assert.Equal(string.Empty, childReason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
     [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("169.254.169.254")]

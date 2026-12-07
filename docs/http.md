@@ -62,7 +62,8 @@ A run without a profile has no network. With `--profile`, the policy's
     "tls": { "minimum_version": "1.2" },
     "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
     "body_limit_bytes": 8388608,
-    "redirects": { "maximum": 5, "cross_host": false }
+    "redirects": { "maximum": 5, "cross_host": false },
+    "cookies": { "maximum": 128, "maximum_bytes": 65536 }
   }
 }
 ```
@@ -95,6 +96,36 @@ A run without a profile has no network. With `--profile`, the policy's
   certificate is `tls_failed` and the request is not sent. There is no OCSP and
   no online fetch: a CRL is a policy input, not a second network path.
 
+## Cookies
+
+The jar is off by default. `network.cookies` is an object with `maximum` (the
+total cookie count, 1 to 1024, default 128) and `maximum_bytes` (the total
+stored name, value and path bytes, 1024 to 1048576, default 65536). The jar is
+memory only and lives for one run; a `process.run_script` child starts empty
+and never persists cookies to disk.
+
+- Scope is the exact scheme, host and port. A cookie set by
+  `https://127.0.0.1:18443` is never sent to another port or host, even when
+  both are allowlisted. Cookies are host-only: a `Domain` attribute that names
+  another host is rejected and a matching one never widens the scope.
+- Every `Set-Cookie` response field is parsed: name, value, `Path` (default
+  `/`), `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite` and `Domain`.
+  `__Host-` requires `Secure`, `Path=/` and no `Domain`; `__Secure-` requires
+  `Secure`; `SameSite=None` requires `Secure`. `HttpOnly` is kept but never
+  exposed to the script. A malformed field is ignored, not a request failure.
+- Path matching follows RFC 6265. `Max-Age=0` or an expiry in the past deletes
+  the cookie; a session cookie lives until the process exits. The jar evicts
+  the least recently used cookie when the count or byte bound is reached.
+- The client builds one `Cookie` header from the jar for the current origin and
+  path. A script-supplied `Cookie` header is `invalid_request` when the jar is
+  on; it is allowed when the jar is off. The two are never merged.
+- On a redirect, same-origin cookies follow the path rules; a host, port or
+  scheme change never carries the source origin's cookies. `cross_host: true`
+  does not change that.
+- The audit records host, port, method, status and the error kind; never a
+  cookie name or value. The response map still carries the server's
+  `Set-Cookie` fields.
+
 ## Errors
 
 The nine `error.kind` values are `network_denied`, `dns_failed`, `tls_failed`,
@@ -113,7 +144,7 @@ its headers never enter the audit file. See [`policy.md`](policy.md).
 
 ## Limits of this release
 
-No proxy, no cookie jar, no automatic decompression, no HTTP/2, no `CONNECT`
-tunnel and no re-resolution of a pinned name. Revocation is offline CRL only;
-OCSP and online fetching are not available. A long-running script keeps the
-addresses resolved when its policy loaded.
+No proxy, no automatic decompression, no HTTP/2, no `CONNECT` tunnel and no
+re-resolution of a pinned name. Revocation is offline CRL only; OCSP and
+online fetching are not available. A long-running script keeps the addresses
+resolved when its policy loaded.

@@ -25,6 +25,9 @@ public sealed record NetworkEndpoint(string Host, int Port);
 /// </summary>
 public sealed record NetworkPin(NetworkEndpoint Endpoint, IReadOnlyList<IPAddress> Addresses, bool IsLiteral);
 
+/// <summary>The bounds of the in-memory cookie jar: total cookies and total stored bytes.</summary>
+public sealed record CookieSettings(int Maximum, int MaximumBytes);
+
 
 /// <summary>
 /// The validated <c>network</c> object of a policy (schema 1). An empty allowlist means no
@@ -36,6 +39,12 @@ public sealed class NetworkPolicy
     public const long DefaultTotalTimeoutMilliseconds = 30000;
     public const long DefaultBodyLimitBytes = 8 * 1024 * 1024;
     public const int DefaultMaximumRedirects = 5;
+    public const int DefaultCookieMaximum = 128;
+    public const int MinimumCookieMaximum = 1;
+    public const int MaximumCookieMaximum = 1024;
+    public const int DefaultCookieMaximumBytes = 64 * 1024;
+    public const int MinimumCookieMaximumBytes = 1024;
+    public const int MaximumCookieMaximumBytes = 1024 * 1024;
 
     /// <summary>The largest response body a <c>bytes</c> value can hold (2^28).</summary>
     public const long MaximumBodyLimitBytes = 268435456;
@@ -70,7 +79,8 @@ public sealed class NetworkPolicy
         bool allowCrossHostRedirects,
         CrlRevocationMode revocationMode = CrlRevocationMode.None,
         IReadOnlyList<CrlData>? crls = null,
-        bool revocationRequired = false)
+        bool revocationRequired = false,
+        CookieSettings? cookies = null)
     {
         this.allow = [.. allow];
         this.pins = [.. pins];
@@ -84,6 +94,7 @@ public sealed class NetworkPolicy
         RevocationMode = revocationMode;
         Crls = crls is null ? [] : [.. crls];
         RevocationRequired = revocationRequired;
+        Cookies = cookies;
     }
 
     public IReadOnlyList<NetworkEndpoint> Allow => allow;
@@ -111,6 +122,9 @@ public sealed class NetworkPolicy
 
     /// <summary>When true, a chain element without a valid CRL is refused; otherwise it is accepted (soft fail).</summary>
     public bool RevocationRequired { get; }
+
+    /// <summary>The cookie-jar bounds; null means no jar and no script cookie handling.</summary>
+    public CookieSettings? Cookies { get; }
 
     public bool IsEnabled => allow.Length > 0;
 

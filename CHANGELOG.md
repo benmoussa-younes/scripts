@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.3 opt-in, connect and total timeouts, a response body bound, redirects with
   cross-host off by default, and no proxy. Landlock TCP port rules (ABI 4) and
   a split seccomp filter enforce the kernel layer.
+- An origin-scoped cookie jar, off by default: `network.cookies` enables it
+  with a total count and byte bound, cookies are host-only and scoped to the
+  exact scheme, host and port, and a script-set `Cookie` header is
+  `invalid_request` while the jar is on.
 - `process.run_script` and `process.run_script_inherit`: a `.scs` child run by
   the same binary with the parent's validated policy carried in an inherited
   descriptor — no policy file re-read, no DNS, `${workspace}` pinned, captured
@@ -61,8 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.
 - The `http` namespace is reserved.
-- The HTTP client is HTTPS-only; there is no proxy, cookie jar, automatic
-  decompression, HTTP/2, `CONNECT` tunnel or certificate revocation check.
+- The HTTP client is HTTPS-only; there is no proxy, automatic decompression,
+  HTTP/2 or `CONNECT` tunnel.
 
 ### Fixed
 

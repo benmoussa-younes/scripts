@@ -181,6 +181,18 @@ public sealed partial class ScriptsPolicy
         writer.WriteProperty("cross_host", network.AllowCrossHostRedirects);
         writer.WriteProperty("revocation", network.RevocationMode == CrlRevocationMode.Offline ? "offline" : "none");
         writer.WriteProperty("revocation_required", network.RevocationRequired);
+        writer.WriteName("cookies");
+        if (network.Cookies is null)
+        {
+            writer.WriteNull();
+        }
+        else
+        {
+            writer.BeginObject();
+            writer.WriteProperty("maximum", network.Cookies.Maximum);
+            writer.WriteProperty("maximum_bytes", network.Cookies.MaximumBytes);
+            writer.EndObject();
+        }
         writer.WriteName("crls");
         writer.BeginArray();
         foreach (var crl in network.Crls)
@@ -264,6 +276,14 @@ public sealed partial class ScriptsPolicy
             }
         }
 
+        CookieSettings? cookies = null;
+        if (network.TryGetProperty("cookies", out var cookiesElement)
+            && cookiesElement.ValueKind != JsonValueKind.Null
+            && !TryReadNetworkCookies(cookiesElement, out cookies, out reason))
+        {
+            return false;
+        }
+
         policy = new NetworkPolicy(
             endpoints,
             pins,
@@ -275,7 +295,8 @@ public sealed partial class ScriptsPolicy
             network.GetProperty("cross_host").GetBoolean(),
             revocation,
             crls,
-            required);
+            required,
+            cookies);
         return true;
     }
 

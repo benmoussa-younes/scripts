@@ -6,12 +6,13 @@ namespace Scripts.Core;
 
 public sealed partial class ScriptsPolicy
 {
-    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects"];
+    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects", "cookies"];
     private static readonly string[] NetworkTlsKeys = ["minimum_version", "revocation", "crl", "revocation_required"];
     private const long MaximumCrlBytes = 16 * 1024 * 1024;
     private static readonly string[] NetworkTimeoutKeys = ["connect_ms", "total_ms"];
     private static readonly string[] NetworkRedirectKeys = ["maximum", "cross_host"];
     private static readonly string[] NetworkAllowKeys = ["host", "port"];
+    private static readonly string[] NetworkCookieKeys = ["maximum", "maximum_bytes"];
 
     private sealed record NetworkTlsSettings(
         TlsMinimumVersion Version,
@@ -102,6 +103,13 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        CookieSettings? cookies = null;
+        if (network.TryGetProperty("cookies", out var cookiesElement)
+            && !TryReadNetworkCookies(cookiesElement, out cookies, out reason))
+        {
+            return false;
+        }
+
         if (endpoints.Count > 0 && allowedPrograms.Count > 0)
         {
             reason = "`network.allow` cannot be combined with a non-empty `process.allow`: an allowed program could bypass the host allowlist";
@@ -187,7 +195,8 @@ public sealed partial class ScriptsPolicy
             crossHostRedirects,
             tls.Revocation,
             crls,
-            tls.Required);
+            tls.Required,
+            cookies);
         return true;
     }
 
@@ -532,6 +541,60 @@ public sealed partial class ScriptsPolicy
             crossHost = crossHostElement.GetBoolean();
         }
 
+        return true;
+    }
+
+    private static bool TryReadNetworkCookies(JsonElement cookies, out CookieSettings? settings, out string reason)
+    {
+        settings = null;
+        reason = string.Empty;
+        if (cookies.ValueKind == JsonValueKind.False)
+        {
+            return true;
+        }
+
+        if (cookies.ValueKind == JsonValueKind.True)
+        {
+            reason = "`network.cookies: true` is not supported; use an object with `maximum` and `maximum_bytes`";
+            return false;
+        }
+
+        if (cookies.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.cookies` must be false or an object with `maximum` and `maximum_bytes`";
+            return false;
+        }
+
+        if (!TryRejectUnknown(cookies, NetworkCookieKeys, "network.cookies", out reason))
+        {
+            return false;
+        }
+
+        var maximum = NetworkPolicy.DefaultCookieMaximum;
+        if (cookies.TryGetProperty("maximum", out var maximumElement))
+        {
+            if (maximumElement.ValueKind != JsonValueKind.Number
+                || !maximumElement.TryGetInt32(out maximum)
+                || maximum is < NetworkPolicy.MinimumCookieMaximum or > NetworkPolicy.MaximumCookieMaximum)
+            {
+                reason = $"`network.cookies.maximum` must be an integer from {NetworkPolicy.MinimumCookieMaximum} to {NetworkPolicy.MaximumCookieMaximum}";
+                return false;
+            }
+        }
+
+        var maximumBytes = NetworkPolicy.DefaultCookieMaximumBytes;
+        if (cookies.TryGetProperty("maximum_bytes", out var maximumBytesElement))
+        {
+            if (maximumBytesElement.ValueKind != JsonValueKind.Number
+                || !maximumBytesElement.TryGetInt32(out maximumBytes)
+                || maximumBytes is < NetworkPolicy.MinimumCookieMaximumBytes or > NetworkPolicy.MaximumCookieMaximumBytes)
+            {
+                reason = $"`network.cookies.maximum_bytes` must be an integer from {NetworkPolicy.MinimumCookieMaximumBytes} to {NetworkPolicy.MaximumCookieMaximumBytes}";
+                return false;
+            }
+        }
+
+        settings = new CookieSettings(maximum, maximumBytes);
         return true;
     }
 }

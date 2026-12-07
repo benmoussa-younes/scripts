@@ -76,7 +76,8 @@ directory when the script is read from standard input.
       "tls": { "minimum_version": "1.2", "revocation": "offline", "crl": ["${workspace}/ca.crl"], "revocation_required": true },
       "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
       "body_limit_bytes": 8388608,
-      "redirects": { "maximum": 5, "cross_host": false }
+      "redirects": { "maximum": 5, "cross_host": false },
+      "cookies": { "maximum": 128, "maximum_bytes": 65536 }
     }
   }
   ```
@@ -99,11 +100,19 @@ directory when the script is read from standard input.
   unless `redirects.cross_host` is `true`. A policy that allows a host cannot
   also have a non-empty `process.allow`, because an allowed program would
   bypass the host check.
+- `network.cookies` is off by default. An object
+  `{ "maximum": 128, "maximum_bytes": 65536 }` enables a memory-only jar:
+  `maximum` is the total cookie count (1 to 1024) and `maximum_bytes` the total
+  stored bytes (1024 to 1048576). Cookies are scoped to the exact scheme, host
+  and port that set them and are host-only; a `Domain` attribute never widens
+  the scope. The client sends one `Cookie` header from the jar; a script-set
+  `Cookie` header is `invalid_request` while the jar is on. The audit records
+  no cookie name or value.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
   start, process allow/deny, environment deny and each HTTP decision
-  (host, port, method and status; never the URL or a header). The file must be
-  writable; keep it outside the script's write roots, because the audit is a
-  log, not a tamper-proof record.
+  (host, port, method and status; never the URL, a header, a cookie name or a
+  cookie value). The file must be writable; keep it outside the script's write
+  roots, because the audit is a log, not a tamper-proof record.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
   `RLIMIT_NPROC`, plus `captured_output_bytes`: the bound on **each** captured
   stdout/stderr stream of a child (default 8 MiB, from 4096 to 268435456). A

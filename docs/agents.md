@@ -106,6 +106,8 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
   one every call returns `network_denied`, and a plain `http://` URL is
   `invalid_url`. Certificate revocation is offline only: a policy may name
   signed CRLs with `network.tls.revocation: "offline"`; there is no OCSP or
-  online fetch. See [`docs/http.md`](http.md).
+  online fetch. A cookie jar is off by default; `network.cookies` enables an
+  origin-scoped, bounded jar, and a script-set `Cookie` header is then
+  `invalid_request`. See [`docs/http.md`](http.md).
 - No user generics, inheritance, methods on records, payload-carrying enums or
   exceptions.
