@@ -407,7 +407,10 @@ internal sealed partial class FileAnalyzer
 
         var enclosingScope = currentScope;
         var bindsVariable = forStatement.VariableName != "_";
-        var frame = bindsVariable || forStatement.Body.IntroducesBinding()
+        var bodyIntroducesBinding = forStatement.Body.IntroducesBinding();
+        forStatement.NeedsFreshIterationScope =
+            bodyIntroducesBinding || ClosureAnalysis.ContainsClosure(forStatement.Body);
+        var frame = bindsVariable || bodyIntroducesBinding
             ? new SlotFrame(enclosingScope.Frame)
             : enclosingScope.Frame;
         currentScope = new Scope(enclosingScope) { Frame = frame };

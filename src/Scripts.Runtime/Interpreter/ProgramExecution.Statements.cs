@@ -174,10 +174,28 @@ internal sealed partial class ProgramExecution
         var iterable = Prepare(forStatement.Iterable, Evaluate(forStatement.Iterable, scope), CopyMode.ForImmutableBinding, scope);
         var snapshot = iterable as ListValue ?? throw InternalError("for expects a list");
         var bindsVariable = forStatement.VariableName != "_";
-        // Predicate computed once, outside the loop. The loop variable requires a fresh scope per iteration;
-        // the body too if it binds anything (closures capture the iteration scope by reference).
+        // Predicate computed once, outside the loop. A body that declares a binding or contains a
+        // closure needs a fresh scope per iteration (a closure captures the iteration scope by
+        // reference); otherwise one scope and one binding serve every iteration.
         var bodyIntroducesBinding = forStatement.Body.IntroducesBinding();
         var needsIterationScope = bindsVariable || bodyIntroducesBinding;
+        var reuseIterationScope = bindsVariable && !forStatement.NeedsFreshIterationScope;
+        Scope? sharedScope = null;
+        Binding? sharedBinding = null;
+        if (reuseIterationScope && snapshot.Items.Count > 0)
+        {
+            sharedScope = new Scope(scope, scope.FileEnvironment);
+            sharedBinding = new Binding(snapshot.Items[0], false);
+            if (forStatement.VariableSlot >= 0)
+            {
+                sharedScope.DeclareAt(forStatement.VariableSlot, forStatement.VariableName, sharedBinding);
+            }
+            else
+            {
+                sharedScope.Declare(forStatement.VariableName, sharedBinding);
+            }
+        }
+
         for (var position = 0; position < snapshot.Items.Count; position++)
         {
             state.CurrentEnvironment = scope.FileEnvironment;
@@ -186,17 +204,25 @@ internal sealed partial class ProgramExecution
             Scope iterationScope = scope;
             if (needsIterationScope)
             {
-                iterationScope = new Scope(scope, scope.FileEnvironment);
-                if (bindsVariable)
+                if (reuseIterationScope)
                 {
-                    var binding = new Binding(snapshot.Items[position], false);
-                    if (forStatement.VariableSlot >= 0)
+                    sharedBinding!.Value = snapshot.Items[position];
+                    iterationScope = sharedScope!;
+                }
+                else
+                {
+                    iterationScope = new Scope(scope, scope.FileEnvironment);
+                    if (bindsVariable)
                     {
-                        iterationScope.DeclareAt(forStatement.VariableSlot, forStatement.VariableName, binding);
-                    }
-                    else
-                    {
-                        iterationScope.Declare(forStatement.VariableName, binding);
+                        var binding = new Binding(snapshot.Items[position], false);
+                        if (forStatement.VariableSlot >= 0)
+                        {
+                            iterationScope.DeclareAt(forStatement.VariableSlot, forStatement.VariableName, binding);
+                        }
+                        else
+                        {
+                            iterationScope.Declare(forStatement.VariableName, binding);
+                        }
                     }
                 }
             }
