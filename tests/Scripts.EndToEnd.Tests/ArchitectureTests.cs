@@ -4,8 +4,9 @@ namespace Scripts.EndToEnd.Tests;
 
 /// <summary>
 /// ARCHITECTURE.md, "Code map": the project references form a star, not a chain. Core references
-/// nothing; Syntax, Checker, Cli and Runtime reference Core (Runtime also the four core
-/// projects); App is the composition root that references all five. The reference sets are read from
+/// nothing; Syntax, Checker, Cli and Runtime reference Core; Runtime also references
+/// the pinned house Core projects it consumes (Core.Serialization, Core.Concurrency);
+/// App is the composition root that references all five. The reference sets are read from
 /// the production .csproj files so an upward reference fails the build's test gate.
 /// </summary>
 public sealed class ArchitectureTests
@@ -20,6 +21,8 @@ public sealed class ArchitectureTests
             ["Scripts.Runtime"] =
             [
                 "Scripts.Core",
+                "Core.Concurrency",
+                "Core.Serialization",
             ],
             ["Scripts.App"] =
             [

@@ -41,6 +41,14 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Core dependency
+        run: |
+          pin="$(cat CORE_VERSION)"
+          commit="$(cat CORE_COMMIT)"
+          git clone --branch "$pin" --depth 1 https://github.com/benmoussa-younes/core.git build-dependencies/core
+          test "$(git -C build-dependencies/core describe --tags --exact-match)" = "$pin"
+          test "$(git -C build-dependencies/core rev-parse HEAD)" = "$commit"
+
       - name: Native AOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev lintian
 

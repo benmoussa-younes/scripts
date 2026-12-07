@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let remote: string = "https://github.com/benmoussa-younes/core.git"
+
+public function read_pin(base: path, name: string) -> string {
+    match filesystem.read_file(base / name) {
+        ok(content) => {
+            return content.trim_whitespace()
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function git_field(directory: path, arguments: list<string>) -> string {
+    match process.run(process.request("git", arguments).with_working_directory(directory)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return completed.standard_output.trim_whitespace()
+            }
+            return "git exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}"
+        }
+        error(failure) => {
+            return "git failed: {failure.kind}"
+        }
+    }
+}
+
+function check_clone(directory: path, tag: string, commit: string) -> string {
+    match filesystem.get_path_status(directory / ".git") {
+        ok(status) => {
+            if status.kind == "file" {
+                return "linked worktree: .git is a file"
+            }
+            if status.kind != "directory" {
+                return "not a clone: .git is {status.kind}"
+            }
+        }
+        error(_) => {
+            return "not a clone: no .git"
+        }
+    }
+    let origin = git_field(directory, ["config", "--get", "remote.origin.url"])
+    if origin != remote {
+        return "origin is not the core GitHub URL: {origin}"
+    }
+    let described = git_field(directory, ["describe", "--tags", "--exact-match"])
+    if described != tag {
+        return "tag is not {tag}: {described}"
+    }
+    let head = git_field(directory, ["rev-parse", "HEAD"])
+    if head != commit {
+        return "commit is not {commit}: {head}"
+    }
+    let dirty = git_field(directory, ["status", "--porcelain"])
+    if dirty != "" {
+        let lines = dirty.lines()
+        let mutable first = dirty
+        if lines.length() > 0 {
+            first = lines[0]
+        }
+        return "tree is dirty: {first}"
+    }
+    return ""
+}
+
+function clone(base: path, tag: string, commit: string) -> result<unit, string> {
+    let dependency = base / "build-dependencies" / "core"
+    let parent = dependency.parent()
+    if not filesystem.path_exists(parent) {
+        match filesystem.make_directory_tree(parent) {
+            ok(_) => {}
+            error(failure) => {
+                return error("cannot create {parent}: {failure.kind}; run: rm -rf build-dependencies/core")
+            }
+        }
+    }
+    match process.run(process.request("git", ["clone", "--branch", tag, "--depth", "1", remote, dependency.to_string()]).with_working_directory(base)) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                let detail = completed.standard_error.trim_whitespace()
+                return error("clone failed: exit {completed.exit_code} {detail}; run: rm -rf build-dependencies/core")
+            }
+        }
+        error(failure) => {
+            return error("clone failed: {failure.kind}; run: rm -rf build-dependencies/core")
+        }
+    }
+    let reason = check_clone(dependency, tag, commit)
+    if reason != "" {
+        return error("{reason}; run: rm -rf build-dependencies/core")
+    }
+    return ok()
+}
+
+public function ensure(base: path, tag: string, commit: string, refresh: boolean) -> result<unit, string> {
+    let dependency = base / "build-dependencies" / "core"
+    if filesystem.path_exists(dependency) and refresh {
+        match filesystem.remove_directory_tree(dependency) {
+            ok(_) => {}
+            error(failure) => {
+                return error("cannot remove {dependency}: {failure.kind}; run: rm -rf build-dependencies/core")
+            }
+        }
+    }
+    if filesystem.path_exists(dependency) {
+        let reason = check_clone(dependency, tag, commit)
+        if reason != "" {
+            return error("{reason}; run: rm -rf build-dependencies/core")
+        }
+        return ok()
+    }
+    return clone(base, tag, commit)
+}

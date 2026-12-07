@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Core.Results;
 using global::Core.Serialization.Codecs.Json;
+using Scripts.Runtime.Json;
 using global::Core.Serialization.Values;
 using Scripts.Core;
 using CoreDataKind = global::Core.Serialization.Values.DataKind;
@@ -10,8 +11,9 @@ namespace Scripts.Runtime;
 
 /// <summary>
 /// The <c>json</c> functions (DESIGN §7.10/§7.10b), implemented on
-/// <c>global::Core.Serialization</c> (<c>DataNode</c> ⇄ <c>JsonDataWriter</c>/
-/// <c>JsonDataReader</c>). A scripts value is mapped to a <see cref="DataNode"/> tree,
+/// <c>global::Core.Serialization</c> (<c>DataNode</c> ⇄ <c>JsonDataWriter</c>);
+/// the reader is <see cref="ScriptsJsonReader"/>, which enforces the language's
+/// duplicate-key policy. A scripts value is mapped to a <see cref="DataNode"/> tree,
 /// which the library emits with scripts's canonical float text; a decoded tree is
 /// wrapped in the opaque <see cref="JsonValue"/>. Failures are the unified
 /// <c>error</c> with JSON <c>kind</c>s (no <c>JsonError</c> type).
@@ -375,7 +377,7 @@ internal static class JsonFunctions
             return Error("out_of_range", string.Empty, "a number is outside the range of 64-bit integers or finite floats");
         }
 
-        var result = JsonDataReader.ReadNode(utf8, Limits.MaximumValueDepth);
+        var result = ScriptsJsonReader.ReadNode(utf8, Limits.MaximumValueDepth);
         if (result.IsFailure)
         {
             // Classify on the library's stable code, not its English message: nesting
