@@ -107,6 +107,12 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${stamp}" \
 # --- source archive (GPL §6) ----------------------------------------------------------------
 git -C "${project_root}" archive --format=tar.gz --prefix="${source_prefix}/" HEAD \
     -o "${work}/scripts-src.tar.gz"
+core_pin="$(cat "${project_root}/CORE_COMMIT")"
+core_head="$(git -C "${project_root}/build-dependencies/core" rev-parse HEAD)"
+if [ "${core_head}" != "${core_pin}" ]; then
+    echo "[tarballs] Core checkout is ${core_head}, pinned ${core_pin}" >&2
+    exit 4
+fi
 git -C "${project_root}/build-dependencies/core" archive --format=tar.gz \
     --prefix="${source_prefix}/core/" HEAD -o "${work}/core-src.tar.gz"
 # Normalize the archive members (owner, group, timestamps) so two runs give the same bytes,

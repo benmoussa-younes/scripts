@@ -2,7 +2,7 @@
 
 | Component | Version | Licence | Source | Files |
 |---|---|---|---|---|
-| Core subset (Results, Serialization.Values, Concurrency) | v0.1.1, commit 954aa50 | LGPL-3.0-or-later | https://github.com/benmoussa-younes/core | `src/Scripts.Core/Compatibility/Core/Results/**`, `src/Scripts.Core/Compatibility/Core/Serialization/Values/**`, `src/Scripts.Core/Compatibility/Core/Concurrency/**` |
+| Core library (Results, Serialization, Concurrency) | v0.4.1, commit 4beffec9a2984e719ee4165b5776e87a0b205491 | LGPL-3.0-or-later | https://github.com/benmoussa-younes/core | consumed as source from the pinned `build-dependencies/core` checkout (`CORE_VERSION`, `CORE_COMMIT`) |
 | .NET 10 runtime (Native AOT) | 10.0 (SDK 10.0.404) | MIT | https://github.com/dotnet/runtime | statically linked into `/usr/bin/scripts`; see `LICENSE.DOTNET` and `THIRD-PARTY-DOTNET.txt` |
 | libsodium | `libsodium23` 1.0.18-1+deb13u1 | ISC | https://github.com/jedisct1/libsodium | a runtime dependency, not linked or shipped: `libsodium.so.23` is loaded for Argon2id and XChaCha20 only; see `THIRD-PARTY-ISCSODIUM.txt`, `LICENSES/ISC.txt` and `docs/crypto.md` |
 | OpenSSL | `libssl3t64` 3.5.10-1~deb13u1 | Apache-2.0 | https://www.openssl.org | a runtime dependency, not shipped: `libcrypto.so.3` is used by the .NET cryptography; see `docs/crypto.md` |

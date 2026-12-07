@@ -175,7 +175,13 @@ beyond the licences.
 
 ## Build and test
 
+Core is consumed as source from a pinned checkout. Fetch it once (or use
+`tools/scripts/binaries/core-dependency.scs` with a `scripts` binary on `PATH`),
+then build and gate:
+
 ```sh
+git clone --branch "$(cat CORE_VERSION)" --depth 1 \
+  https://github.com/benmoussa-younes/core.git build-dependencies/core
 dotnet build Scripts.slnx -c Release
 bash tools/scripts/binaries/gate
 ```
