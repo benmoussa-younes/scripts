@@ -1,0 +1,37 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+import "../modules/core-dependency" as core
+
+let root: path = process.script_path().parent().parent().parent().parent()
+let tag = core.read_pin(root, "CORE_VERSION")
+let commit = core.read_pin(root, "CORE_COMMIT")
+
+if tag == "" {
+    io.write_standard_error_line("FAIL core dependency: CORE_VERSION is missing")
+    process.exit_with_code(1)
+}
+if commit == "" {
+    io.write_standard_error_line("FAIL core dependency: CORE_COMMIT is missing")
+    process.exit_with_code(1)
+}
+
+let mutable refresh = false
+for argument in process.arguments() {
+    if argument == "--refresh" {
+        refresh = true
+    } else {
+        process.exit_with_message(2, "usage: core-dependency.scs [--refresh]")
+    }
+}
+
+match core.ensure(root, tag, commit, refresh) {
+    ok(_) => {
+        io.write_standard_output_line("PASS core dependency: {tag} at {commit}")
+        process.exit_with_code(0)
+    }
+    error(reason) => {
+        io.write_standard_error_line("FAIL core dependency: {reason}")
+        process.exit_with_code(1)
+    }
+}
