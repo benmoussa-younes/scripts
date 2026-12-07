@@ -6,13 +6,14 @@ namespace Scripts.Core;
 
 public sealed partial class ScriptsPolicy
 {
-    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects", "cookies"];
+    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects", "cookies", "decompression"];
     private static readonly string[] NetworkTlsKeys = ["minimum_version", "revocation", "crl", "revocation_required"];
     private const long MaximumCrlBytes = 16 * 1024 * 1024;
     private static readonly string[] NetworkTimeoutKeys = ["connect_ms", "total_ms"];
     private static readonly string[] NetworkRedirectKeys = ["maximum", "cross_host"];
     private static readonly string[] NetworkAllowKeys = ["host", "port"];
     private static readonly string[] NetworkCookieKeys = ["maximum", "maximum_bytes"];
+    private static readonly string[] NetworkDecompressionKeys = ["enabled", "encodings"];
 
     private sealed record NetworkTlsSettings(
         TlsMinimumVersion Version,
@@ -110,6 +111,13 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        var decompression = DecompressionSettings.EnabledAll;
+        if (network.TryGetProperty("decompression", out var decompressionElement)
+            && !TryReadNetworkDecompression(decompressionElement, out decompression, out reason))
+        {
+            return false;
+        }
+
         if (endpoints.Count > 0 && allowedPrograms.Count > 0)
         {
             reason = "`network.allow` cannot be combined with a non-empty `process.allow`: an allowed program could bypass the host allowlist";
@@ -196,7 +204,8 @@ public sealed partial class ScriptsPolicy
             tls.Revocation,
             crls,
             tls.Required,
-            cookies);
+            cookies,
+            decompression);
         return true;
     }
 
@@ -595,6 +604,86 @@ public sealed partial class ScriptsPolicy
         }
 
         settings = new CookieSettings(maximum, maximumBytes);
+        return true;
+    }
+
+    private static bool TryReadNetworkDecompression(JsonElement decompression, out DecompressionSettings settings, out string reason)
+    {
+        settings = DecompressionSettings.EnabledAll;
+        reason = string.Empty;
+        if (decompression.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        if (decompression.ValueKind == JsonValueKind.False)
+        {
+            settings = DecompressionSettings.Disabled;
+            return true;
+        }
+
+        if (decompression.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.decompression` must be a boolean or an object with `enabled` and `encodings`";
+            return false;
+        }
+
+        if (!TryRejectUnknown(decompression, NetworkDecompressionKeys, "network.decompression", out reason))
+        {
+            return false;
+        }
+
+        var enabled = true;
+        if (decompression.TryGetProperty("enabled", out var enabledElement))
+        {
+            if (enabledElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                reason = "`network.decompression.enabled` must be a boolean";
+                return false;
+            }
+
+            enabled = enabledElement.GetBoolean();
+        }
+
+        var encodings = new List<string> { "gzip", "deflate", "br" };
+        if (decompression.TryGetProperty("encodings", out var encodingsElement))
+        {
+            if (encodingsElement.ValueKind != JsonValueKind.Array)
+            {
+                reason = "`network.decompression.encodings` must be an array of \"gzip\", \"deflate\" or \"br\"";
+                return false;
+            }
+
+            encodings.Clear();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in encodingsElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } encoding)
+                {
+                    reason = "`network.decompression.encodings` must contain only strings";
+                    return false;
+                }
+
+                if (encoding is not ("gzip" or "deflate" or "br"))
+                {
+                    reason = $"`network.decompression.encodings` refuses the unknown encoding `{encoding}`";
+                    return false;
+                }
+
+                if (seen.Add(encoding))
+                {
+                    encodings.Add(encoding);
+                }
+            }
+
+            if (enabled && encodings.Count == 0)
+            {
+                reason = "`network.decompression.encodings` must name at least one encoding when decompression is enabled";
+                return false;
+            }
+        }
+
+        settings = new DecompressionSettings(enabled, encodings);
         return true;
     }
 }

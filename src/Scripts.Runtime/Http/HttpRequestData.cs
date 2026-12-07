@@ -9,7 +9,8 @@ internal sealed record HttpRequestData(
     string Url,
     IReadOnlyList<HttpRequestHeader> Headers,
     BytesValue Body,
-    long TimeoutMilliseconds)
+    long TimeoutMilliseconds,
+    bool Decompression = true)
 {
     public static HttpRequestData FromRecord(RecordValue request)
     {
@@ -25,7 +26,8 @@ internal sealed record HttpRequestData(
             request.GetText("url"),
             headers,
             (BytesValue)request.Get("body"),
-            request.GetInteger("timeout_milliseconds"));
+            request.GetInteger("timeout_milliseconds"),
+            ((BooleanValue)request.Get("decompression")).Flag);
     }
 }
 

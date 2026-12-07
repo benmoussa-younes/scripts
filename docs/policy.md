@@ -77,7 +77,8 @@ directory when the script is read from standard input.
       "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
       "body_limit_bytes": 8388608,
       "redirects": { "maximum": 5, "cross_host": false },
-      "cookies": { "maximum": 128, "maximum_bytes": 65536 }
+      "cookies": { "maximum": 128, "maximum_bytes": 65536 },
+      "decompression": true
     }
   }
   ```
@@ -108,6 +109,13 @@ directory when the script is read from standard input.
   the scope. The client sends one `Cookie` header from the jar; a script-set
   `Cookie` header is `invalid_request` while the jar is on. The audit records
   no cookie name or value.
+- `network.decompression` is on by default with `gzip`, `deflate` and `br`.
+  `false` disables it; an object `{ "enabled": true, "encodings": ["gzip",
+  "br"] }` selects a subset (`enabled: false` is off; an unknown encoding is
+  refused). The client owns `Accept-Encoding` while decoding is on; a
+  script-set `Accept-Encoding` is `invalid_request`. The `body_limit_bytes`
+  bound applies to the decompressed body. A stacked or unknown
+  `Content-Encoding` is `response_failed`.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
   start, process allow/deny, environment deny and each HTTP decision
   (host, port, method and status; never the URL, a header, a cookie name or a

@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with a total count and byte bound, cookies are host-only and scoped to the
   exact scheme, host and port, and a script-set `Cookie` header is
   `invalid_request` while the jar is on.
+- Automatic response decompression, on by default: `gzip`, `deflate` and
+  `br`; `network.decompression` selects a subset or disables it,
+  `http_request.without_decompression()` returns the raw bytes for one
+  request, the decompressed body is the bound, and a stacked or unknown
+  `Content-Encoding` is `response_failed`.
 - `process.run_script` and `process.run_script_inherit`: a `.scs` child run by
   the same binary with the parent's validated policy carried in an inherited
   descriptor — no policy file re-read, no DNS, `${workspace}` pinned, captured
@@ -65,8 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.
 - The `http` namespace is reserved.
-- The HTTP client is HTTPS-only; there is no proxy, automatic decompression,
-  HTTP/2 or `CONNECT` tunnel.
+- The HTTP client is HTTPS-only; there is no proxy, HTTP/2 or `CONNECT`
+  tunnel.
 
 ### Fixed
 

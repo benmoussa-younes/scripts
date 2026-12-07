@@ -73,6 +73,7 @@ internal static class HttpTestFiles
         int redirects = 5,
         bool crossHost = false,
         string? cookies = null,
+        string? decompression = null,
         string? audit = null,
         string? minimumTls = null,
         string? revocation = null,
@@ -102,6 +103,7 @@ internal static class HttpTestFiles
 
         var tls = tlsParts.Count == 0 ? string.Empty : ",\n    \"tls\": { " + string.Join(", ", tlsParts) + " }";
         var cookiesLine = cookies is null ? string.Empty : ",\n    \"cookies\": " + cookies;
+        var decompressionLine = decompression is null ? string.Empty : ",\n    \"decompression\": " + decompression;
         var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
         var policy = $$"""
             {
@@ -111,7 +113,7 @@ internal static class HttpTestFiles
                 "allow": [{{allow}}],
                 "timeouts": { "connect_ms": {{connectMs}}, "total_ms": {{totalMs}} },
                 "body_limit_bytes": {{bodyLimit}},
-                "redirects": { "maximum": {{redirects}}, "cross_host": {{(crossHost ? "true" : "false")}} }{{tls}}{{cookiesLine}}
+                "redirects": { "maximum": {{redirects}}, "cross_host": {{(crossHost ? "true" : "false")}} }{{tls}}{{cookiesLine}}{{decompressionLine}}
               }{{auditLine}}
             }
             """;

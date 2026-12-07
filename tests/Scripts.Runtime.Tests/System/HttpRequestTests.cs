@@ -99,7 +99,8 @@ public sealed class HttpRequestTests
             new StringValue("https://example.com/x"),
             new ListValue([new RecordValue("http_header", new StringValue("x-marker"), secret)]),
             new BytesValue([4, 5]),
-            IntegerValue.From(250));
+            IntegerValue.From(250),
+            BooleanValue.True);
 
         var data = HttpRequestData.FromRecord(record);
 
@@ -109,5 +110,16 @@ public sealed class HttpRequestTests
         Assert.Same(secret, Assert.Single(data.Headers).Value);
         Assert.Equal([4, 5], data.Body.Data.ToArray());
         Assert.Equal(250, data.TimeoutMilliseconds);
+        Assert.True(data.Decompression);
+
+        var raw = new RecordValue(
+            "http_request",
+            new StringValue("GET"),
+            new StringValue("https://example.com/x"),
+            new ListValue(),
+            new BytesValue([]),
+            IntegerValue.From(0),
+            BooleanValue.False);
+        Assert.False(HttpRequestData.FromRecord(raw).Decompression);
     }
 }

@@ -108,6 +108,9 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
   signed CRLs with `network.tls.revocation: "offline"`; there is no OCSP or
   online fetch. A cookie jar is off by default; `network.cookies` enables an
   origin-scoped, bounded jar, and a script-set `Cookie` header is then
-  `invalid_request`. See [`docs/http.md`](http.md).
+  `invalid_request`. Responses are decoded (`gzip`, `deflate`, `br`) by
+  default; `network.decompression` can disable it and
+  `http_request.without_decompression()` returns the raw bytes for one request.
+  See [`docs/http.md`](http.md).
 - No user generics, inheritance, methods on records, payload-carrying enums or
   exceptions.

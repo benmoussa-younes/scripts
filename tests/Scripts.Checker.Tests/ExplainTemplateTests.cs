@@ -363,6 +363,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "http_request.with_headers")] = "let _r = http.new_request(\"GET\", \"https://example.com\").with_headers([http.header(\"accept\", crypto.secret_from_bytes(\"text/plain\".to_bytes()))])",
         [SnippetKey(StdlibKind.Method, "http_request.with_body")] = "let _r = http.new_request(\"POST\", \"https://example.com\").with_body(\"x\".to_bytes())",
         [SnippetKey(StdlibKind.Method, "http_request.with_timeout")] = "let _r = http.new_request(\"GET\", \"https://example.com\").with_timeout(1000)",
+        [SnippetKey(StdlibKind.Method, "http_request.without_decompression")] = "let _r = http.new_request(\"GET\", \"https://example.com\").without_decompression()",
         [SnippetKey(StdlibKind.ModuleFunction, "process.run_script")] = "let _s = match process.run_script(process.request(\"child.scs\", [])) {\n    ok(_) => 0\n    error(_) => 1\n}",
         [SnippetKey(StdlibKind.ModuleFunction, "process.run_script_inherit")] = "let _s = match process.run_script_inherit(process.request(\"child.scs\", [])) {\n    ok(_) => 0\n    error(_) => 1\n}",
     };
@@ -377,7 +378,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(311, StdlibCatalog.All.Count);
+        Assert.Equal(312, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -414,7 +415,7 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(311, reached.Count);
+        Assert.Equal(312, reached.Count);
     }
 
     /// <summary>

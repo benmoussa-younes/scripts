@@ -28,6 +28,48 @@ public sealed record NetworkPin(NetworkEndpoint Endpoint, IReadOnlyList<IPAddres
 /// <summary>The bounds of the in-memory cookie jar: total cookies and total stored bytes.</summary>
 public sealed record CookieSettings(int Maximum, int MaximumBytes);
 
+/// <summary>The content codings the client may negotiate and decode; the policy chooses the subset.</summary>
+public sealed class DecompressionSettings
+{
+    private static readonly string[] KnownEncodings = ["gzip", "deflate", "br"];
+
+    public static readonly DecompressionSettings EnabledAll = new(true, KnownEncodings);
+    public static readonly DecompressionSettings Disabled = new(false, []);
+
+    public DecompressionSettings(bool isEnabled, IReadOnlyList<string> encodings)
+    {
+        IsEnabled = isEnabled;
+        Encodings = new HashSet<string>(encodings, StringComparer.Ordinal);
+        var methods = DecompressionMethods.None;
+        if (isEnabled)
+        {
+            if (Encodings.Contains("gzip"))
+            {
+                methods |= DecompressionMethods.GZip;
+            }
+
+            if (Encodings.Contains("deflate"))
+            {
+                methods |= DecompressionMethods.Deflate;
+            }
+
+            if (Encodings.Contains("br"))
+            {
+                methods |= DecompressionMethods.Brotli;
+            }
+        }
+
+        Methods = methods;
+    }
+
+    public bool IsEnabled { get; }
+
+    public IReadOnlySet<string> Encodings { get; }
+
+    /// <summary>The handler flags for the enabled subset; <see cref="DecompressionMethods.None"/> when disabled.</summary>
+    public DecompressionMethods Methods { get; }
+}
+
 
 /// <summary>
 /// The validated <c>network</c> object of a policy (schema 1). An empty allowlist means no
@@ -80,7 +122,8 @@ public sealed class NetworkPolicy
         CrlRevocationMode revocationMode = CrlRevocationMode.None,
         IReadOnlyList<CrlData>? crls = null,
         bool revocationRequired = false,
-        CookieSettings? cookies = null)
+        CookieSettings? cookies = null,
+        DecompressionSettings? decompression = null)
     {
         this.allow = [.. allow];
         this.pins = [.. pins];
@@ -95,6 +138,7 @@ public sealed class NetworkPolicy
         Crls = crls is null ? [] : [.. crls];
         RevocationRequired = revocationRequired;
         Cookies = cookies;
+        Decompression = decompression ?? DecompressionSettings.EnabledAll;
     }
 
     public IReadOnlyList<NetworkEndpoint> Allow => allow;
@@ -125,6 +169,9 @@ public sealed class NetworkPolicy
 
     /// <summary>The cookie-jar bounds; null means no jar and no script cookie handling.</summary>
     public CookieSettings? Cookies { get; }
+
+    /// <summary>The content codings the client may decode; enabled with all three by default.</summary>
+    public DecompressionSettings Decompression { get; }
 
     public bool IsEnabled => allow.Length > 0;
 

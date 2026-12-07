@@ -470,7 +470,8 @@ public sealed class ScriptsPolicyTests
               "schema_version": 1,
               "network": {
                 "allow": [{ "host": "127.0.0.1", "port": 443 }],
-                "cookies": { "maximum": 4, "maximum_bytes": 2048 }
+                "cookies": { "maximum": 4, "maximum_bytes": 2048 },
+                "decompression": { "enabled": true, "encodings": ["gzip", "br"] }
               }
             }
             """);
@@ -482,6 +483,58 @@ public sealed class ScriptsPolicyTests
             Assert.Equal(4, transported.NetworkCapability.Cookies?.Maximum);
             Assert.Equal(2048, transported.NetworkCapability.Cookies?.MaximumBytes);
             Assert.Equal(string.Empty, childReason);
+            Assert.Equal(DecompressionMethods.GZip | DecompressionMethods.Brotli, transported.NetworkCapability.Decompression.Methods);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_decompression_is_on_by_default_and_parses_a_subset()
+    {
+        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
+        var subset = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "encodings": ["gzip", "br"] } } }""");
+        var disabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": false } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
+            Assert.True(absentPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(
+                DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+                absentPolicy.NetworkCapability.Decompression.Methods);
+
+            Assert.True(ScriptsPolicy.TryLoad(subset, "/tmp", out var subsetPolicy, out var subsetReason), subsetReason);
+            Assert.True(subsetPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Contains("gzip", subsetPolicy.NetworkCapability.Decompression.Encodings);
+            Assert.Contains("br", subsetPolicy.NetworkCapability.Decompression.Encodings);
+            Assert.DoesNotContain("deflate", subsetPolicy.NetworkCapability.Decompression.Encodings);
+
+            Assert.True(ScriptsPolicy.TryLoad(disabled, "/tmp", out var disabledPolicy, out var disabledReason), disabledReason);
+            Assert.False(disabledPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(DecompressionMethods.None, disabledPolicy.NetworkCapability.Decompression.Methods);
+        }
+        finally
+        {
+            DeletePolicy(absent);
+            DeletePolicy(subset);
+            DeletePolicy(disabled);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": "gzip" } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": ["zstd"] } } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": [] } } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "unexpected": 1 } } }""")]
+    public void Network_decompression_refuses_an_unknown_encoding_or_shape(string policy)
+    {
+        var path = WritePolicy(policy);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("decompression", reason);
         }
         finally
         {

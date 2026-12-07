@@ -26,9 +26,10 @@ match http.request(request) {
 ```
 
 - `http.new_request(method, url) -> http_request` builds the record:
-  `method`, `url`, `headers`, `body` (`bytes`) and `timeout_milliseconds`.
-  `http_request.with_header`, `with_headers`, `with_body` and `with_timeout`
-  return a copy; the receiver is unchanged.
+  `method`, `url`, `headers`, `body` (`bytes`), `timeout_milliseconds` and
+  `decompression` (default `true`). `http_request.with_header`, `with_headers`,
+  `with_body`, `with_timeout` and `without_decompression` return a copy; the
+  receiver is unchanged.
 - `http.header(name, secret) -> http_header` builds a header whose value is a
   `secret`. The value cannot be interpolated, printed, JSON-encoded or audited;
   a released secret makes the request `invalid_request`.
@@ -63,7 +64,8 @@ A run without a profile has no network. With `--profile`, the policy's
     "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
     "body_limit_bytes": 8388608,
     "redirects": { "maximum": 5, "cross_host": false },
-    "cookies": { "maximum": 128, "maximum_bytes": 65536 }
+    "cookies": { "maximum": 128, "maximum_bytes": 65536 },
+    "decompression": true
   }
 }
 ```
@@ -126,6 +128,28 @@ and never persists cookies to disk.
   cookie name or value. The response map still carries the server's
   `Set-Cookie` fields.
 
+## Decoding
+
+`network.decompression` is on by default with `gzip`, `deflate` and `br`. The
+client sends the negotiated `Accept-Encoding` list and decodes the response;
+`false` disables decoding, and an object `{ "enabled": true, "encodings":
+["gzip", "br"] }` selects a subset. `enabled: false` is off and an unknown
+encoding is refused at policy load. A script-set `Accept-Encoding` is
+`invalid_request` while decoding is on; it is allowed when decoding is off and
+the raw bytes are returned with their original headers.
+
+`http_request.without_decompression()` turns decoding off for one request, even
+when the policy enables it; the response body is the raw bytes and keeps
+`Content-Encoding` and `Content-Length`. A decoded response carries neither
+header: the body those headers described no longer exists.
+
+Only the decompressed body is bounded: when decoding is active the compressed
+`Content-Length` is ignored and `ReadBoundedAsync` counts the decoded stream
+against `body_limit_bytes`. A gzip or Brotli bomb therefore stops at the bound
+instead of growing in memory. A stacked or unknown `Content-Encoding` (for
+example `gzip, br` or `zstd`) is `response_failed`; the client never returns
+raw bytes labelled as decoded.
+
 ## Errors
 
 The nine `error.kind` values are `network_denied`, `dns_failed`, `tls_failed`,
@@ -144,7 +168,7 @@ its headers never enter the audit file. See [`policy.md`](policy.md).
 
 ## Limits of this release
 
-No proxy, no automatic decompression, no HTTP/2, no `CONNECT` tunnel and no
-re-resolution of a pinned name. Revocation is offline CRL only; OCSP and
-online fetching are not available. A long-running script keeps the addresses
-resolved when its policy loaded.
+No proxy, no HTTP/2, no `CONNECT` tunnel and no re-resolution of a pinned
+name. Revocation is offline CRL only; OCSP and online fetching are not
+available. A long-running script keeps the addresses resolved when its policy
+loaded.

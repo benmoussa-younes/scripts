@@ -247,6 +247,7 @@ public sealed class SystemCoverageTests
         "http_request.with_headers",
         "http_request.with_body",
         "http_request.with_timeout",
+        "http_request.without_decompression",
     ];
 
     /// <summary>The run_request copy methods (SPEC-STDLIB §7.3, the alternative to the six-argument constructor).</summary>

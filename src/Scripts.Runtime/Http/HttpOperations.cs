@@ -64,10 +64,11 @@ internal static class HttpOperations
             jar = context.CookieJar ??= new CookieJar(cookieSettings);
         }
 
+        var decompressionEnabled = policy.NetworkCapability.Decompression.IsEnabled && request.Decompression;
         var totalMilliseconds = request.TimeoutMilliseconds == 0
             ? policy.NetworkCapability.TotalTimeoutMilliseconds
             : Math.Min(request.TimeoutMilliseconds, policy.NetworkCapability.TotalTimeoutMilliseconds);
-        return SendCore(context, policy, request, url, totalMilliseconds, jar).GetAwaiter().GetResult();
+        return SendCore(context, policy, request, url, totalMilliseconds, jar, decompressionEnabled).GetAwaiter().GetResult();
     }
 
     private static async Task<RecordValue> SendCore(
@@ -76,9 +77,10 @@ internal static class HttpOperations
         HttpRequestData request,
         HttpUrl url,
         long totalMilliseconds,
-        CookieJar? jar)
+        CookieJar? jar,
+        bool decompressionEnabled)
     {
-        using var handler = CreateHandler(policy);
+        using var handler = CreateHandler(policy, decompressionEnabled);
         using var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
         using var timeoutSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(totalMilliseconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, context.Interruption.CancellationToken);
@@ -93,7 +95,7 @@ internal static class HttpOperations
         {
             using var message = new HttpRequestMessage(new HttpMethod(currentMethod), currentUrl.Uri);
             var content = currentBody.Length == 0 ? null : new ByteArrayContent(currentBody);
-            if (!TryApplyHeaders(message, content, currentHeaders, jar is not null, out var headerReason))
+            if (!TryApplyHeaders(message, content, currentHeaders, jar is not null, decompressionEnabled, out var headerReason))
             {
                 context.PolicyAudit?.RecordHttp("deny", currentUrl.Host, currentUrl.Port, currentMethod, 0, HttpErrorKinds.InvalidRequest);
                 throw HttpFailureException.InvalidRequest(headerReason);
@@ -117,6 +119,16 @@ internal static class HttpOperations
 
             using (response)
             {
+                if (decompressionEnabled && response.Content.Headers.ContentEncoding.Count > 0)
+                {
+                    throw Fail(
+                        context,
+                        HttpFailureException.ResponseFailed(currentUrl.Host, "the response uses a stacked or unsupported content encoding"),
+                        currentUrl,
+                        currentMethod,
+                        totalMilliseconds);
+                }
+
                 if (jar is not null)
                 {
                     jar.Store(currentUrl, response.Headers);
@@ -193,14 +205,16 @@ internal static class HttpOperations
         }
     }
 
-    private static SocketsHttpHandler CreateHandler(ScriptsPolicy policy)
+    private static SocketsHttpHandler CreateHandler(ScriptsPolicy policy, bool decompressionEnabled)
     {
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
             UseCookies = false,
             AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.None,
+            AutomaticDecompression = decompressionEnabled
+                ? policy.NetworkCapability.Decompression.Methods
+                : DecompressionMethods.None,
             ConnectTimeout = TimeSpan.FromMilliseconds(policy.NetworkCapability.ConnectTimeoutMilliseconds),
             ConnectCallback = (connection, cancellationToken) => ConnectPinnedAsync(policy, connection, cancellationToken),
         };
@@ -256,6 +270,7 @@ internal static class HttpOperations
         HttpContent? content,
         IReadOnlyList<HttpRequestHeader> headers,
         bool jarActive,
+        bool decompressionActive,
         out string reason)
     {
         reason = string.Empty;
@@ -270,6 +285,12 @@ internal static class HttpOperations
             if (jarActive && string.Equals(header.Name, "Cookie", StringComparison.OrdinalIgnoreCase))
             {
                 reason = "the `Cookie` header is controlled by the cookie jar and cannot be set by a script";
+                return false;
+            }
+
+            if (decompressionActive && string.Equals(header.Name, "Accept-Encoding", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "the `Accept-Encoding` header is controlled by the client while automatic decompression is on";
                 return false;
             }
 

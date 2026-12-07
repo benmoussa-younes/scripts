@@ -2093,7 +2093,7 @@ public static class StdlibCatalogData
             "builds the `http_request` consumed by `http.request`",
             [], ["none"], false, false, false, true,
             "builds an HTTP request for {method} {url}",
-            "builds the `http_request` consumed by `http.request`: the method, the URL, no header, an empty body and no per-request timeout (`0` means the policy total). The other fields are set with the `http_request.with_…` methods, each of which returns a **new** request (value semantics) and leaves the receiver unchanged. Nothing is validated here; `method`, `url` and the headers are checked by `http.request` before the policy is consulted. `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete`, `http.head` and `http.options` are the convenience forms; other methods (including TRACE) use `http.new_request`."),
+            "builds the `http_request` consumed by `http.request`: the method, the URL, no header, an empty body, no per-request timeout (`0` means the policy total) and automatic decompression on (`decompression: true`). The other fields are set with the `http_request.with_…` methods, each of which returns a **new** request (value semantics) and leaves the receiver unchanged; `http_request.without_decompression()` turns decoding off for one request. Nothing is validated here; `method`, `url` and the headers are checked by `http.request` before the policy is consulted. `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete`, `http.head` and `http.options` are the convenience forms; other methods (including TRACE) use `http.new_request`."),
         new(
             "http.header", StdlibKind.ModuleFunction, null, "http", "header",
             [new("name", "string"), new("value", "secret")], "http_header", "http.header(name: string, value: secret) -> http_header", "let header = http.header(\"authorization\", crypto.secret_from_bytes(\"example\".to_bytes()))\nio.write_standard_output_line(header.name)", "authorization",
@@ -2185,5 +2185,12 @@ public static class StdlibCatalogData
             [], ["none"], false, false, false, true,
             "sets the timeout of {receiver} to {timeout_milliseconds}",
             "returns a copy of the request with a per-request total timeout: `0` keeps the policy total, a positive value is capped by the policy total, and a negative value is `invalid_request` at send. The connect timeout always comes from the policy."),
+        new(
+            "http_request.without_decompression", StdlibKind.Method, "http_request", null, "without_decompression",
+            [], "http_request", "http_request.without_decompression() -> http_request", "let request = http.new_request(\"GET\", \"https://example.com\").without_decompression()\nio.write_standard_output_line(\"{request.decompression}\")", "false",
+            "returns a copy of the request with automatic decompression disabled",
+            [], ["none"], false, false, false, true,
+            "disables automatic decompression on {receiver}",
+            "returns a copy of the request with automatic decompression disabled: the response body is the raw bytes and keeps `Content-Encoding` and `Content-Length`; the receiver is unchanged. The policy must also allow decompression for the default request; a policy that disables it makes every request raw."),
     };
 }

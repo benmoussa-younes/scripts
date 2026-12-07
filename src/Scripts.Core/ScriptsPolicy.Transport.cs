@@ -193,6 +193,12 @@ public sealed partial class ScriptsPolicy
             writer.WriteProperty("maximum_bytes", network.Cookies.MaximumBytes);
             writer.EndObject();
         }
+
+        writer.WriteName("decompression");
+        writer.BeginObject();
+        writer.WriteProperty("enabled", network.Decompression.IsEnabled);
+        writer.WriteStringArrayProperty("encodings", network.Decompression.Encodings.Order(StringComparer.Ordinal));
+        writer.EndObject();
         writer.WriteName("crls");
         writer.BeginArray();
         foreach (var crl in network.Crls)
@@ -284,6 +290,13 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        var decompression = DecompressionSettings.EnabledAll;
+        if (network.TryGetProperty("decompression", out var decompressionElement)
+            && !TryReadNetworkDecompression(decompressionElement, out decompression, out reason))
+        {
+            return false;
+        }
+
         policy = new NetworkPolicy(
             endpoints,
             pins,
@@ -296,7 +309,8 @@ public sealed partial class ScriptsPolicy
             revocation,
             crls,
             required,
-            cookies);
+            cookies,
+            decompression);
         return true;
     }
 

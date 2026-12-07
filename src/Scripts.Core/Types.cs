@@ -216,6 +216,7 @@ public static class BuiltinTypes
             ("method", ScriptTypes.String), ("url", ScriptTypes.String),
             ("headers", new ListType(new NamedType("http_header"))),
             ("body", new NamedType("bytes")), ("timeout_milliseconds", ScriptTypes.Integer),
+            ("decompression", ScriptTypes.Boolean),
         ],
         ["http_response"] =
         [
