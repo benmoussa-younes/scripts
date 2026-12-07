@@ -311,6 +311,13 @@ public sealed record WhileStatement(Span Span, Expression Condition, BlockStatem
 public sealed record ForStatement(Span Span, string VariableName, Span VariableSpan, Expression Iterable, BlockStatement Body) : Statement(Span)
 {
     public int VariableSlot { get; set; } = SlotEncoding.None;
+
+    /// <summary>
+    /// Set by the checker: true when the body declares a binding or contains a
+    /// closure, so each iteration needs its own scope. Defaults to true, so a
+    /// statement the checker did not visit never reuses an iteration scope.
+    /// </summary>
+    public bool NeedsFreshIterationScope { get; set; } = true;
 }
 
 public sealed record ReturnStatement(Span Span, Expression? Value) : Statement(Span);
