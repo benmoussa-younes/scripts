@@ -4,7 +4,7 @@ stream: stdout
 check: len(doc["functions"]) == 311
 check: sum(1 for f in doc["functions"] if f["kind"] == "function") == 4
 check: sum(1 for f in doc["functions"] if f["kind"] == "module_function") == 159
-check: sum(1 for f in doc["functions"] if f["kind"] == "method") == 145
+check: sum(1 for f in doc["functions"] if f["kind"] == "method") == 148
 check: {f["kind"] for f in doc["functions"]} == {"function", "method", "module_function"}
 check: all(list(f.keys()) == ["qualified_name", "signature", "examples", "kind", "receiver", "parameters", "returns", "error_types", "error_kinds", "dangerous", "destructive", "mutates_receiver", "deterministic", "effects", "description", "semantics", "explain"] for f in doc["functions"])
 # "description", the whole one-line semantics, then the explain template (DESIGN §10).
