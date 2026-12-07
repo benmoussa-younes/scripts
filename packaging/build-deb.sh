@@ -210,23 +210,23 @@ if command -v python3 >/dev/null 2>&1; then
     if python3 - "${SOURCE_DATE_EPOCH}" "${DEB_TEMP}" <<'PYEOF'
 import sys
 epoch = int(sys.argv[1])
-chemin = sys.argv[2]
-with open(chemin, "rb") as flux:
-    donnees = bytearray(flux.read())
-if donnees[:8] != b"!<arch>\n":
+path = sys.argv[2]
+with open(path, "rb") as stream:
+    data = bytearray(stream.read())
+if data[:8] != b"!<arch>\n":
     sys.exit(3)
 offset = 8
 n = 0
-while offset + 60 <= len(donnees):
-    header = donnees[offset:offset + 60]
+while offset + 60 <= len(data):
+    header = data[offset:offset + 60]
     if header[58:60] != b"\x60\n":
         break
-    donnees[offset + 16:offset + 28] = (str(epoch).ljust(12))[:12].encode("ascii")
+    data[offset + 16:offset + 28] = (str(epoch).ljust(12))[:12].encode("ascii")
     n += 1
     size = int(header[48:58].decode("ascii").strip())
     offset += 60 + size + (size & 1)
-with open(chemin, "wb") as flux:
-    flux.write(donnees)
+with open(path, "wb") as stream:
+    stream.write(data)
 PYEOF
     then
         reproducible_ok=1
