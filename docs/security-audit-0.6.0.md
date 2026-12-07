@@ -1,7 +1,7 @@
 # Security audit — Scripts 0.6.0
 
-Date: 2026-12-07. Release 0.6.0, branch `work/0.6.0-backlog`, final audit head
-`b62bdd0`. The findings below are fixed before the release gate; the test names
+Date: 2026-12-07. Release 0.6.0, branch `work/0.6.0-backlog`, final code head
+`36336b1`. The findings below are fixed before the release gate; the test names
 are the in-tree regression net and the probes are the build-host campaign
 harness. The fixed findings are marked **Fixed**; the accepted boundaries are
 named. Kernel 6.12.118, Podman 5.4.2 rootless, Debian bookworm/trixie
@@ -241,7 +241,9 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
    the script's write roots.
 2. Add a slow-body and an expired-certificate regression test (the code paths
    are already bounded/validated).
-3. The full gate and heavy suite bind the final 0.6.0 head before the release;
-   the F12/F13 probes are in the build-host campaign harness, and the in-tree
-   e2e tests are the regression net.
+3. The full gate (`GATE-FINAL-0.6.0.log`) and heavy suite
+   (`HEAVY-FINAL-0.6.0.log`) pass at `36336b1`; the F12/F13 probes are in the
+   build-host campaign harness, and the in-tree e2e tests are the regression
+   net. This document is committed immediately after that code head and changes
+   no code.
 4. The Podman harness is a build-host test tool, not part of the shipped tree.
