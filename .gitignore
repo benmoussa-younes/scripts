@@ -498,3 +498,5 @@ packaging/RELEASE-EVIDENCE
 
 # Test artifact: a stdlib corpus case writes this name in its working directory
 /stdin-file.txt
+
+build-dependencies/

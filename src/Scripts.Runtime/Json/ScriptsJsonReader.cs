@@ -5,15 +5,19 @@ using System.Text.Json;
 using Core.Results;
 using Core.Serialization.Values;
 
-namespace Core.Serialization.Codecs.Json;
+namespace Scripts.Runtime.Json;
 
 /// <summary>
 /// Node-only JSON reader for Scripts: decodes UTF-8 JSON into a
 /// <see cref="DataNode"/> tree with <see cref="Utf8JsonReader"/>. It deliberately
 /// does not carry the document/table codecs of Core.
 /// </summary>
-public static class JsonDataReader
+public static class ScriptsJsonReader
 {
+    private sealed class JsonDepthException : Exception
+    {
+    }
+
     /// <summary>Decodes one JSON document into a node tree.</summary>
     public static Result<DataNode> ReadNode(ReadOnlySpan<byte> utf8, int maxDepth)
     {
@@ -21,7 +25,10 @@ public static class JsonDataReader
         {
             var reader = new Utf8JsonReader(utf8, new JsonReaderOptions
             {
-                MaxDepth = maxDepth,
+                // The reader's own limit is a safety net below; the recursive check
+                // is authoritative and carries a typed exception, so a duplicate key
+                // named `depth` is never classified as a nesting failure.
+                MaxDepth = maxDepth + 2,
                 CommentHandling = JsonCommentHandling.Disallow,
                 AllowTrailingCommas = false,
             });
@@ -39,12 +46,13 @@ public static class JsonDataReader
 
             return Result<DataNode>.Success(node);
         }
+        catch (JsonDepthException)
+        {
+            return Failure(CoreErrorCodes.SerializationDepthExceeded, "the value nests beyond the maximum depth.");
+        }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
         {
-            var depth = exception.Message.Contains("depth", StringComparison.OrdinalIgnoreCase);
-            return Failure(
-                depth ? CoreErrorCodes.SerializationDepthExceeded : CoreErrorCodes.SerializationInvalidDocument,
-                exception.Message);
+            return Failure(CoreErrorCodes.SerializationInvalidDocument, exception.Message);
         }
     }
 
@@ -52,7 +60,7 @@ public static class JsonDataReader
     {
         if (depth > maxDepth)
         {
-            throw new JsonException("the value nests beyond the maximum depth.");
+            throw new JsonDepthException();
         }
 
         switch (reader.TokenType)

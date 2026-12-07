@@ -1,6 +1,6 @@
 using System.Text;
 using Core.Results;
-using global::Core.Serialization.Codecs.Json;
+using Scripts.Runtime.Json;
 using global::Core.Serialization.Values;
 using Scripts.Core;
 
@@ -17,7 +17,7 @@ internal static class RecordJson
             .SelectMany(file => file.Program.Statements.OfType<EnumDeclaration>())
             .ToDictionary(item => item.Name, StringComparer.Ordinal);
         var bytes = Encoding.UTF8.GetBytes(text);
-        var parsed = JsonDataReader.ReadNode(bytes, Limits.MaximumValueDepth);
+        var parsed = ScriptsJsonReader.ReadNode(bytes, Limits.MaximumValueDepth);
         if (parsed.IsFailure)
         {
             return parsed.Error.Code == CoreErrorCodes.SerializationDepthExceeded
