@@ -120,9 +120,11 @@ if [ -f "${DOSSIER_PACKAGING}/debian/copyright" ]; then
     install -m 0644 "${DOSSIER_PACKAGING}/debian/copyright" \
         "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/copyright"
 fi
-# Licence texts (GPL v3 for scripts, LGPL v3 for the vendored Core subset), shipped verbatim,
-# plus THIRD-PARTY, LICENSE.DOTNET and THIRD-PARTY-DOTNET, which record the provenance of the vendored and runtime components.
-for document in "${RACINE_DEPOT}/LICENSE" "${RACINE_DEPOT}/LICENSE.LGPL3" "${RACINE_DEPOT}/LICENSE.DOTNET" "${RACINE_DEPOT}/THIRD-PARTY" "${RACINE_DEPOT}/THIRD-PARTY-DOTNET.txt"; do
+# Licence texts (GPL v3 for scripts, LGPL v3 for the pinned Core library), shipped verbatim,
+# plus THIRD-PARTY, LICENSE.DOTNET and THIRD-PARTY-DOTNET, which record the provenance of the Core and runtime components.
+install -m 0644 "${RACINE_DEPOT}/LICENSES/LGPL-3.0-or-later.txt" \
+    "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/LICENSE.LGPL3"
+for document in "${RACINE_DEPOT}/LICENSE" "${RACINE_DEPOT}/LICENSE.DOTNET" "${RACINE_DEPOT}/THIRD-PARTY" "${RACINE_DEPOT}/THIRD-PARTY-DOTNET.txt"; do
     [ -f "${document}" ] || continue
     install -m 0644 "${document}" "${DOSSIER_TRAVAIL}/racine/usr/share/doc/${PAQUET}/$(basename "${document}")"
 done

@@ -45,6 +45,31 @@ script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd "$script_directory/../../.." && pwd)"
 cd "$repository_root" || exit 1
 
+# The build references the pinned Core checkout, which is not tracked. Verify it
+# before the build so a missing dependency names the clone command instead of a
+# wall of MSBuild errors. `core-dependency.scs` performs the same check and can
+# clone on demand with an installed scripts binary.
+core_version="$(tr -d '[:space:]' < CORE_VERSION 2>/dev/null || true)"
+core_commit="$(tr -d '[:space:]' < CORE_COMMIT 2>/dev/null || true)"
+core_directory="build-dependencies/core"
+if [ -z "$core_version" ] || [ -z "$core_commit" ]; then
+  echo "error: CORE_VERSION and CORE_COMMIT are required" >&2
+  echo "check-all : FAIL (missing core pin)"
+  exit 1
+fi
+if [ ! -d "$core_directory/.git" ]; then
+  echo "error: missing $core_directory; run: git clone --branch $core_version --depth 1 https://github.com/benmoussa-younes/core.git $core_directory" >&2
+  echo "check-all : FAIL (missing core checkout)"
+  exit 1
+fi
+core_tag="$(git -C "$core_directory" describe --tags --exact-match 2>/dev/null || true)"
+core_head="$(git -C "$core_directory" rev-parse HEAD 2>/dev/null || true)"
+if [ "$core_tag" != "$core_version" ] || [ "$core_head" != "$core_commit" ]; then
+  echo "error: core checkout is $core_tag at $core_head, pinned $core_version at $core_commit" >&2
+  echo "check-all : FAIL (core pin mismatch)"
+  exit 1
+fi
+
 # Two .NET gates must not race: the build, the AOT publishes and the Native AOT
 # suites share bin/obj and the machine's descriptors. flock holds the lock as a
 # separate parent and --close keeps the descriptor out of the gate's children,
@@ -164,6 +189,7 @@ fi
 # 3. Script helpers: the version helpers (computed from git, 0.1.0 fallback)
 #    and the release tool (preflight and next, against throwaway repositories).
 run_script_helpers() {
+  "$scripts_binary" run tools/scripts/binaries/core-dependency.scs || return 1
   "$scripts_binary" run tools/scripts/binaries/test-scripts.scs || return 1
   "$scripts_binary" run tools/scripts/binaries/test-release.scs || return 1
   "$scripts_binary" run tools/sbom.scs --check || return 1
