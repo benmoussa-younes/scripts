@@ -7,10 +7,17 @@ namespace Scripts.Core;
 public sealed partial class ScriptsPolicy
 {
     private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects"];
-    private static readonly string[] NetworkTlsKeys = ["minimum_version"];
+    private static readonly string[] NetworkTlsKeys = ["minimum_version", "revocation", "crl", "revocation_required"];
+    private const long MaximumCrlBytes = 16 * 1024 * 1024;
     private static readonly string[] NetworkTimeoutKeys = ["connect_ms", "total_ms"];
     private static readonly string[] NetworkRedirectKeys = ["maximum", "cross_host"];
     private static readonly string[] NetworkAllowKeys = ["host", "port"];
+
+    private sealed record NetworkTlsSettings(
+        TlsMinimumVersion Version,
+        CrlRevocationMode Revocation,
+        IReadOnlyList<string> CrlPaths,
+        bool Required);
 
     /// <summary>
     /// Reads the <c>network</c> object. A missing field and <c>false</c> both deny; <c>true</c>
@@ -58,7 +65,7 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        var tls = TlsMinimumVersion.Tls12;
+        var tls = new NetworkTlsSettings(TlsMinimumVersion.Tls12, CrlRevocationMode.None, [], false);
         if (network.TryGetProperty("tls", out var tlsElement) && !TryReadNetworkTls(tlsElement, out tls, out reason))
         {
             return false;
@@ -106,15 +113,81 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        var crls = new List<CrlData>();
+        if (tls.Revocation == CrlRevocationMode.Offline)
+        {
+            if (tls.Required && tls.CrlPaths.Count == 0)
+            {
+                reason = "`network.tls.revocation_required` needs at least one `network.tls.crl` path";
+                return false;
+            }
+
+            var policyDirectory = Path.GetDirectoryName(PolicyPath) ?? Workspace;
+            foreach (var crlPath in tls.CrlPaths)
+            {
+                string resolved;
+                try
+                {
+                    resolved = ResolvePath(crlPath, policyDirectory, Workspace, followLinks: true);
+                }
+                catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    reason = $"`network.tls.crl` `{crlPath}`: {exception.Message}";
+                    return false;
+                }
+
+                if (!AllowsReadPath(resolved, followLinks: true))
+                {
+                    reason = $"`network.tls.crl` `{crlPath}` is outside the policy read roots";
+                    return false;
+                }
+
+                byte[] crlBytes;
+                try
+                {
+                    var info = new FileInfo(resolved);
+                    if (info.Length > MaximumCrlBytes)
+                    {
+                        reason = $"`network.tls.crl` `{crlPath}` exceeds {MaximumCrlBytes} bytes";
+                        return false;
+                    }
+
+                    crlBytes = File.ReadAllBytes(resolved);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    reason = $"cannot read `network.tls.crl` `{crlPath}`: {exception.Message}";
+                    return false;
+                }
+
+                if (crlBytes.Length > MaximumCrlBytes)
+                {
+                    reason = $"`network.tls.crl` `{crlPath}` exceeds {MaximumCrlBytes} bytes";
+                    return false;
+                }
+
+                if (!CrlData.TryParse(crlBytes, out var crl, out var crlReason))
+                {
+                    reason = $"`network.tls.crl` `{crlPath}`: {crlReason}";
+                    return false;
+                }
+
+                crls.Add(crl);
+            }
+        }
+
         NetworkCapability = new NetworkPolicy(
             endpoints,
             pins,
-            tls,
+            tls.Version,
             connectTimeout,
             totalTimeout,
             bodyLimit,
             maximumRedirects,
-            crossHostRedirects);
+            crossHostRedirects,
+            tls.Revocation,
+            crls,
+            tls.Required);
         return true;
     }
 
@@ -282,9 +355,9 @@ public sealed partial class ScriptsPolicy
         return true;
     }
 
-    private static bool TryReadNetworkTls(JsonElement tls, out TlsMinimumVersion version, out string reason)
+    private static bool TryReadNetworkTls(JsonElement tls, out NetworkTlsSettings settings, out string reason)
     {
-        version = TlsMinimumVersion.Tls12;
+        settings = new NetworkTlsSettings(TlsMinimumVersion.Tls12, CrlRevocationMode.None, [], false);
         reason = string.Empty;
         if (tls.ValueKind != JsonValueKind.Object)
         {
@@ -297,29 +370,90 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        if (!tls.TryGetProperty("minimum_version", out var element))
+        var version = TlsMinimumVersion.Tls12;
+        if (tls.TryGetProperty("minimum_version", out var element))
         {
-            return true;
+            if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+            {
+                reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+                return false;
+            }
+
+            version = text switch
+            {
+                "1.2" => TlsMinimumVersion.Tls12,
+                "1.3" => TlsMinimumVersion.Tls13,
+                _ => TlsMinimumVersion.Tls12,
+            };
+            if (text is not ("1.2" or "1.3"))
+            {
+                reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+                return false;
+            }
         }
 
-        if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+        var revocation = CrlRevocationMode.None;
+        if (tls.TryGetProperty("revocation", out var revocationElement))
         {
-            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+            if (revocationElement.ValueKind != JsonValueKind.String || revocationElement.GetString() is not { } mode)
+            {
+                reason = "`network.tls.revocation` must be \"none\" or \"offline\"";
+                return false;
+            }
+
+            revocation = mode switch
+            {
+                "none" => CrlRevocationMode.None,
+                "offline" => CrlRevocationMode.Offline,
+                _ => CrlRevocationMode.None,
+            };
+            if (mode is not ("none" or "offline"))
+            {
+                reason = "`network.tls.revocation` must be \"none\" or \"offline\"";
+                return false;
+            }
+        }
+
+        var crlPaths = new List<string>();
+        if (tls.TryGetProperty("crl", out var crlElement))
+        {
+            if (crlElement.ValueKind != JsonValueKind.Array)
+            {
+                reason = "`network.tls.crl` must be an array of paths";
+                return false;
+            }
+
+            foreach (var item in crlElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 } path)
+                {
+                    reason = "`network.tls.crl` entries must be non-empty strings";
+                    return false;
+                }
+
+                crlPaths.Add(path);
+            }
+        }
+
+        var required = false;
+        if (tls.TryGetProperty("revocation_required", out var requiredElement))
+        {
+            if (requiredElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                reason = "`network.tls.revocation_required` must be a boolean";
+                return false;
+            }
+
+            required = requiredElement.GetBoolean();
+        }
+
+        if (revocation == CrlRevocationMode.None && (crlPaths.Count > 0 || required))
+        {
+            reason = "`network.tls.crl` and `network.tls.revocation_required` need `network.tls.revocation: \"offline\"`";
             return false;
         }
 
-        version = text switch
-        {
-            "1.2" => TlsMinimumVersion.Tls12,
-            "1.3" => TlsMinimumVersion.Tls13,
-            _ => TlsMinimumVersion.Tls12,
-        };
-        if (text is not ("1.2" or "1.3"))
-        {
-            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
-            return false;
-        }
-
+        settings = new NetworkTlsSettings(version, revocation, crlPaths, required);
         return true;
     }
 

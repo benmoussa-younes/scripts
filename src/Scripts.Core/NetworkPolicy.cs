@@ -9,6 +9,13 @@ public enum TlsMinimumVersion
     Tls13,
 }
 
+/// <summary>Certificate revocation checking is off or uses the policy's signed CRLs; there is no online mode.</summary>
+public enum CrlRevocationMode
+{
+    None,
+    Offline,
+}
+
 /// <summary>One allowlisted endpoint: a DNS name or an IP literal and its TCP port.</summary>
 public sealed record NetworkEndpoint(string Host, int Port);
 
@@ -60,7 +67,10 @@ public sealed class NetworkPolicy
         long totalTimeoutMilliseconds,
         long bodyLimitBytes,
         int maximumRedirects,
-        bool allowCrossHostRedirects)
+        bool allowCrossHostRedirects,
+        CrlRevocationMode revocationMode = CrlRevocationMode.None,
+        IReadOnlyList<CrlData>? crls = null,
+        bool revocationRequired = false)
     {
         this.allow = [.. allow];
         this.pins = [.. pins];
@@ -71,6 +81,9 @@ public sealed class NetworkPolicy
         BodyLimitBytes = bodyLimitBytes;
         MaximumRedirects = maximumRedirects;
         AllowCrossHostRedirects = allowCrossHostRedirects;
+        RevocationMode = revocationMode;
+        Crls = crls is null ? [] : [.. crls];
+        RevocationRequired = revocationRequired;
     }
 
     public IReadOnlyList<NetworkEndpoint> Allow => allow;
@@ -89,6 +102,15 @@ public sealed class NetworkPolicy
     public int MaximumRedirects { get; }
 
     public bool AllowCrossHostRedirects { get; }
+
+    /// <summary>Offline CRL checking; <see cref="CrlRevocationMode.None"/> keeps the chain/hostname check only.</summary>
+    public CrlRevocationMode RevocationMode { get; }
+
+    /// <summary>The signed CRLs read at policy load; empty when revocation is off.</summary>
+    public IReadOnlyList<CrlData> Crls { get; }
+
+    /// <summary>When true, a chain element without a valid CRL is refused; otherwise it is accepted (soft fail).</summary>
+    public bool RevocationRequired { get; }
 
     public bool IsEnabled => allow.Length > 0;
 

@@ -71,7 +71,7 @@ directory when the script is read from standard input.
   {
     "network": {
       "allow": [{ "host": "api.example.com", "port": 443 }],
-      "tls": { "minimum_version": "1.2" },
+      "tls": { "minimum_version": "1.2", "revocation": "offline", "crl": ["${workspace}/ca.crl"], "revocation_required": true },
       "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
       "body_limit_bytes": 8388608,
       "redirects": { "maximum": 5, "cross_host": false }
@@ -87,7 +87,12 @@ directory when the script is read from standard input.
   is an explicit IP literal. Only `https://` URLs are accepted; a plain
   `http://` URL is `invalid_url` before any socket. TLS verification is always
   on, with a 1.2 floor or an explicit 1.3 floor; there is no insecure switch and
-  no proxy. Redirects are followed only to an allowlisted host and port; an
+  no proxy. `tls.revocation` is `"none"` (the default) or `"offline"`;
+  `tls.crl` lists the signed CRL files read at policy load (PEM or DER, inside
+  the read roots, at most 16 MiB), and `tls.revocation_required` makes a
+  missing or expired CRL a failure (the default is soft fail). There is no
+  OCSP and no online fetch; the CRL check never leaves the pinned policy.
+  Redirects are followed only to an allowlisted host and port; an
   HTTPS request is never redirected to HTTP; a cross-host redirect is refused
   unless `redirects.cross_host` is `true`. A policy that allows a host cannot
   also have a non-empty `process.allow`, because an allowed program would
@@ -115,8 +120,10 @@ resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
 and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
 cover a custom CA path. The trust store is process-wide: the variable is read
 at process start and is honored even when it is not in `environment.allow`, so
-keep the launcher environment trusted. Certificate revocation is not checked;
-the chain and hostname are. The process allowlist is checked at each `scripts`
+keep the launcher environment trusted. Certificate revocation is checked only
+when the policy sets `tls.revocation: "offline"`: the signed CRLs are read and
+parsed at policy load, and a revoked leaf or intermediate is `tls_failed`.
+There is no OCSP and no online fetch. The process allowlist is checked at each `scripts`
 launch. An allowed program runs with the filesystem and execution rights of
 the policy, so allow only programs whose own behaviour you accept.
 

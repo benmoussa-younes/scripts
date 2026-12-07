@@ -102,6 +102,8 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
 - `http` is HTTPS-only (TLS 1.2 floor, 1.3 opt-in) and reaches the network only
   under a `--profile` whose `network` object allows the host and port; without
   one every call returns `network_denied`, and a plain `http://` URL is
-  `invalid_url`. See [`docs/http.md`](http.md).
+  `invalid_url`. Certificate revocation is offline only: a policy may name
+  signed CRLs with `network.tls.revocation: "offline"`; there is no OCSP or
+  online fetch. See [`docs/http.md`](http.md).
 - No user generics, inheritance, methods on records, payload-carrying enums or
   exceptions.

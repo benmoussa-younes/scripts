@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -189,6 +190,12 @@ internal static class HttpOperations
         handler.SslOptions.EnabledSslProtocols = policy.NetworkCapability.TlsMinimumVersion == TlsMinimumVersion.Tls13
             ? SslProtocols.Tls13
             : SslProtocols.Tls12 | SslProtocols.Tls13;
+        if (policy.NetworkCapability.RevocationMode == CrlRevocationMode.Offline)
+        {
+            handler.SslOptions.RemoteCertificateValidationCallback =
+                (_, _, chain, errors) => HttpRevocation.Validate(chain, errors, policy.NetworkCapability);
+        }
+
         return handler;
     }
 

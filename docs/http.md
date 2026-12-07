@@ -87,6 +87,13 @@ A run without a profile has no network. With `--profile`, the policy's
   scheme change.
 - There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
   `HTTPS_PROXY` are ignored.
+- Certificate revocation is offline only. `tls.revocation` is `"none"` (the
+  default) or `"offline"`; `tls.crl` lists signed CRL files (PEM or DER,
+  inside the read roots, at most 16 MiB) and `tls.revocation_required` makes a
+  missing or expired CRL a failure. The leaf and each intermediate are checked
+  against the CRL of their issuer; the root is the trust anchor. A revoked
+  certificate is `tls_failed` and the request is not sent. There is no OCSP and
+  no online fetch: a CRL is a policy input, not a second network path.
 
 ## Errors
 
@@ -107,6 +114,6 @@ its headers never enter the audit file. See [`policy.md`](policy.md).
 ## Limits of this release
 
 No proxy, no cookie jar, no automatic decompression, no HTTP/2, no `CONNECT`
-tunnel and no re-resolution of a pinned name. Certificate revocation is not
-checked; the chain and hostname are. A long-running script keeps the addresses
-resolved when its policy loaded.
+tunnel and no re-resolution of a pinned name. Revocation is offline CRL only;
+OCSP and online fetching are not available. A long-running script keeps the
+addresses resolved when its policy loaded.

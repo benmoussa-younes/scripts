@@ -291,4 +291,38 @@ internal static class LocalCertificateAuthority
         var server = serverRequest.Create(authority, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
         return server.CopyWithPrivateKey(serverKey);
     }
+
+    /// <summary>Creates a server certificate and a CRL signed by its CA; the CRL can revoke that server.</summary>
+    public static X509Certificate2 CreateServerCertificateWithCrl(string directory, bool revokeServer, out string authorityPath)
+    {
+        var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
+        var notAfter = notBefore.AddDays(3);
+        using var authorityKey = RSA.Create(2048);
+        var authorityRequest = new CertificateRequest("CN=scripts-e2e-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        authorityRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        authorityRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        using var authority = authorityRequest.CreateSelfSigned(notBefore, notAfter);
+        authorityPath = Path.Combine(directory, "e2e-ca.pem");
+        File.WriteAllText(authorityPath, authority.ExportCertificatePem());
+
+        using var serverKey = RSA.Create(2048);
+        var serverRequest = new CertificateRequest("CN=127.0.0.1", serverKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        serverRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        serverRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        serverRequest.CertificateExtensions.Add(names.Build());
+        var server = serverRequest.Create(authority, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
+        var serverWithKey = server.CopyWithPrivateKey(serverKey);
+
+        var builder = new CertificateRevocationListBuilder();
+        if (revokeServer)
+        {
+            builder.AddEntry(serverWithKey.SerialNumberBytes.ToArray(), DateTimeOffset.UtcNow.AddHours(-1), X509RevocationReason.KeyCompromise);
+        }
+
+        var crl = builder.Build(authority, 1, DateTimeOffset.UtcNow.AddDays(2), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, DateTimeOffset.UtcNow.AddHours(-1));
+        File.WriteAllText(Path.Combine(directory, "ca.crl"), PemEncoding.WriteString("X509 CRL", crl));
+        return serverWithKey;
+    }
 }

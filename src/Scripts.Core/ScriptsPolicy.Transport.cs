@@ -179,6 +179,16 @@ public sealed partial class ScriptsPolicy
         writer.WriteProperty("body_limit_bytes", network.BodyLimitBytes);
         writer.WriteProperty("maximum_redirects", network.MaximumRedirects);
         writer.WriteProperty("cross_host", network.AllowCrossHostRedirects);
+        writer.WriteProperty("revocation", network.RevocationMode == CrlRevocationMode.Offline ? "offline" : "none");
+        writer.WriteProperty("revocation_required", network.RevocationRequired);
+        writer.WriteName("crls");
+        writer.BeginArray();
+        foreach (var crl in network.Crls)
+        {
+            writer.WriteString(Convert.ToBase64String(crl.RawData));
+        }
+
+        writer.EndArray();
         writer.WriteName("allow");
         writer.BeginArray();
         foreach (var pin in network.Pins)
@@ -232,6 +242,28 @@ public sealed partial class ScriptsPolicy
         var tls = string.Equals(network.GetProperty("tls").GetString(), "1.3", StringComparison.Ordinal)
             ? TlsMinimumVersion.Tls13
             : TlsMinimumVersion.Tls12;
+        var revocation = network.TryGetProperty("revocation", out var revocationElement)
+            && string.Equals(revocationElement.GetString(), "offline", StringComparison.Ordinal)
+                ? CrlRevocationMode.Offline
+                : CrlRevocationMode.None;
+        var required = network.TryGetProperty("revocation_required", out var requiredElement)
+            && requiredElement.ValueKind == JsonValueKind.True;
+        var crls = new List<CrlData>();
+        if (network.TryGetProperty("crls", out var crlsElement) && crlsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in crlsElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String
+                    || !CrlData.TryParse(Convert.FromBase64String(item.GetString()!), out var crl, out reason))
+                {
+                    reason = "the inherited policy carries a malformed CRL";
+                    return false;
+                }
+
+                crls.Add(crl);
+            }
+        }
+
         policy = new NetworkPolicy(
             endpoints,
             pins,
@@ -240,7 +272,10 @@ public sealed partial class ScriptsPolicy
             network.GetProperty("total_ms").GetInt64(),
             network.GetProperty("body_limit_bytes").GetInt64(),
             network.GetProperty("maximum_redirects").GetInt32(),
-            network.GetProperty("cross_host").GetBoolean());
+            network.GetProperty("cross_host").GetBoolean(),
+            revocation,
+            crls,
+            required);
         return true;
     }
 
