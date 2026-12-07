@@ -237,12 +237,16 @@ public sealed class SystemCoverageTests
         "assert",
     ];
 
-    /// <summary>The system-scope methods (not global functions): process_result.require_success, pipeline_result.require_success and file_lock.release.</summary>
+    /// <summary>The system-scope methods (not global functions): process_result.require_success, pipeline_result.require_success, file_lock.release and the http_request copy methods.</summary>
     private static readonly string[] SystemMethodNames =
     [
         "process_result.require_success",
         "pipeline_result.require_success",
         "file_lock.release",
+        "http_request.with_header",
+        "http_request.with_headers",
+        "http_request.with_body",
+        "http_request.with_timeout",
     ];
 
     /// <summary>The run_request copy methods (SPEC-STDLIB §7.3, the alternative to the six-argument constructor).</summary>
@@ -269,6 +273,9 @@ public sealed class SystemCoverageTests
         "process.exit_with_code",
         "process.exit_with_message",
         "process.pipeline_to_file_overwrite",
+        "process.run_script", "process.run_script_inherit",
+        "http.new_request", "http.header", "http.request", "http.get", "http.post",
+        "http.put", "http.patch", "http.delete", "http.head", "http.options",
         "time.unix_seconds", "time.monotonic_milliseconds", "time.sleep_milliseconds", "time.to_utc_iso8601", "time.to_local_iso8601", "time.parse_iso8601",
         "random.bytes_hex", "random.bytes_base64", "random.integer_below",
         "crypto.sha384", "crypto.sha512", "crypto.sha3_256", "crypto.sha3_384", "crypto.sha3_512",
@@ -346,7 +353,7 @@ public sealed class SystemCoverageTests
     [Fact]
     public void Catalog_functions_that_touch_the_system_are_all_in_scope()
     {
-        var systemEffects = new[] { "filesystem_read", "filesystem_write", "process", "stdout", "stderr", "system_read" };
+        var systemEffects = new[] { "filesystem_read", "filesystem_write", "process", "network", "stdout", "stderr", "system_read" };
         var inScopeNames = SystemFunctionNames.Concat(StandardModuleNames).ToHashSet(StringComparer.Ordinal);
 
         var uncovered = Scripts.Core.StdlibCatalog.All

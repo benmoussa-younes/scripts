@@ -1,0 +1,11 @@
+match http.get("https://example.com") {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+match http.request(http.new_request("POST", "http://example.com").with_body("x".to_bytes())) {
+    ok(_) => io.write_standard_output_line("unexpected")
+    error(failure) => io.write_standard_output_line(failure.kind)
+}
+let header = http.header("accept", crypto.secret_from_bytes("text/plain".to_bytes()))
+let request = http.new_request("GET", "https://example.com").with_headers([header])
+io.write_standard_output_line("{request.headers.length()}")

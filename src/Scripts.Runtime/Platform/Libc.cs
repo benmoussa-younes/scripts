@@ -401,6 +401,28 @@ internal static partial class Libc
     [LibraryImport(Library, EntryPoint = "fcntl", SetLastError = true)]
     public static partial int FileControl(int fileDescriptor, int command, nint argument);
 
+    /// <summary>F_ADD_SEALS: apply the seal mask to an anonymous memory file (memfd_create(2)).</summary>
+    public const int AddSeals = 1033;
+
+    /// <summary>F_GETFL / F_SETFL / O_APPEND: make the shared audit descriptor append at the kernel.</summary>
+    public const int GetFileStatusFlags = 3;
+    public const int SetFileStatusFlags = 4;
+    public const int AppendFileStatusFlag = 0x400;
+
+    public const uint MemoryFileSealSeal = 1;
+    public const uint MemoryFileSealShrink = 2;
+    public const uint MemoryFileSealGrow = 4;
+    public const uint MemoryFileSealWrite = 8;
+
+    /// <summary>MFD_CLOEXEC: the memory file is closed on exec; the runtime clears it on the inherited dup.</summary>
+    public const uint MemoryFileCloseOnExec = 1;
+
+    /// <summary>MFD_ALLOW_SEALING: F_ADD_SEALS is refused on a memfd created without this flag.</summary>
+    public const uint MemoryFileAllowSealing = 2;
+
+    [LibraryImport(Library, EntryPoint = "memfd_create", SetLastError = true)]
+    public static partial int CreateMemoryFile(ReadOnlySpan<byte> name, uint flags);
+
     /// <summary>flock(2): advisory lock on an open file description; non-blocking requests fail with EWOULDBLOCK.</summary>
     [LibraryImport(Library, EntryPoint = "flock", SetLastError = true)]
     public static partial int Flock(int fileDescriptor, int operation);

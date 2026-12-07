@@ -134,8 +134,8 @@ public static class ScriptTypes
 
     public static bool IsRecordOrErrorName(string name) =>
         name is "process_result" or "pipeline_result" or "path_status" or "file_system_status" or "system_information" or "process_handle"
-            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "cli_option" or "cli_definition"
-            or "aead_sealed" or "kem_sealed" or "error";
+            or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "http_header" or "http_request" or "http_response"
+            or "cli_option" or "cli_definition" or "aead_sealed" or "kem_sealed" or "error";
 
     /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
     public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret" or "cli_arguments" or "temporary_directory";
@@ -200,6 +200,18 @@ public static class BuiltinTypes
             ("working_directory", ScriptTypes.Path), ("environment_overlay", new MapType(ScriptTypes.String, ScriptTypes.String)),
             ("timeout_milliseconds", ScriptTypes.Integer), ("standard_input_file", ScriptTypes.Path),
         ],
+        ["http_header"] = [("name", ScriptTypes.String), ("value", new NamedType("secret"))],
+        ["http_request"] =
+        [
+            ("method", ScriptTypes.String), ("url", ScriptTypes.String),
+            ("headers", new ListType(new NamedType("http_header"))),
+            ("body", new NamedType("bytes")), ("timeout_milliseconds", ScriptTypes.Integer),
+        ],
+        ["http_response"] =
+        [
+            ("status", ScriptTypes.Integer), ("headers", new MapType(ScriptTypes.String, ScriptTypes.String)),
+            ("url", ScriptTypes.String), ("body", new NamedType("bytes")),
+        ],
         ["cli_option"] =
         [
             ("name", ScriptTypes.String), ("kind", ScriptTypes.String), ("required", ScriptTypes.Boolean),
@@ -230,6 +242,11 @@ public static class BuiltinTypes
             "invalid_syntax", "depth_exceeded", "not_encodable",
             // parallel: refused worker bound, transform/visit failure, unspawnable child (no `ParallelError`).
             "invalid_worker_count", "transform_failed", "spawn_failed",
+            // process: a refused launcher or script launcher (card 8).
+            "launcher_refused", "script_launcher_refused",
+            // http: policy/DNS/TLS/redirect/limit and request-shape failures (no `HttpError` type).
+            "network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large",
+            "invalid_url", "invalid_request", "response_failed",
             "other", "end_of_file",
         ],
         ["walk_skip"] = ["permission_denied", "invalid_encoding", "other"],
@@ -237,7 +254,7 @@ public static class BuiltinTypes
     };
 
     public static IReadOnlyList<string> RecordAndErrorTypeNames { get; } =
-        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error"];
+        ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "http_header", "http_request", "http_response", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error"];
 
     /// <summary>Opaque built-in value types with methods but no public fields.</summary>
     public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret", "cli_arguments", "temporary_directory"];
@@ -281,6 +298,9 @@ public static class BuiltinTypes
         ["aead_sealed"] = "sealed bytes of an authenticated encryption: the ciphertext and its 16-byte authentication tag",
         ["kem_sealed"] = "output of a key encapsulation: the ciphertext to send and the shared secret it establishes",
         ["run_request"] = "execution request: program, arguments, standard input (a string or a file), working directory, environment overlay and deadline, for process.run, process.run_inherit, parallel.run_all, process.pipeline and process.pipeline_to_file_overwrite",
+        ["http_header"] = "one HTTP request header: its name and an opaque secret value, redacted by construction",
+        ["http_request"] = "HTTP request: method, URL, headers, body bytes and a per-request total timeout, for http.request",
+        ["http_response"] = "HTTP response: status, headers, the final URL after redirects and the body bytes",
         ["cli_option"] = "command-line argument declaration: name, kind (text, path, integer, enum, boolean), required, allowed values for an enum and whether it is positional",
         ["cli_definition"] = "command-line definition: description, named options and ordered positionals consumed by cli.parse",
         ["cli_arguments"] = "parsed command-line arguments, opaque: read through text, path, integer, has, is_help and help_text",

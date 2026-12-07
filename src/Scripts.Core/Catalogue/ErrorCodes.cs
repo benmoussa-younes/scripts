@@ -190,6 +190,7 @@ public static class ErrorCodes
     public const string Cli0015 = "SCRIPTS-CLI-0015";
     public const string Cli0016 = "SCRIPTS-CLI-0016";
     public const string Cli0017 = "SCRIPTS-CLI-0017";
+    public const string Cli0018 = "SCRIPTS-CLI-0018";
     public const string Lint0001 = "SCRIPTS-LINT-0001";
     public const string Lint0002 = "SCRIPTS-LINT-0002";
     public const string Lint0003 = "SCRIPTS-LINT-0003";
@@ -204,4 +205,5 @@ public static class ErrorCodes
     public const string Lint0012 = "SCRIPTS-LINT-0012";
     public const string Lint0013 = "SCRIPTS-LINT-0013";
     public const string Lint0014 = "SCRIPTS-LINT-0014";
+    public const string Process0001 = "SCRIPTS-PROCESS-0001";
 }

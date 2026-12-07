@@ -1,8 +1,11 @@
 # next — the version-surface update for a release.
 #
-# The program tools/release.scs calls next_surfaces from one version input. It
-# reads the four surfaces, verifies every rewrite before writing, and leaves the
-# git tags alone. The preflight checks stay in release.scs.
+# The program tools/release.scs calls next_surfaces from one version input. The
+# new Debian changelog entry and the new CHANGELOG section are written by hand;
+# next validates them, then updates packaging/debian/control, the CHANGELOG
+# links and README. It never renames a released Debian entry or a released
+# CHANGELOG section, and it leaves the git tags alone. The preflight checks stay
+# in release.scs.
 import "release.scs" as release
 import "versions.scs" as versions
 
@@ -31,17 +34,17 @@ public function is_iso_date(text: string) -> boolean {
     return true
 }
 
-public function update_debian_changelog(text: string, current: string, requested: string) -> result<string, string> {
-    let mutable lines = text.split("\n")
-    if lines.length() == 0 {
-        return error("packaging/debian/changelog: empty file")
+public function previous_debian_version(text: string) -> string {
+    let mutable found = 0
+    for line in text.split("\n") {
+        if line.starts_with("scripts (") {
+            found = found + 1
+            if found == 2 {
+                return release.between(line, "(", ")")
+            }
+        }
     }
-    let marker = "({current})"
-    if not lines[0].contains(marker) {
-        return error("packaging/debian/changelog: first line does not name {current}")
-    }
-    lines[0] = lines[0].replace_first(marker, "({requested})")
-    return ok(lines.join("\n"))
+    return ""
 }
 
 public function update_control(text: string, current: string, requested: string) -> result<string, string> {
@@ -78,10 +81,8 @@ public function update_changelog_markdown(text: string, current: string, request
     let heading = lines[heading_index].trim_whitespace()
     if heading.starts_with("## [Unreleased]") {
         lines[heading_index] = "## [{requested}] - {date}"
-    } else if heading.starts_with("## [{current}]") {
-        lines[heading_index] = "## [{requested}] - {date}"
     } else if not heading.starts_with("## [{requested}]") {
-        return error("CHANGELOG.md: top release heading '{heading}' names neither {current} nor Unreleased")
+        return error("CHANGELOG.md: the top section '{heading}' is a released version; write the new section by hand first (next never renames a released section)")
     }
     let mutable unreleased_index = -1
     for index in range(0, lines.length()) {
@@ -167,29 +168,31 @@ public function next_surfaces(root: path, requested: string, date: string) -> re
     let control = release.read_text(root, "packaging/debian/control")?
     let changelog_markdown = release.read_text(root, "CHANGELOG.md")?
     let readme = release.read_text(root, "README.md")?
-    let current = release.between(release.first_line(changelog), "(", ")")
-    if not versions.is_release_version(current) {
+    let top = release.between(release.first_line(changelog), "(", ")")
+    if not versions.is_release_version(top) {
         return error("packaging/debian/changelog does not name X.Y.Z")
     }
-    if current == requested {
-        let findings = release.metadata_findings(changelog, control, changelog_markdown, readme, requested)
-        if findings.length() > 0 {
-            return error(join_findings(findings))
-        }
-        return ok("{requested} (already current)")
+    let current = previous_debian_version(changelog)
+    if not versions.is_release_version(current) {
+        return error("packaging/debian/changelog: no previous release entry to compare '{requested}' with")
     }
     if release.compare_versions(requested, current) <= 0 {
-        return error("{requested} is not greater than the current {current}")
+        return error("{requested} is not greater than the previous {current}")
     }
-    let new_changelog = update_debian_changelog(changelog, current, requested)?
+    if top != requested {
+        return error("packaging/debian/changelog: the top entry names '{top}', not '{requested}'; write the new entry by hand first (next never renames a released entry)")
+    }
+    let findings = release.metadata_findings(changelog, control, changelog_markdown, readme, requested)
+    if findings.length() == 0 {
+        return ok("{requested} (already current)")
+    }
     let new_control = update_control(control, current, requested)?
     let new_changelog_markdown = update_changelog_markdown(changelog_markdown, current, requested, date)?
     let new_readme = update_readme(readme, current, requested)?
-    let findings = release.metadata_findings(new_changelog, new_control, new_changelog_markdown, new_readme, requested)
-    if findings.length() > 0 {
-        return error(join_findings(findings))
+    let after = release.metadata_findings(changelog, new_control, new_changelog_markdown, new_readme, requested)
+    if after.length() > 0 {
+        return error(join_findings(after))
     }
-    write_surface(root, "packaging/debian/changelog", new_changelog)?
     write_surface(root, "packaging/debian/control", new_control)?
     write_surface(root, "CHANGELOG.md", new_changelog_markdown)?
     write_surface(root, "README.md", new_readme)?

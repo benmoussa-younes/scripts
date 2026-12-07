@@ -25,7 +25,8 @@ kernel cannot enforce it.
     "cpu_seconds": 10,
     "file_size_bytes": 1048576,
     "open_files": 256,
-    "processes": 4096
+    "processes": 4096,
+    "captured_output_bytes": 8388608
   }
 }
 ```
@@ -36,26 +37,88 @@ directory when the script is read from standard input.
 - `filesystem.read` and `filesystem.write` are path roots. A write root must
   not contain a symbolic link. `filesystem.execute` names executable files,
   not directories; the ELF interpreter of each file is granted automatically.
-- `process.allow` names exact canonical executable paths. Every entry must
-  also appear in `filesystem.execute`. A symbolic link is resolved before the
-  allowlist check.
+  The runtime also grants read to the baseline it needs for the loader and
+  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime`,
+  `/etc/passwd`, `/etc/group`, `/etc/nsswitch.conf`, `/etc/ssl/certs`,
+  `/etc/ssl/openssl.cnf` and `/dev/urandom`. The `read` roots add to that set;
+  they cannot remove it.
+- `process.allow` names exact canonical executable paths. It must be the same
+  set as `filesystem.execute`: every allowlist entry must appear in the execute
+  list, and every execute entry must appear in the allowlist. A path granted
+  for execution but absent from the runnable set would let an allowed program
+  execute it (for example `find -exec`); the policy is refused. A symbolic
+  link is resolved before the allowlist check.
+- With a policy, the runtime refuses a program under `/proc`, a basename that
+  is a launcher, an interpreter, the dynamic loader or libc (also when a
+  symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
+  `#!` program (run a `.scs` child with `process.run_script`) and an ELF whose
+  `PT_INTERP` is a launcher. Without a policy the script has ambient authority;
+  the checker still refuses a literal launcher.
+- `process.run_script(request)` runs a `.scs` child with the same binary and
+  the parent policy carried in an inherited descriptor: the child path is
+  resolved against the parent script's directory, must exist, be readable
+  under the policy and end in `.scs`; the child receives the request's
+  arguments, directory, environment and standard input, and its stdout/stderr
+  are captured (`process.run_script_inherit` shares them). A nested chain
+  deeper than 8 is `invalid_argument`, so a self-recursive child cannot
+  exhaust the process limit. The interpreter is runnable only through this
+  call; `process.run` of it stays refused.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
-- `network` must be `false` in this release. The seccomp filter denies socket
-  creation and a set of namespace, mount, process-inspection and io_uring
-  syscalls.
+- `network` is `false` (or missing) when no network is allowed, or an object:
+
+  ```json
+  {
+    "network": {
+      "allow": [{ "host": "api.example.com", "port": 443 }],
+      "tls": { "minimum_version": "1.2" },
+      "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
+      "body_limit_bytes": 8388608,
+      "redirects": { "maximum": 5, "cross_host": false }
+    }
+  }
+  ```
+
+  `network: true` is refused because it names no host; a policy that lists no
+  host allows no host. Every host is resolved once at policy load and pinned;
+  a name that resolves to a loopback, link-local (including the metadata
+  address), private, carrier-grade NAT, unique-local, documentation,
+  multicast or unspecified address refuses the run unless the allowlist entry
+  is an explicit IP literal. Only `https://` URLs are accepted; a plain
+  `http://` URL is `invalid_url` before any socket. TLS verification is always
+  on, with a 1.2 floor or an explicit 1.3 floor; there is no insecure switch and
+  no proxy. Redirects are followed only to an allowlisted host and port; an
+  HTTPS request is never redirected to HTTP; a cross-host redirect is refused
+  unless `redirects.cross_host` is `true`. A policy that allows a host cannot
+  also have a non-empty `process.allow`, because an allowed program would
+  bypass the host check.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
-  start, process allow/deny and environment deny. The file must be writable.
+  start, process allow/deny, environment deny and each HTTP decision
+  (host, port, method and status; never the URL or a header). The file must be
+  writable; keep it outside the script's write roots, because the audit is a
+  log, not a tamper-proof record.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
-  `RLIMIT_NPROC`. `processes` must be at least 1024 and `open_files` at least
-  64 because the runtime itself needs threads and descriptors.
+  `RLIMIT_NPROC`, plus `captured_output_bytes`: the bound on **each** captured
+  stdout/stderr stream of a child (default 8 MiB, from 4096 to 268435456). A
+  child that exceeds it is killed and the call returns `too_large`; the
+  `run_inherit` form streams instead of capturing. `processes` must be at
+  least 1024 and `open_files` at least 64 because the runtime itself needs
+  threads and descriptors.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
-execution restrictions; seccomp covers the network and dangerous syscalls;
-rlimits bound resource use. Landlock is available on Linux 5.13 and newer.
-The process allowlist is checked at each `scripts` launch. An allowed program
-runs with the filesystem and execution rights of the policy, so allow only
-programs whose own behaviour you accept.
+execution restrictions, and — for a network policy — TCP connect rules by
+port (Landlock ABI 4 or later; an older kernel fails closed with
+`SCRIPTS-RUNTIME-0023`). Seccomp always denies the namespace, mount, tracing,
+keyring and io_uring syscalls; when the policy allows network it permits only
+`AF_INET`/`AF_INET6` stream sockets with the TCP protocol. rlimits bound
+resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
+and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
+cover a custom CA path. The trust store is process-wide: the variable is read
+at process start and is honored even when it is not in `environment.allow`, so
+keep the launcher environment trusted. Certificate revocation is not checked;
+the chain and hostname are. The process allowlist is checked at each `scripts`
+launch. An allowed program runs with the filesystem and execution rights of
+the policy, so allow only programs whose own behaviour you accept.
 
 A policy is a security boundary only if the agent cannot edit it. Keep it
 outside the agent's writable roots and run the sandbox as a separate user when

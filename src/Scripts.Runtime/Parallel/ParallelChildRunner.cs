@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 using Scripts.Runtime.Processes;
 
@@ -51,8 +52,9 @@ internal sealed class ParallelChildRunner
                 child.Kill();
             }
 
-            var standardOutput = new BufferingSink(child.Kill);
-            var standardError = new BufferingSink(child.Kill);
+            var capturedOutputLimit = context.Policy?.Limits.CapturedOutputBytes ?? PolicyLimits.Default.CapturedOutputBytes;
+            var standardOutput = new BufferingSink(capturedOutputLimit, child.Kill);
+            var standardError = new BufferingSink(capturedOutputLimit, child.Kill);
             child.StartPumps(standardOutput, standardError);
             if (request.StandardInputFile.Length == 0)
             {

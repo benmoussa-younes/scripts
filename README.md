@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.5.1-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.5.1)
+[![Release](https://img.shields.io/badge/release-0.6.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.6.0)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -13,20 +13,24 @@ no build step for the script.
 
 - **Data is never re-parsed as code.** A program is launched only through an
   explicit request, `process.run(process.request(program, arguments))`, never a
-  shell string, so the injection class of shell scripts disappears.
+  shell string, so the injection class of shell scripts disappears. A launcher
+  basename is refused at check time; a helper runs as a `.scs` child with
+  `process.run_script`.
 - **Static types, explicit failures.** `result<T, E>` and `?` propagate errors;
   the checker rejects a discarded value and an unreachable branch, and warns on
   a binding that is never read and on two paths passed by position.
 - **A typed standard library.** Files, processes, environment, JSON, CSV,
   encoding, cryptography, command-line parsing, regular expressions (the
-  `NonBacktracking` engine) and bounded parallelism, each with typed errors.
+  `NonBacktracking` engine), a typed HTTPS client (TLS 1.2/1.3) and bounded
+  parallelism, each with typed errors.
 - **One binary, no .NET runtime.** The Native AOT executable links against
   libc and libm and uses the system libsodium (Argon2id and XChaCha20) and
   OpenSSL (the .NET cryptography).
 - **A capability profile for untrusted scripts.** `scripts run --profile
-  policy.json` enforces a JSON policy with Landlock filesystem and execution
-  rules, seccomp, rlimits and an environment allowlist; it fails closed when
-  the kernel cannot enforce the policy.
+  policy.json` enforces a JSON policy with Landlock filesystem, execution and
+  TCP port rules, seccomp, rlimits, an environment allowlist and an HTTP
+  host/port allowlist with pinned DNS and a TLS floor; it fails closed when the
+  kernel cannot enforce the policy.
 - **A language description for machines.** `scripts describe --format json` is
   the authoritative reference, for tools and agents as well as humans.
 
@@ -45,7 +49,7 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0 and 0.5.1 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0, 0.5.1 and 0.6.0 have none, and the release workflow
 produces none.
 
 Origin rests on two facts. `v0.3.3` is the first release signed with the
@@ -73,15 +77,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.5.1_amd64.deb
+sudo apt install ./scripts_0.6.0_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.5.1_linux-x64.tar.gz
-sudo install -m 755 scripts-0.5.1/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.6.0_linux-x64.tar.gz
+sudo install -m 755 scripts-0.6.0/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -152,7 +156,7 @@ io.write_standard_output_line(outcome.standard_output)
 
 ## Project status
 
-Scripts 0.5.1 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.6.0 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.

@@ -92,6 +92,20 @@ public static class ScriptsProcess
     public static ScriptsProcessResult RunWithStandardInput(string standardInput, params string[] arguments) =>
         RunWithStandardInput(standardInput, beforeStandardInput: null, arguments);
 
+    /// <summary>Runs the binary with extra environment variables (for a test CA or a proxy marker).</summary>
+    public static ScriptsProcessResult RunWithEnvironment(
+        IReadOnlyDictionary<string, string> environment, params string[] arguments)
+    {
+        var startInfo = CreateStartInfo(arguments);
+        foreach (var (name, value) in environment)
+        {
+            startInfo.Environment[name] = value;
+        }
+
+        using var process = Process.Start(startInfo)!;
+        return Complete(process, standardInput: null);
+    }
+
     /// <summary>
     /// Same as <see cref="RunWithStandardInput(string, string[])"/>, but runs <paramref name="beforeStandardInput"/>
     /// after the child starts and before its standard input is written. The tests use it to prove that a child which

@@ -1,0 +1,84 @@
+using System.Net;
+using System.Security.Authentication;
+
+namespace Scripts.EndToEnd.Tests;
+
+internal static class HttpTestFiles
+{
+    public static LocalHttpServer CreateTlsServer(
+        string workspace,
+        Func<LocalHttpRequest, LocalHttpResponse> handler,
+        SslProtocols protocols = SslProtocols.None)
+    {
+        var certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out _);
+        return new LocalHttpServer(IPAddress.Loopback, handler, certificate, protocols);
+    }
+
+    public static string CopyProgram(string workspace, string source)
+    {
+        var destination = Path.Combine(workspace, Path.GetFileName(source));
+        File.Copy(source, destination);
+        File.SetUnixFileMode(
+            destination,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        return destination;
+    }
+
+    public static ScriptsProcessResult RunProfile(string workspace, string policy, string script)
+    {
+        var authorityPath = Path.Combine(workspace, "e2e-ca.pem");
+        return File.Exists(authorityPath)
+            ? ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script)
+            : ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+    }
+
+    public static string CreateWorkspace() =>
+        Directory.CreateTempSubdirectory("scripts-http-e2e-").FullName;
+
+    public static void DeleteWorkspace(string path) => Directory.Delete(path, recursive: true);
+
+    public static string Write(string workspace, string name, string content)
+    {
+        var path = Path.Combine(workspace, name);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    public static string Allow(string host, int port) => $$"""{"host": "{{host}}", "port": {{port}}}""";
+
+    public static string WritePolicy(
+        string workspace,
+        string allow,
+        int bodyLimit = 8 * 1024 * 1024,
+        int connectMs = 5000,
+        int totalMs = 30000,
+        int redirects = 5,
+        bool crossHost = false,
+        string? audit = null,
+        string? minimumTls = null)
+    {
+        var tls = minimumTls is null ? string.Empty : ",\n    \"tls\": { \"minimum_version\": \"" + minimumTls + "\" }";
+        var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
+        var policy = $$"""
+            {
+              "schema_version": 1,
+              "filesystem": { "read": ["${workspace}"] },
+              "network": {
+                "allow": [{{allow}}],
+                "timeouts": { "connect_ms": {{connectMs}}, "total_ms": {{totalMs}} },
+                "body_limit_bytes": {{bodyLimit}},
+                "redirects": { "maximum": {{redirects}}, "cross_host": {{(crossHost ? "true" : "false")}} }{{tls}}
+              }{{auditLine}}
+            }
+            """;
+        return Write(workspace, "policy.json", policy);
+    }
+}

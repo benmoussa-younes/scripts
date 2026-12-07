@@ -21,6 +21,39 @@ public sealed class CommandLineParserTests
     }
 
     [Fact]
+    public void Run_accepts_the_inherited_policy_and_audit_descriptors()
+    {
+        var command = Assert.IsType<RunCommand>(
+            Accepted("run", "--policy-fd", "3", "--audit-fd", "4", "script.scs", "--profile", "value"));
+
+        Assert.Equal(3, command.PolicyFileDescriptor);
+        Assert.Equal(4, command.AuditFileDescriptor);
+        Assert.Null(command.PolicyPath);
+        Assert.Equal(["--profile", "value"], command.ScriptArguments);
+    }
+
+    [Fact]
+    public void Profile_and_policy_descriptor_are_refused_together()
+    {
+        var diagnostic = Rejected("run", "--profile", "policy.json", "--policy-fd", "3", "script.scs");
+
+        Assert.Equal("SCRIPTS-CLI-0018", diagnostic.Code);
+    }
+
+    [Fact]
+    public void A_policy_descriptor_needs_a_numeric_value()
+    {
+        Assert.Equal("SCRIPTS-CLI-0013", Rejected("run", "--policy-fd", "script.scs").Code);
+        Assert.Equal("SCRIPTS-CLI-0013", Rejected("run", "--audit-fd").Code);
+    }
+
+    [Fact]
+    public void An_inherited_descriptor_is_not_accepted_by_check()
+    {
+        Assert.Equal("SCRIPTS-CLI-0003", Rejected("check", "--audit-fd", "4", "script.scs").Code);
+    }
+
+    [Fact]
     public void No_arguments_is_cli_0001()
     {
         var diagnostic = Rejected();

@@ -11,13 +11,19 @@ or the standard-library catalogue.
 | v0.3.3 | the 0.3 language and library baseline | 1 | n/a | Linux x86-64, glibc 2.34 |
 | v0.4.0 | capability profiles, effect manifests, compact `describe`, brief diagnostics, records/enums/destructuring, `bytes` | 1 | 1 | Linux x86-64, glibc 2.34 |
 | v0.5.1 | `crypto` + `secret`, `cli`, `temporary_directory`, compact errors, dependency SBOM | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
+| v0.6.0 | `http` (HTTPS/TLS 1.2–1.3) + the `network` policy object; the process restriction (breaking) and `process.run_script` | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
 
 ## Source compatibility
 
 - A script that checks with `--deny-warnings` on a release is expected to check
   on the next patch.
-- A minor may add a reserved namespace. 0.5.1 reserves `crypto` and `cli`; a
-  script that used either as a variable must rename it.
+- A minor may add a reserved namespace. 0.5.1 reserves `crypto` and `cli`;
+  0.6.0 reserves `http`. A script that used any of them as a variable must
+  rename it.
+- 0.6.0 is a breaking minor for process execution: a literal launcher,
+  interpreter, loader or libc basename is `SCRIPTS-PROCESS-0001` at check time,
+  `process.allow` must equal `filesystem.execute`, and a helper runs through
+  `process.run_script`; `CHANGELOG.md` carries the short migration.
 - `v0.5.0` was tagged but not released; 0.5.1 is the first published 0.5
   release and fixes the Debian changelog date.
 

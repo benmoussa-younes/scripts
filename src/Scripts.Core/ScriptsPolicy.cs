@@ -1,20 +1,26 @@
+using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Scripts.Core;
 
-public sealed record PolicyLimits(long CpuSeconds, long FileSizeBytes, long OpenFiles, long Processes)
+public sealed record PolicyLimits(long CpuSeconds, long FileSizeBytes, long OpenFiles, long Processes, long CapturedOutputBytes)
 {
-    public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096);
+    public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096, 8 * 1024 * 1024);
 }
 
-public sealed class ScriptsPolicy
+public sealed partial class ScriptsPolicy
 {
+    public const int MaximumRunScriptDepth = 8;
+
+    public int RunScriptDepth { get; private set; }
+
     private static readonly string[] DefaultEnvironment = ["PATH", "HOME", "LANG", "LC_ALL", "TZ"];
     private static readonly string[] TopLevelKeys = ["schema_version", "filesystem", "process", "environment", "network", "limits", "audit"];
     private static readonly string[] FilesystemKeys = ["read", "write", "execute"];
     private static readonly string[] ProcessKeys = ["allow"];
     private static readonly string[] EnvironmentKeys = ["allow"];
-    private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes"];
+    private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes", "captured_output_bytes"];
 
     private readonly HashSet<string> readPaths = new(StringComparer.Ordinal);
     private readonly HashSet<string> writePaths = new(StringComparer.Ordinal);
@@ -30,6 +36,8 @@ public sealed class ScriptsPolicy
 
     public string PolicyPath { get; }
 
+    public string PolicyDigest { get; private set; } = string.Empty;
+
     public string Workspace { get; }
 
     public IReadOnlyCollection<string> ReadPaths => readPaths;
@@ -42,7 +50,10 @@ public sealed class ScriptsPolicy
 
     public IReadOnlySet<string> AllowedEnvironment => allowedEnvironment;
 
-    public bool Network { get; private set; }
+    /// <summary>The parsed <c>network</c> object; <see cref="NetworkPolicy.IsEnabled"/> is false when no host is allowed.</summary>
+    public NetworkPolicy NetworkCapability { get; private set; } = NetworkPolicy.None;
+
+    public bool Network => NetworkCapability.IsEnabled;
 
     public PolicyLimits Limits { get; private set; } = PolicyLimits.Default;
 
@@ -91,7 +102,10 @@ public sealed class ScriptsPolicy
         return false;
     }
 
-    public static bool TryLoad(string policyPath, string workspace, out ScriptsPolicy policy, out string reason)
+    public static bool TryLoad(string policyPath, string workspace, out ScriptsPolicy policy, out string reason) =>
+        TryLoad(policyPath, workspace, Dns.GetHostAddresses, out policy, out reason);
+
+    internal static bool TryLoad(string policyPath, string workspace, Func<string, IPAddress[]> resolver, out ScriptsPolicy policy, out string reason)
     {
         policy = null!;
         reason = string.Empty;
@@ -109,9 +123,11 @@ public sealed class ScriptsPolicy
         }
 
         string text;
+        string digest;
         try
         {
             text = File.ReadAllText(fullPolicyPath);
+            digest = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPolicyPath))).ToLowerInvariant();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -139,12 +155,13 @@ public sealed class ScriptsPolicy
                 return false;
             }
 
-            var result = new ScriptsPolicy(fullPolicyPath, fullWorkspace);
+            var result = new ScriptsPolicy(fullPolicyPath, fullWorkspace) { PolicyDigest = digest };
             var policyDirectory = Path.GetDirectoryName(fullPolicyPath) ?? fullWorkspace;
             if (!result.ReadFilesystem(root, policyDirectory, out reason)
                 || !result.ReadProcess(root, policyDirectory, out reason)
+                || !result.ValidateRunnableSet(out reason)
                 || !result.ReadEnvironment(root, out reason)
-                || !result.ReadNetwork(root, out reason)
+                || !result.ReadNetwork(root, resolver, out reason)
                 || !result.ReadLimits(root, out reason)
                 || !result.ReadAudit(root, policyDirectory, out reason))
             {
@@ -263,6 +280,25 @@ public sealed class ScriptsPolicy
         return true;
     }
 
+    /// <summary>
+    /// The runnable set is the executable set: an execute path outside `process.allow` would let an
+    /// allowed program run a program the policy never enumerated (for example `find -exec`).
+    /// </summary>
+    private bool ValidateRunnableSet(out string reason)
+    {
+        reason = string.Empty;
+        foreach (var path in executePaths)
+        {
+            if (!allowedPrograms.Contains(path))
+            {
+                reason = $"`filesystem.execute` names `{path}` but `process.allow` does not grant it; every executable path must be runnable through the allowlist";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool ReadEnvironment(JsonElement root, out string reason)
     {
         reason = string.Empty;
@@ -309,30 +345,6 @@ public sealed class ScriptsPolicy
         return true;
     }
 
-    private bool ReadNetwork(JsonElement root, out string reason)
-    {
-        reason = string.Empty;
-        if (!root.TryGetProperty("network", out var network))
-        {
-            return true;
-        }
-
-        if (network.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            reason = "`network` must be a boolean";
-            return false;
-        }
-
-        if (network.GetBoolean())
-        {
-            reason = "`network: true` is not implemented in this build; set it to false";
-            return false;
-        }
-
-        Network = false;
-        return true;
-    }
-
     private bool ReadLimits(JsonElement root, out string reason)
     {
         reason = string.Empty;
@@ -357,6 +369,7 @@ public sealed class ScriptsPolicy
         var fileSize = current.FileSizeBytes;
         var openFiles = current.OpenFiles;
         var processCount = current.Processes;
+        var capturedOutput = current.CapturedOutputBytes;
         if (limits.TryGetProperty("cpu_seconds", out var cpu) && !TryReadPositive(cpu, "limits.cpu_seconds", out cpuSeconds, out reason))
         {
             return false;
@@ -374,6 +387,17 @@ public sealed class ScriptsPolicy
 
         if (limits.TryGetProperty("processes", out var processes) && !TryReadPositive(processes, "limits.processes", out processCount, out reason))
         {
+            return false;
+        }
+
+        if (limits.TryGetProperty("captured_output_bytes", out var captured) && !TryReadPositive(captured, "limits.captured_output_bytes", out capturedOutput, out reason))
+        {
+            return false;
+        }
+
+        if (capturedOutput is < 4096 or > Scripts.Core.Limits.MaximumCollectionLength)
+        {
+            reason = $"`limits.captured_output_bytes` must be from 4096 to {Scripts.Core.Limits.MaximumCollectionLength}";
             return false;
         }
 
@@ -395,7 +419,7 @@ public sealed class ScriptsPolicy
             return false;
         }
 
-        Limits = new PolicyLimits(cpuSeconds, fileSize, openFiles, processCount);
+        Limits = new PolicyLimits(cpuSeconds, fileSize, openFiles, processCount, capturedOutput);
         return true;
     }
 

@@ -7,8 +7,9 @@
 # prepare checks the clean tree, HEAD == origin/main, the absent tag (local and
 # remote), the version metadata, the packaging check and the Release key; it
 # then prints the owner's signed-tag and push commands. It never creates, moves
-# or pushes a tag. next rewrites the Debian changelog and control, the README,
-# and the CHANGELOG from one version input.
+# or pushes a tag. next validates the hand-written Debian changelog entry and
+# CHANGELOG section, then updates packaging/debian/control, the CHANGELOG links
+# and README from one version input; it never renames a released entry.
 import "scripts/modules/next.scs" as next
 import "scripts/modules/release.scs" as release
 
@@ -69,9 +70,9 @@ function run_next(root: path, requested: string, date: string) {
         ok(message) => {
             io.write_standard_output_line("release next: PASS ({message})")
             if message.contains("(already current)") {
-                io.write_standard_output_line("  unchanged: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+                io.write_standard_output_line("  unchanged: packaging/debian/changelog (validated), packaging/debian/control, CHANGELOG.md, README.md")
             } else {
-                io.write_standard_output_line("  updated: packaging/debian/changelog, packaging/debian/control, CHANGELOG.md, README.md")
+                io.write_standard_output_line("  updated: packaging/debian/control, CHANGELOG.md, README.md; packaging/debian/changelog is validated, not rewritten")
             }
         }
         error(message) => {

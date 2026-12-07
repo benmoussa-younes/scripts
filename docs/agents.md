@@ -59,7 +59,10 @@ literal.
 let outcome = process.run(process.request("git", ["status", "--short"]))?
 ```
 
-`process.run` never uses a shell. For untrusted or generated scripts, use a
+`process.run` never uses a shell. A literal launcher (`sh`, `env`, `xargs`,
+the loader) is refused at check time; a `#!` program is refused at run time
+under a policy. Run a helper as a `.scs` child with `process.run_script`; the
+child inherits the parent's policy. For untrusted or generated scripts, use a
 capability policy:
 
 ```sh
@@ -96,6 +99,9 @@ For performance regressions, run `tools/scripts/binaries/gate --bench`
 - `let` destructuring is for records only.
 - Module-qualified enum values are supported; module-qualified type
   annotations are not.
-- No network or HTTP client in this release.
+- `http` is HTTPS-only (TLS 1.2 floor, 1.3 opt-in) and reaches the network only
+  under a `--profile` whose `network` object allows the host and port; without
+  one every call returns `network_denied`, and a plain `http://` URL is
+  `invalid_url`. See [`docs/http.md`](http.md).
 - No user generics, inheritance, methods on records, payload-carrying enums or
   exceptions.

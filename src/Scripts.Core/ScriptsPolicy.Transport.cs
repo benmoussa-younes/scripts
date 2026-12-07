@@ -1,0 +1,286 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Scripts.Core.Json;
+
+namespace Scripts.Core;
+
+public sealed partial class ScriptsPolicy
+{
+    /// <summary>
+    /// The resolved policy as the inherited-policy descriptor: absolute paths, the pins and the
+    /// digest. The child reconstructs this object without reading the policy file or resolving DNS.
+    /// </summary>
+    internal byte[] ToTransportBytes(int runScriptDepth)
+    {
+        var writer = new JsonWriter();
+        writer.BeginObject();
+        writer.WriteProperty("schema_version", 1);
+        writer.WriteProperty("workspace", Workspace);
+        writer.WriteProperty("policy_path", PolicyPath);
+        writer.WriteProperty("policy_digest", PolicyDigest);
+        writer.WriteProperty("run_script_depth", runScriptDepth);
+
+        writer.WriteName("filesystem");
+        writer.BeginObject();
+        writer.WriteStringArrayProperty("read", readPaths.Order(StringComparer.Ordinal));
+        writer.WriteStringArrayProperty("write", writePaths.Order(StringComparer.Ordinal));
+        writer.WriteStringArrayProperty("execute", executePaths.Order(StringComparer.Ordinal));
+        writer.EndObject();
+
+        writer.WriteName("process");
+        writer.BeginObject();
+        writer.WriteStringArrayProperty("allow", allowedPrograms.Order(StringComparer.Ordinal));
+        writer.EndObject();
+
+        writer.WriteName("environment");
+        writer.BeginObject();
+        writer.WriteStringArrayProperty("allow", allowedEnvironment.Order(StringComparer.Ordinal));
+        writer.EndObject();
+
+        writer.WriteName("network");
+        if (NetworkCapability.IsEnabled)
+        {
+            WriteNetwork(writer, NetworkCapability);
+        }
+        else
+        {
+            writer.WriteNull();
+        }
+
+        writer.WriteName("audit");
+        if (AuditPath is null)
+        {
+            writer.WriteNull();
+        }
+        else
+        {
+            writer.WriteString(AuditPath);
+        }
+
+        writer.WriteName("limits");
+        writer.BeginObject();
+        writer.WriteProperty("cpu_seconds", Limits.CpuSeconds);
+        writer.WriteProperty("file_size_bytes", Limits.FileSizeBytes);
+        writer.WriteProperty("open_files", Limits.OpenFiles);
+        writer.WriteProperty("processes", Limits.Processes);
+        writer.WriteProperty("captured_output_bytes", Limits.CapturedOutputBytes);
+        writer.EndObject();
+
+        writer.EndObject();
+        return Encoding.UTF8.GetBytes(writer.ToString());
+    }
+
+    /// <summary>The policy of an inherited descriptor; no file read, no DNS and no placeholder expansion.</summary>
+    internal static ScriptsPolicy? FromTransport(ReadOnlySpan<byte> payload, out string reason)
+    {
+        reason = string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(payload.ToArray());
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                reason = "the inherited policy root must be an object";
+                return null;
+            }
+
+            if (!root.TryGetProperty("schema_version", out var version)
+                || !version.TryGetInt32(out var number)
+                || number != 1)
+            {
+                reason = "the inherited policy schema_version must be 1";
+                return null;
+            }
+
+            if (!TryReadText(root, "workspace", out var workspace)
+                || !TryReadText(root, "policy_path", out var policyPath)
+                || !TryReadText(root, "policy_digest", out var digest))
+            {
+                reason = "the inherited policy is missing its workspace, path or digest";
+                return null;
+            }
+
+            var policy = new ScriptsPolicy(policyPath, workspace) { PolicyDigest = digest };
+            if (root.TryGetProperty("run_script_depth", out var depth) && depth.TryGetInt32(out var depthValue))
+            {
+                policy.RunScriptDepth = Math.Clamp(depthValue, 0, MaximumRunScriptDepth);
+            }
+            if (root.TryGetProperty("filesystem", out var filesystem))
+            {
+                if (!ReadStringSet(filesystem, "read", policy.readPaths, out reason)
+                    || !ReadStringSet(filesystem, "write", policy.writePaths, out reason)
+                    || !ReadStringSet(filesystem, "execute", policy.executePaths, out reason))
+                {
+                    return null;
+                }
+            }
+
+            if (root.TryGetProperty("process", out var process)
+                && !ReadStringSet(process, "allow", policy.allowedPrograms, out reason))
+            {
+                return null;
+            }
+
+            if (root.TryGetProperty("environment", out var environment)
+                && !ReadStringSet(environment, "allow", policy.allowedEnvironment, out reason))
+            {
+                return null;
+            }
+
+            if (root.TryGetProperty("network", out var network) && network.ValueKind != JsonValueKind.Null)
+            {
+                if (!TryReadNetwork(network, out var networkPolicy, out reason))
+                {
+                    return null;
+                }
+
+                policy.NetworkCapability = networkPolicy;
+            }
+
+            if (root.TryGetProperty("audit", out var audit) && audit.ValueKind == JsonValueKind.String)
+            {
+                policy.AuditPath = audit.GetString();
+            }
+
+            if (root.TryGetProperty("limits", out var limits))
+            {
+                var capturedOutput = limits.TryGetProperty("captured_output_bytes", out var captured)
+                    ? captured.GetInt64()
+                    : PolicyLimits.Default.CapturedOutputBytes;
+                policy.Limits = new PolicyLimits(
+                    limits.GetProperty("cpu_seconds").GetInt64(),
+                    limits.GetProperty("file_size_bytes").GetInt64(),
+                    limits.GetProperty("open_files").GetInt64(),
+                    limits.GetProperty("processes").GetInt64(),
+                    capturedOutput);
+            }
+
+            return policy;
+        }
+        catch (JsonException exception)
+        {
+            reason = $"invalid inherited policy: {exception.Message}";
+            return null;
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            reason = $"invalid inherited policy: {exception.Message}";
+            return null;
+        }
+    }
+
+    private static void WriteNetwork(JsonWriter writer, NetworkPolicy network)
+    {
+        writer.BeginObject();
+        writer.WriteProperty("tls", network.TlsMinimumVersion == TlsMinimumVersion.Tls13 ? "1.3" : "1.2");
+        writer.WriteProperty("connect_ms", network.ConnectTimeoutMilliseconds);
+        writer.WriteProperty("total_ms", network.TotalTimeoutMilliseconds);
+        writer.WriteProperty("body_limit_bytes", network.BodyLimitBytes);
+        writer.WriteProperty("maximum_redirects", network.MaximumRedirects);
+        writer.WriteProperty("cross_host", network.AllowCrossHostRedirects);
+        writer.WriteName("allow");
+        writer.BeginArray();
+        foreach (var pin in network.Pins)
+        {
+            writer.BeginObject();
+            writer.WriteProperty("host", pin.Endpoint.Host);
+            writer.WriteProperty("port", pin.Endpoint.Port);
+            writer.WriteProperty("literal", pin.IsLiteral);
+            writer.WriteName("addresses");
+            writer.BeginArray();
+            foreach (var address in pin.Addresses)
+            {
+                writer.WriteString(address.ToString());
+            }
+
+            writer.EndArray();
+            writer.EndObject();
+        }
+
+        writer.EndArray();
+        writer.EndObject();
+    }
+
+    private static bool TryReadNetwork(JsonElement network, out NetworkPolicy policy, out string reason)
+    {
+        policy = NetworkPolicy.None;
+        reason = string.Empty;
+        var endpoints = new List<NetworkEndpoint>();
+        var pins = new List<NetworkPin>();
+        if (network.TryGetProperty("allow", out var allow) && allow.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in allow.EnumerateArray())
+            {
+                var endpoint = new NetworkEndpoint(item.GetProperty("host").GetString()!, item.GetProperty("port").GetInt32());
+                var addresses = new List<IPAddress>();
+                foreach (var address in item.GetProperty("addresses").EnumerateArray())
+                {
+                    addresses.Add(IPAddress.Parse(address.GetString()!));
+                }
+
+                endpoints.Add(endpoint);
+                pins.Add(new NetworkPin(endpoint, addresses, item.GetProperty("literal").GetBoolean()));
+            }
+        }
+
+        if (endpoints.Count == 0)
+        {
+            return true;
+        }
+
+        var tls = string.Equals(network.GetProperty("tls").GetString(), "1.3", StringComparison.Ordinal)
+            ? TlsMinimumVersion.Tls13
+            : TlsMinimumVersion.Tls12;
+        policy = new NetworkPolicy(
+            endpoints,
+            pins,
+            tls,
+            network.GetProperty("connect_ms").GetInt64(),
+            network.GetProperty("total_ms").GetInt64(),
+            network.GetProperty("body_limit_bytes").GetInt64(),
+            network.GetProperty("maximum_redirects").GetInt32(),
+            network.GetProperty("cross_host").GetBoolean());
+        return true;
+    }
+
+    private static bool TryReadText(JsonElement root, string name, out string value)
+    {
+        value = string.Empty;
+        if (!root.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = element.GetString()!;
+        return true;
+    }
+
+    private static bool ReadStringSet(JsonElement parent, string name, HashSet<string> destination, out string reason)
+    {
+        reason = string.Empty;
+        if (!parent.TryGetProperty(name, out var values))
+        {
+            return true;
+        }
+
+        if (values.ValueKind != JsonValueKind.Array)
+        {
+            reason = $"the inherited policy `{name}` must be an array";
+            return false;
+        }
+
+        foreach (var item in values.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                reason = $"the inherited policy `{name}` must contain strings";
+                return false;
+            }
+
+            destination.Add(item.GetString()!);
+        }
+
+        return true;
+    }
+}

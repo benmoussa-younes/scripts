@@ -172,7 +172,8 @@ public sealed class FuzzTests
                 Assert.True(
                     diagnostic.Code.StartsWith("SCRIPTS-TYPE-", StringComparison.Ordinal)
                     || diagnostic.Code.StartsWith("SCRIPTS-MODULE-", StringComparison.Ordinal)
-                    || diagnostic.Code.StartsWith("SCRIPTS-LINT-", StringComparison.Ordinal),
+                    || diagnostic.Code.StartsWith("SCRIPTS-LINT-", StringComparison.Ordinal)
+                    || diagnostic.Code.StartsWith("SCRIPTS-PROCESS-", StringComparison.Ordinal),
                     $"iteration {iteration}: {diagnostic.Code} is not a semantic code");
                 Assert.NotNull(diagnostic.File);
                 Assert.True(diagnostic.Span.Start >= 0 && diagnostic.Span.End >= diagnostic.Span.Start && diagnostic.Span.End <= diagnostic.File.Text.Length, $"iteration {iteration}: bad span of {diagnostic.Code}");

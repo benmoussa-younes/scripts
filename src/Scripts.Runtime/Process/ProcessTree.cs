@@ -71,6 +71,10 @@ internal static class ProcessTree
         {
             // /proc went away; there is nothing to signal.
         }
+        catch (UnauthorizedAccessException)
+        {
+            // Landlock can deny /proc to a policy run: the process group is the fallback.
+        }
 
         return childrenByParent;
     }

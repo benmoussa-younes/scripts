@@ -5,6 +5,72 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- `http`: a typed HTTPS client (HTTP/1.1 over TLS 1.2/1.3) — `http.new_request`,
+  `http.header`, `http.request`, `http.get`, `http.post`, `http.put`,
+  `http.patch`, `http.delete`, `http.head`, `http.options` and the
+  `http_request` copy methods, with the `http_request`, `http_header` and
+  `http_response` records and nine `http_error` kinds. Only `https://` URLs
+  are accepted; a plain `http://` URL is `invalid_url`. A non-2xx status is
+  `ok` with the status in the response; 301, 302, 303, 307 and 308 with a
+  `Location` are the redirects. A run without a profile, or a host and port
+  outside the policy, is `network_denied` before any socket is opened.
+- The `network` policy object (schema 1): an exact host/port allowlist, DNS
+  pinned at policy load with non-public address refusal, a TLS 1.2 floor with
+  1.3 opt-in, connect and total timeouts, a response body bound, redirects with
+  cross-host off by default, and no proxy. Landlock TCP port rules (ABI 4) and
+  a split seccomp filter enforce the kernel layer.
+- `process.run_script` and `process.run_script_inherit`: a `.scs` child run by
+  the same binary with the parent's validated policy carried in an inherited
+  descriptor — no policy file re-read, no DNS, `${workspace}` pinned, captured
+  or inherited streams, and an inherited audit descriptor.
+- The launch guard: under a policy, a program under `/proc`, a launcher, the
+  dynamic loader, libc, a shebang program or an ELF with a launcher
+  `PT_INTERP` is refused; the `process` error kinds `launcher_refused` and
+  `script_launcher_refused`.
+- The `process` error category and `SCRIPTS-PROCESS-0001`; the CLI
+  `SCRIPTS-CLI-0018` when `--profile` and the internal inherited-policy
+  descriptor are combined.
+- `release.scs next` refuses to rename a released Debian changelog entry or a
+  released CHANGELOG section; the operator writes the new entries by hand.
+
+### Changed
+
+- **Breaking:** a literal launcher, interpreter, loader or libc basename in
+  `process.run`, `process.spawn`, `process.run_inherit`, the pipeline stages or
+  `parallel.run_all` is now the `SCRIPTS-PROCESS-0001` error at check time;
+  `SCRIPTS-LINT-0001` is retired. Migration: call the program directly, run a
+  helper as a `.scs` child with `process.run_script`, use
+  `run_request.with_environment` instead of `env`, and `list.map` instead of
+  `xargs`.
+- **Breaking:** `process.allow` and `filesystem.execute` must be the same set;
+  an execute path outside the runnable set refuses the policy, closing
+  `find -exec` and `sed -e` escapes.
+- The `http` namespace is reserved.
+- The HTTP client is HTTPS-only; there is no proxy, cookie jar, automatic
+  decompression, HTTP/2, `CONNECT` tunnel or certificate revocation check.
+
+### Fixed
+
+- The HTTP client refuses an HTTPS-to-HTTP redirect, a script-set `Host`
+  header and a header value with a control character other than a horizontal
+  tab. The `Host` and framing headers stay under the client's control.
+- The process launch guard refuses a hard link to a known launcher or the
+  running scripts binary, so an interpreter cannot hide behind a harmless
+  basename; a legitimate program with multiple hard links is allowed.
+- Captured child stdout/stderr is bounded by `limits.captured_output_bytes`
+  (default 8 MiB per stream); a child that exceeds it is killed and the call
+  returns `too_large`. A `run_script` chain is capped at 8; a deeper call is
+  `invalid_argument`. Both close the OOM and process-exhaustion paths.
+
+### Deferred
+
+- `scripts run --dry-run` and the arm64/musl builds are not in 0.6.0; the
+  0.5.0 note that named them for this release is superseded.
+
 ## [0.5.1] - 2026-12-06
 
 ### Fixed
@@ -310,7 +376,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/benmoussa-younes/scripts/compare/v0.3.3...v0.4.0

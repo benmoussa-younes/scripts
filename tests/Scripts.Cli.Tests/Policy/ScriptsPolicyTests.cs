@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Scripts.Core;
 
 namespace Scripts.Cli.Tests.Policy;
@@ -105,6 +107,21 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Policy_with_execute_outside_process_allow_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "filesystem": { "execute": ["/usr/bin/echo"] } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("process.allow", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
     public void Policy_with_too_few_processes_is_refused_before_the_runtime_breaks()
     {
         var path = WritePolicy("""{ "schema_version": 1, "limits": { "processes": 64 } }""");
@@ -116,6 +133,43 @@ public sealed class ScriptsPolicyTests
         finally
         {
             DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void A_captured_output_limit_is_read_and_bounded()
+    {
+        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4096 } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
+            Assert.Equal(4096, policy.Limits.CapturedOutputBytes);
+        }
+        finally
+        {
+            DeletePolicy(valid);
+        }
+
+        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4095 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
+            Assert.Contains("4096", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooSmall);
+        }
+
+        var tooLarge = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 268435457 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooLarge, "/tmp", out _, out var reason));
+            Assert.Contains("268435456", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooLarge);
         }
     }
 
@@ -137,4 +191,344 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(path);
         }
     }
+
+    [Fact]
+    public void Network_object_parses_allow_tls_timeouts_body_and_redirects()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 1,
+              "network": {
+                "allow": [
+                  { "host": "API.Example.COM.", "port": 443 },
+                  { "host": "127.0.0.1", "port": 8080 },
+                  { "host": "[::1]", "port": 8443 },
+                  { "host": "api.example.com", "port": 443 }
+                ],
+                "tls": { "minimum_version": "1.3" },
+                "timeouts": { "connect_ms": 1500, "total_ms": 9000 },
+                "body_limit_bytes": 1048576,
+                "redirects": { "maximum": 2, "cross_host": true }
+              }
+            }
+            """);
+        try
+        {
+            Assert.True(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse("1.1.1.1")], out var policy, out var reason),
+                reason);
+            Assert.True(policy.Network);
+            Assert.True(policy.NetworkCapability.IsEnabled);
+            Assert.Equal(
+                new[]
+                {
+                    new NetworkEndpoint("api.example.com", 443),
+                    new NetworkEndpoint("127.0.0.1", 8080),
+                    new NetworkEndpoint("::1", 8443),
+                },
+                policy.NetworkCapability.Allow);
+            Assert.Equal([443, 8080, 8443], policy.NetworkCapability.AllowedPorts);
+            Assert.Equal(TlsMinimumVersion.Tls13, policy.NetworkCapability.TlsMinimumVersion);
+            Assert.Equal(1500, policy.NetworkCapability.ConnectTimeoutMilliseconds);
+            Assert.Equal(9000, policy.NetworkCapability.TotalTimeoutMilliseconds);
+            Assert.Equal(1048576, policy.NetworkCapability.BodyLimitBytes);
+            Assert.Equal(2, policy.NetworkCapability.MaximumRedirects);
+            Assert.True(policy.NetworkCapability.AllowCrossHostRedirects);
+            Assert.NotNull(policy.NetworkCapability.FindEndpoint("api.example.com", 443));
+            Assert.Null(policy.NetworkCapability.FindEndpoint("api.example.com", 80));
+            var dnsPin = policy.NetworkCapability.FindPin("api.example.com", 443);
+            Assert.NotNull(dnsPin);
+            Assert.False(dnsPin.IsLiteral);
+            Assert.Equal([IPAddress.Parse("1.1.1.1")], dnsPin.Addresses);
+            var literalPin = policy.NetworkCapability.FindPin("127.0.0.1", 8080);
+            Assert.NotNull(literalPin);
+            Assert.True(literalPin.IsLiteral);
+            Assert.Equal([IPAddress.Loopback], literalPin.Addresses);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_false_missing_and_empty_allow_all_deny()
+    {
+        var policies = new[]
+        {
+            """{ "schema_version": 1, "network": false }""",
+            """{ "schema_version": 1 }""",
+            """{ "schema_version": 1, "network": {} }""",
+            """{ "schema_version": 1, "network": { "allow": [] } }""",
+        };
+        foreach (var text in policies)
+        {
+            var path = WritePolicy(text);
+            try
+            {
+                Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+                Assert.False(policy.Network);
+                Assert.False(policy.NetworkCapability.IsEnabled);
+                Assert.Empty(policy.NetworkCapability.AllowedPorts);
+            }
+            finally
+            {
+                DeletePolicy(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void Network_allow_with_process_allow_is_refused()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 1,
+              "filesystem": { "execute": ["/usr/bin/echo"] },
+              "process": { "allow": ["/usr/bin/echo"] },
+              "network": { "allow": [{ "host": "example.com", "port": 443 }] }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("process.allow", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_proxy_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "proxy": "http://127.0.0.1:3128" } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("network.proxy", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_allow_entry_refuses_a_url_and_an_out_of_range_port()
+    {
+        foreach (var allow in new[]
+        {
+            """[{ "host": "https://example.com", "port": 443 }]""",
+            """[{ "host": "example.com", "port": 0 }]""",
+            """[{ "host": "example.com", "port": 65536 }]""",
+            """[{ "host": "example.com" }]""",
+        })
+        {
+            var path = WritePolicy($$"""{ "schema_version": 1, "network": { "allow": {{allow}} } }""");
+            try
+            {
+                Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out _), allow);
+            }
+            finally
+            {
+                DeletePolicy(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void Network_tls_below_12_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "tls": { "minimum_version": "1.1" } } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("minimum_version", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_zero_redirects_is_allowed_and_timeouts_must_be_positive()
+    {
+        var zero = WritePolicy("""{ "schema_version": 1, "network": { "redirects": { "maximum": 0 } } }""");
+        var timeout = WritePolicy("""{ "schema_version": 1, "network": { "timeouts": { "connect_ms": 0 } } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(zero, "/tmp", out var policy, out var reason), reason);
+            Assert.Equal(0, policy.NetworkCapability.MaximumRedirects);
+            Assert.False(ScriptsPolicy.TryLoad(timeout, "/tmp", out _, out var timeoutReason));
+            Assert.Contains("connect_ms", timeoutReason);
+        }
+        finally
+        {
+            DeletePolicy(zero);
+            DeletePolicy(timeout);
+        }
+    }
+
+    [Fact]
+    public void Network_body_limit_above_the_bytes_maximum_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "body_limit_bytes": 268435457 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("body_limit_bytes", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_unknown_key_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "unexpected": true } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("unknown key", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("169.254.169.254")]
+    [InlineData("10.0.0.1")]
+    [InlineData("172.16.0.1")]
+    [InlineData("192.168.0.1")]
+    [InlineData("::1")]
+    [InlineData("fe80::1")]
+    [InlineData("fd00::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("224.0.0.1")]
+    [InlineData("0.0.0.0")]
+    [InlineData("2001:db8::1")]
+    public void Network_resolution_to_a_non_public_address_is_refused(string address)
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse(address)], out _, out var reason),
+                address);
+            Assert.Contains("not a public address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_resolution_to_nothing_is_refused()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", _ => [], out _, out var reason));
+            Assert.Contains("resolves to no address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_mixed_public_and_private_resolution_is_refused_as_a_whole()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("10.0.0.1")], out _, out var reason));
+            Assert.Contains("not a public address", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_public_resolution_pins_every_address_and_normalizes_the_host()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            var requested = string.Empty;
+            Assert.True(
+                ScriptsPolicy.TryLoad(
+                    path,
+                    "/tmp",
+                    host =>
+                    {
+                        requested = host;
+                        return [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("2606:4700:4700::1111")];
+                    },
+                    out var policy,
+                    out var reason),
+                reason);
+            Assert.Equal("example.com", requested);
+            var pin = policy.NetworkCapability.FindPin("example.com", 443);
+            Assert.NotNull(pin);
+            Assert.False(pin.IsLiteral);
+            Assert.Equal([IPAddress.Parse("1.1.1.1"), IPAddress.Parse("2606:4700:4700::1111")], pin.Addresses);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_explicit_literal_skips_resolution_and_is_pinned()
+    {
+        var path = WriteNetworkPolicy("127.0.0.1", 8080);
+        try
+        {
+            Assert.True(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => throw new InvalidOperationException("the resolver must not run"), out var policy, out var reason),
+                reason);
+            var pin = policy.NetworkCapability.FindPin("127.0.0.1", 8080);
+            Assert.NotNull(pin);
+            Assert.True(pin.IsLiteral);
+            Assert.Equal([IPAddress.Loopback], pin.Addresses);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_unresolvable_host_is_refused()
+    {
+        var path = WriteNetworkPolicy();
+        try
+        {
+            Assert.False(
+                ScriptsPolicy.TryLoad(path, "/tmp", _ => throw new SocketException((int)SocketError.HostNotFound), out _, out var reason));
+            Assert.Contains("cannot resolve", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    private static string WriteNetworkPolicy(string host = "example.com", int port = 443) =>
+        WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [{ "host": "{{host}}", "port": {{port}} }] } }""");
 }

@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using Scripts.Runtime.Stdlib;
 
 [assembly: InternalsVisibleTo("Scripts.Runtime.Tests")]
+[assembly: InternalsVisibleTo("Scripts.App")]
+[assembly: InternalsVisibleTo("scripts")]
 
 namespace Scripts.Runtime;
 
@@ -16,6 +18,7 @@ internal static class SystemStdlib
         TemporaryDirectoryFunctions.Register(table);
         SystemFileSystemEntriesFunctions.Register(table);
         SystemProcessFunctions.Register(table);
+        HttpFunctions.Register(table);
         SystemInformationFunctions.Register(table);
         TimeFunctions.Register(table);
         StandardModuleFunctions.Register(table);

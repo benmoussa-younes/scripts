@@ -17,6 +17,8 @@ public static class CommandLineParser
     private const string NameOption = "--name";
     private const string DenyWarningsOption = "--deny-warnings";
     private const string ProfileOption = "--profile";
+    private const string PolicyDescriptorOption = "--policy-fd";
+    private const string AuditDescriptorOption = "--audit-fd";
     private const string EffectsOption = "--effects";
     private const string FormatOption = "--format";
     private const string CheckOption = "--check";
@@ -25,7 +27,8 @@ public static class CommandLineParser
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
 
-    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption];
+    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption, PolicyDescriptorOption, AuditDescriptorOption];
+    private static readonly string[] DocumentedRunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption];
     private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption, CompactOption];
     private static readonly string[] ExplainOptions = [JsonOutOption];
 
@@ -58,6 +61,8 @@ public static class CommandLineParser
         var seenOptions = new HashSet<string>(StringComparer.Ordinal);
         string? scriptPath = null;
         string? policyPath = null;
+        int? policyFileDescriptor = null;
+        int? auditFileDescriptor = null;
         var nextPosition = 1;
         while (nextPosition < commandLineArguments.Count && scriptPath is null)
         {
@@ -94,6 +99,40 @@ public static class CommandLineParser
 
                 policyPath = commandLineArguments[nextPosition++];
             }
+            else if (token == PolicyDescriptorOption && acceptedOptions.Contains(PolicyDescriptorOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                if (nextPosition == commandLineArguments.Count
+                    || !int.TryParse(commandLineArguments[nextPosition], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var descriptor)
+                    || descriptor < 0)
+                {
+                    return Reject(ErrorCodes.Cli0013, ("option", token));
+                }
+
+                policyFileDescriptor = descriptor;
+                nextPosition++;
+            }
+            else if (token == AuditDescriptorOption && acceptedOptions.Contains(AuditDescriptorOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                if (nextPosition == commandLineArguments.Count
+                    || !int.TryParse(commandLineArguments[nextPosition], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var descriptor)
+                    || descriptor < 0)
+                {
+                    return Reject(ErrorCodes.Cli0013, ("option", token));
+                }
+
+                auditFileDescriptor = descriptor;
+                nextPosition++;
+            }
             else if (token.StartsWith('-'))
             {
                 if (!acceptedOptions.Contains(token))
@@ -127,6 +166,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0017);
         }
 
+        if (policyPath is not null && policyFileDescriptor is not null)
+        {
+            return Reject(ErrorCodes.Cli0018);
+        }
+
         if (scriptPath is null)
         {
             return Reject(ErrorCodes.Cli0005, ("command", commandName));
@@ -142,7 +186,7 @@ public static class CommandLineParser
 
         if (commandName == "run")
         {
-            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, trailingArguments);
+            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, policyFileDescriptor, auditFileDescriptor, trailingArguments);
         }
 
         if (trailingArguments.Count > 0)
@@ -175,18 +219,25 @@ public static class CommandLineParser
         string scriptPath,
         bool standardInput,
         string? policyPath,
+        int? policyFileDescriptor,
+        int? auditFileDescriptor,
         List<string> trailingArguments)
     {
-        foreach (var trailingArgument in trailingArguments)
+        // An inherited-policy child has no options after the script: its arguments are script
+        // arguments verbatim, including a literal --profile, which cannot change the inherited policy.
+        if (policyFileDescriptor is null && auditFileDescriptor is null)
         {
-            if (trailingArgument == EndOfOptions)
+            foreach (var trailingArgument in trailingArguments)
             {
-                break;
-            }
+                if (trailingArgument == EndOfOptions)
+                {
+                    break;
+                }
 
-            if (RunOptions.Contains(trailingArgument))
-            {
-                return RejectOptionAfterScript(trailingArgument, "run", scriptPath);
+                if (RunOptions.Contains(trailingArgument))
+                {
+                    return RejectOptionAfterScript(trailingArgument, "run", scriptPath);
+                }
             }
         }
 
@@ -199,7 +250,9 @@ public static class CommandLineParser
             seenOptions.Contains(NoWarningsOption),
             policyPath,
             seenOptions.Contains(BriefOption),
-            seenOptions.Contains(CompactOption)));
+            seenOptions.Contains(CompactOption),
+            policyFileDescriptor,
+            auditFileDescriptor));
     }
 
     /// <summary>
@@ -329,12 +382,15 @@ public static class CommandLineParser
             ? Reject(ErrorCodes.Cli0007, ("argument", commandLineArguments[1]))
             : Accept(command);
 
-    private static CommandLineRejected RejectUnacceptedOption(string option, string commandName, string[] acceptedOptions) =>
-        Reject(
+    private static CommandLineRejected RejectUnacceptedOption(string option, string commandName, string[] acceptedOptions)
+    {
+        var listed = commandName == "run" ? DocumentedRunOptions : acceptedOptions;
+        return Reject(
             ErrorCodes.Cli0003,
             ("option", option),
             ("command", commandName),
-            ("accepted", acceptedOptions.Length == 0 ? "none" : string.Join(", ", acceptedOptions)));
+            ("accepted", listed.Length == 0 ? "none" : string.Join(", ", listed)));
+    }
 
     private static CommandLineRejected RejectOptionAfterScript(string option, string commandName, string scriptPath) =>
         Reject(ErrorCodes.Cli0004, ("option", option), ("command", commandName), ("script", scriptPath));

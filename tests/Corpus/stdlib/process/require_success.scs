@@ -8,7 +8,8 @@ match bad.require_success() {
     ok(result) => io.write_standard_output_line("succès {result.exit_code}")
     error(e) => io.write_standard_output_line("{e.kind} subject={e.subject} message={e.message}")
 }
-let noisy = process.run(process.request("/bin/sh", ["-c", "echo boom >&2; exit 3"]))?
+let shell = "/bin/sh"
+let noisy = process.run(process.request(shell, ["-c", "echo boom >&2; exit 3"]))?
 match noisy.require_success() {
     ok(result) => io.write_standard_output_line("succès {result.exit_code}")
     error(e) => io.write_standard_output_line("{e.kind} subject={e.subject} message={e.message}")

@@ -1,0 +1,57 @@
+namespace Scripts.Runtime.Http;
+
+/// <summary>One request header: its name and the opaque secret that holds its value.</summary>
+internal sealed record HttpRequestHeader(string Name, SecretValue Value);
+
+/// <summary>The flattened <c>http_request</c> record read by the client.</summary>
+internal sealed record HttpRequestData(
+    string Method,
+    string Url,
+    IReadOnlyList<HttpRequestHeader> Headers,
+    BytesValue Body,
+    long TimeoutMilliseconds)
+{
+    public static HttpRequestData FromRecord(RecordValue request)
+    {
+        var headers = new List<HttpRequestHeader>();
+        foreach (var item in ((ListValue)request.Get("headers")).Items)
+        {
+            var header = (RecordValue)item;
+            headers.Add(new HttpRequestHeader(header.GetText("name"), (SecretValue)header.Get("value")));
+        }
+
+        return new HttpRequestData(
+            request.GetText("method"),
+            request.GetText("url"),
+            headers,
+            (BytesValue)request.Get("body"),
+            request.GetInteger("timeout_milliseconds"));
+    }
+}
+
+/// <summary>The HTTP token and header-value checks applied before a request is built.</summary>
+internal static class HttpHeaderValidation
+{
+    private const string TokenPunctuation = "!#$%&'*+-.^_`|~";
+
+    private static readonly HashSet<string> Forbidden = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "proxy-connection",
+        "upgrade",
+        "expect",
+        "host",
+    };
+
+    public static bool IsToken(string text) =>
+        text.Length is > 0 and <= 256
+        && text.All(character => char.IsAsciiLetterOrDigit(character) || TokenPunctuation.Contains(character, StringComparison.Ordinal));
+
+    public static bool IsValidValue(string text) =>
+        text.All(character => character == '\t' || (character >= 0x20 && character <= 0x7e));
+
+    /// <summary>Framing and the Host header stay under the client's control; a script cannot set them.</summary>
+    public static bool IsForbidden(string name) => Forbidden.Contains(name);
+}
