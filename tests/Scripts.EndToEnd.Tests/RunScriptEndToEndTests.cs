@@ -690,15 +690,4 @@ public sealed class RunScriptEndToEndTests
         return Write(workspace, "policy.json", policy);
     }
 
-    private static string CopyProgram(string workspace, string source)
-    {
-        var destination = Path.Combine(workspace, Path.GetFileName(source));
-        File.Copy(source, destination);
-        File.SetUnixFileMode(
-            destination,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        return destination;
-    }
 }

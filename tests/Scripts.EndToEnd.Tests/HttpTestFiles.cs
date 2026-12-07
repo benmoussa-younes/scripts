@@ -14,6 +14,18 @@ internal static class HttpTestFiles
         return new LocalHttpServer(IPAddress.Loopback, handler, certificate, protocols);
     }
 
+    public static string CopyProgram(string workspace, string source)
+    {
+        var destination = Path.Combine(workspace, Path.GetFileName(source));
+        File.Copy(source, destination);
+        File.SetUnixFileMode(
+            destination,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        return destination;
+    }
+
     public static ScriptsProcessResult RunProfile(string workspace, string policy, string script)
     {
         var authorityPath = Path.Combine(workspace, "e2e-ca.pem");

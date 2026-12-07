@@ -61,18 +61,18 @@ public sealed class PolicyEndToEndTests
         return path;
     }
 
-    private static string WritePolicy(string workspace, string execute = "/usr/bin/echo", string? audit = null)
+    private static string WritePolicy(string workspace, string? execute = null, string? audit = null)
     {
+        var executeLine = execute is null ? string.Empty : ",\n    \"execute\": [\"" + execute + "\"]";
+        var processLine = execute is null ? string.Empty : ",\n  \"process\": { \"allow\": [\"" + execute + "\"] }";
         var auditLine = audit is null ? string.Empty : $",\n  \"audit\": \"{audit}\"";
         var policy = $$"""
             {
               "schema_version": 1,
               "filesystem": {
                 "read": ["${workspace}"],
-                "write": ["${workspace}/out"],
-                "execute": ["{{execute}}"]
-              },
-              "process": { "allow": ["{{execute}}"] },
+                "write": ["${workspace}/out"]{{executeLine}}
+              }{{processLine}},
               "environment": { "allow": ["PATH", "HOME", "LANG"] },
               "network": false,
               "limits": { "cpu_seconds": 30, "file_size_bytes": 1048576, "open_files": 256, "processes": 4096 }{{auditLine}}
@@ -91,13 +91,14 @@ public sealed class PolicyEndToEndTests
         {
             Write(workspace, "input.txt", "hello\n");
             var audit = Path.Combine(workspace, "audit.jsonl");
-            var policy = WritePolicy(workspace, audit: audit);
+            var echo = HttpTestFiles.CopyProgram(workspace, "/usr/bin/echo");
+            var policy = WritePolicy(workspace, execute: echo, audit: audit);
             var script = Write(workspace, "script.scs", """
                 let text = filesystem.read_file(p"{{workspace}}/input.txt")?
                 filesystem.write_file_overwrite(text, p"{{workspace}}/out/result.txt")?
-                let outcome = process.run(process.request("echo", ["ok"]))?
+                let outcome = process.run(process.request("{{echo}}", ["ok"]))?
                 io.write_standard_output_line(outcome.standard_output.trim_whitespace())
-                """.Replace("{{workspace}}", workspace));
+                """.Replace("{{workspace}}", workspace).Replace("{{echo}}", echo));
 
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
@@ -147,12 +148,13 @@ public sealed class PolicyEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
+            var id = HttpTestFiles.CopyProgram(workspace, "/usr/bin/id");
             var policy = WritePolicy(workspace);
             var script = Write(workspace, "program.scs", """
-                let program = "id"
+                let program = "{{id}}"
                 let outcome = process.run(process.request(program, ["-un"]))?
                 io.write_standard_output_line(outcome.standard_output)
-                """);
+                """.Replace("{{id}}", id));
 
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
@@ -308,13 +310,14 @@ public sealed class PolicyEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WritePolicy(workspace, execute: "/usr/bin/printenv");
+            var printenv = HttpTestFiles.CopyProgram(workspace, "/usr/bin/printenv");
+            var policy = WritePolicy(workspace, execute: printenv);
             var script = Write(workspace, "child-env.scs", """
-                let home = process.run(process.request("printenv", ["HOME"]))?
-                let user = process.run(process.request("printenv", ["USER"]))?
+                let home = process.run(process.request("{{printenv}}", ["HOME"]))?
+                let user = process.run(process.request("{{printenv}}", ["USER"]))?
                 io.write_standard_output_line("home={home.standard_output.trim_whitespace().length()}")
                 io.write_standard_output_line("user={user.standard_output.trim_whitespace().length()}")
-                """);
+                """.Replace("{{printenv}}", printenv));
 
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
