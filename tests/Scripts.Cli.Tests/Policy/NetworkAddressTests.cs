@@ -35,6 +35,10 @@ public sealed class NetworkAddressTests
     [InlineData("2001:10::1")]
     [InlineData("2001:20::1")]
     [InlineData("2002:7f00:1::1")]
+    [InlineData("2001:1::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:30::1")]
+    [InlineData("2001:4:112::1")]
     [InlineData("2002:c0a8:1::1")]
     [InlineData("3fff::1")]
     public void Non_public_addresses_are_refused(string text) =>

@@ -110,18 +110,14 @@ public static class NetworkAddress
 
         if (bytes[0] == 0x20 && bytes[1] == 0x01)
         {
-            // Teredo (2001::/32), ORCHIDv2 (2001:20::/28), ORCHID (2001:10::/28)
-            // and the documentation prefix (2001:db8::/32).
-            if (bytes[2] == 0x00 && bytes[3] == 0x00)
+            // 2001::/23 is the IETF protocol-assignment block: Teredo, ORCHID,
+            // benchmarking, AS112 and the other special-purpose anycasts.
+            if (bytes[2] < 0x02)
             {
                 return false;
             }
 
-            if (bytes[2] == 0x00 && (bytes[3] & 0xf0) is 0x10 or 0x20)
-            {
-                return false;
-            }
-
+            // 2001:db8::/32 is documentation.
             if (bytes[2] == 0x0d && bytes[3] == 0xb8)
             {
                 return false;
