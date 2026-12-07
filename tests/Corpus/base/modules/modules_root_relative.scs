@@ -1,0 +1,3 @@
+import "sub/child.scs" as child
+io.write_standard_output_line("shared={child.SHARED}")
+io.write_standard_output_line("local={child.LOCAL}")

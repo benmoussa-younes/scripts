@@ -4,7 +4,7 @@
 # packaging/verify-release.sh and .github/workflows/release.yml. The tag check
 # runs only when HEAD is exactly a tag. The workflow and checker checks are form
 # only: the gate cannot run a release.
-import "versions.scs" as versions
+import "./versions.scs" as versions
 
 function first_line(text: string) -> string {
     return text.split("\n")[0].trim_whitespace()

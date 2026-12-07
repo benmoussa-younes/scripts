@@ -1,0 +1,4 @@
+import "shared.scs" as shared
+import "./local.scs" as local
+public let SHARED = shared.SHARED
+public let LOCAL = local.LOCAL

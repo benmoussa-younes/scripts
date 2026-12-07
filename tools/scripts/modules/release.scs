@@ -4,8 +4,8 @@
 # the rewrites so the gate's fixture tests exercise the same code. It reads the
 # version surfaces, the Debian metadata, the Release key and the git state. It
 # never creates, moves or pushes a tag.
-import "packaging.scs" as packaging
-import "versions.scs" as versions
+import "./packaging.scs" as packaging
+import "./versions.scs" as versions
 
 public let RELEASE_KEY_FINGERPRINT = "5E8FE6CD18C9BAA30D41DA83E732797757001785"
 public let RELEASE_KEY_LABEL = "Release"
