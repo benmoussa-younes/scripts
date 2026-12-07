@@ -310,7 +310,7 @@ public static class BuiltinTypes
         ["kem_sealed"] = "output of a key encapsulation: the ciphertext to send and the shared secret it establishes",
         ["run_request"] = "execution request: program, arguments, standard input (a string or a file), working directory, environment overlay and deadline, for process.run, process.run_inherit, parallel.run_all, process.pipeline and process.pipeline_to_file_overwrite",
         ["http_header"] = "one HTTP request header: its name and an opaque secret value, redacted by construction",
-        ["http_request"] = "HTTP request: method, URL, headers, body bytes and a per-request total timeout, for http.request",
+        ["http_request"] = "HTTP request: method, URL, headers, body bytes, a per-request total timeout and whether automatic decompression is on, for http.request",
         ["http_response"] = "HTTP response: status, headers, the final URL after redirects and the body bytes",
         ["cli_option"] = "command-line argument declaration: name, kind (text, path, integer, enum, boolean), required, allowed values for an enum and whether it is positional",
         ["cli_definition"] = "command-line definition: description, named options and ordered positionals consumed by cli.parse",
