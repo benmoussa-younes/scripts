@@ -1,0 +1,3 @@
+stdout:
+a=10 b=20 c=30
+exit: 0
