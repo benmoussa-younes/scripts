@@ -14,6 +14,7 @@ internal sealed class CookieJar
     private readonly int maximum;
     private readonly int maximumBytes;
     private readonly List<CookieEntry> cookies = [];
+    private readonly object gate = new();
     private long sequence;
 
     public CookieJar(CookieSettings settings)
@@ -24,6 +25,14 @@ internal sealed class CookieJar
 
     /// <summary>Builds one Cookie header for the URL from the live cookies; false when none match.</summary>
     public bool TryBuildHeader(HttpUrl url, out string header)
+    {
+        lock (gate)
+        {
+            return TryBuildHeaderCore(url, out header);
+        }
+    }
+
+    private bool TryBuildHeaderCore(HttpUrl url, out string header)
     {
         PurgeExpired(DateTimeOffset.UtcNow);
         var path = RequestPath(url);
@@ -68,6 +77,14 @@ internal sealed class CookieJar
     /// <summary>Parses every Set-Cookie field of a response; a malformed cookie is ignored.</summary>
     public void Store(HttpUrl url, HttpResponseHeaders headers)
     {
+        lock (gate)
+        {
+            StoreHeadersCore(url, headers);
+        }
+    }
+
+    private void StoreHeadersCore(HttpUrl url, HttpResponseHeaders headers)
+    {
         if (!headers.TryGetValues("Set-Cookie", out var values))
         {
             return;
@@ -77,7 +94,7 @@ internal sealed class CookieJar
         {
             foreach (var value in values)
             {
-                Store(url, value);
+                StoreCore(url, value);
             }
         }
         catch (InvalidOperationException)
@@ -87,6 +104,14 @@ internal sealed class CookieJar
     }
 
     public void Store(HttpUrl url, string setCookie)
+    {
+        lock (gate)
+        {
+            StoreCore(url, setCookie);
+        }
+    }
+
+    private void StoreCore(HttpUrl url, string setCookie)
     {
         if (!TryParse(url, setCookie, out var parsed))
         {

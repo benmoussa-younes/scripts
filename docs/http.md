@@ -87,7 +87,9 @@ A run without a profile has no network. With `--profile`, the policy's
   followed only if its host and port are allowlisted; an HTTPS request is
   never redirected to HTTP; a host change is refused unless `cross_host` is
   `true`, and a header carrying a `secret` is dropped on a host, port or
-  scheme change.
+  scheme change. A body-preserving redirect (307/308, or a non-POST 301/302)
+  that changes origin is `redirect_refused`; a body-dropping redirect also
+  drops its content headers.
 - There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
   `HTTPS_PROXY` are ignored.
 - Certificate revocation is offline only. `tls.revocation` is `"none"` (the
@@ -118,9 +120,11 @@ and never persists cookies to disk.
   `Secure`; `SameSite=None` requires `Secure`. `HttpOnly` is kept in the jar
   but has no script-facing API; it does not change sending. A malformed field
   is ignored, not a request failure.
-- Path matching follows RFC 6265. `Max-Age=0` or an expiry in the past deletes
-  the cookie; a session cookie lives until the process exits. The jar evicts
-  the least recently used cookie when the count or byte bound is reached.
+- An explicit `Path` matches per RFC 6265; an absent `Path` defaults to `/`
+  (the documented deviation), so a cookie set under `/deep` without a `Path`
+  is also sent to `/other`. `Max-Age=0` or an expiry in the past deletes the
+  cookie; a session cookie lives until the process exits. The jar evicts the
+  least recently used cookie when the count or byte bound is reached.
 - The client builds one `Cookie` header from the jar for the current origin and
   path. A script-supplied `Cookie` header is `invalid_request` when the jar is
   on; it is allowed when the jar is off. The two are never merged.

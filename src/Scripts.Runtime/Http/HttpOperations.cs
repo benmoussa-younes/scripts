@@ -173,10 +173,24 @@ internal static class HttpOperations
                         currentHeaders = [];
                     }
 
-                    if (status == 303 || (status is 301 or 302 && string.Equals(currentMethod, "POST", StringComparison.Ordinal)))
+                    var redirectDropsBody = status == 303
+                        || (status is 301 or 302 && string.Equals(currentMethod, "POST", StringComparison.Ordinal));
+                    if (originChanged && currentBody.Length > 0 && !redirectDropsBody)
+                    {
+                        throw RefuseRedirect(
+                            context,
+                            next,
+                            currentMethod,
+                            "a body-bearing redirect cannot change origin");
+                    }
+
+                    if (redirectDropsBody)
                     {
                         currentMethod = "GET";
                         currentBody = [];
+                        currentHeaders = currentHeaders
+                            .Where(header => !IsContentHeader(header.Name))
+                            .ToArray();
                     }
 
                     currentUrl = next;
@@ -482,4 +496,10 @@ internal static class HttpOperations
     }
 
     private static bool IsRedirect(int status) => status is 301 or 302 or 303 or 307 or 308;
+
+    private static bool IsContentHeader(string name) =>
+        string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "Content-Encoding", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "Content-Language", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "Content-Location", StringComparison.OrdinalIgnoreCase);
 }
