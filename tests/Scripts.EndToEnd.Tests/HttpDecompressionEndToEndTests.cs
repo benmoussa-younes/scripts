@@ -341,6 +341,74 @@ public sealed class HttpDecompressionEndToEndTests
     }
 
     [Fact]
+    public void A_malformed_content_encoding_is_response_failed()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            _ => new LocalHttpResponse(200, [("Content-Encoding", "gzip,")], Encoding.UTF8.GetBytes("payload")));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "malformed-encoding.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("response_failed\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Head_and_not_modified_with_a_content_encoding_keep_their_empty_body()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path == "/head-encoded"
+                ? new LocalHttpResponse(200, [("Content-Encoding", "gzip")], Compress("", "gzip"))
+                : new LocalHttpResponse(304, [("Content-Encoding", "gzip")], Array.Empty<byte>()));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "head-encoded.scs", $$"""
+                match http.head("https://127.0.0.1:{{server.Port}}/head-encoded") {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line("{response.body.length()}")
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/not-modified-encoded") {
+                    ok(response) => {
+                        io.write_standard_output_line("{response.status}")
+                        io.write_standard_output_line("{response.body.length()}")
+                    }
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("200\n0\n304\n0\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void A_single_enabled_encoding_is_the_only_one_negotiated()
     {
         var workspace = CreateWorkspace();

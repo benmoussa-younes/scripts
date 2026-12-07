@@ -582,6 +582,64 @@ public sealed class HttpCookieEndToEndTests
     }
 
     [Fact]
+    public void A_run_script_child_starts_with_an_empty_cookie_jar()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path == "/set-cookie"
+                ? LocalHttpResponse.Text(200, "set", ("Set-Cookie", "session=alpha; Path=/"))
+                : LocalHttpResponse.Text(200, "echo"));
+        try
+        {
+            var policy = Write(workspace, "policy.json", $$"""
+                {
+                  "schema_version": 1,
+                  "filesystem": { "read": ["${workspace}"], "write": [], "execute": [] },
+                  "process": { "allow": [] },
+                  "environment": { "allow": ["PATH", "HOME", "LANG", "SSL_CERT_FILE"] },
+                  "network": {
+                    "allow": [{ "host": "127.0.0.1", "port": {{server.Port}} }],
+                    "cookies": { "maximum": 8, "maximum_bytes": 4096 }
+                  }
+                }
+                """);
+            Write(workspace, "cookie-child.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/echo") {
+                    ok(response) => io.write_standard_output_line(response.body.to_string()?)
+                    error(failure) => io.write_standard_output_line("child error {failure.kind}")
+                }
+                """);
+            var script = Write(workspace, "cookie-parent.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/set-cookie") {
+                    ok(_) => io.write_standard_output_line("set")
+                    error(failure) => io.write_standard_output_line("parent error {failure.kind}")
+                }
+                match http.get("https://127.0.0.1:{{server.Port}}/echo") {
+                    ok(_) => io.write_standard_output_line("parent")
+                    error(failure) => io.write_standard_output_line("parent error {failure.kind}")
+                }
+                match process.run_script(process.request("cookie-child.scs", [])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
+                    error(failure) => io.write_standard_output_line("run error {failure.kind}")
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("set\nparent\necho\n", result.StandardOutput);
+            Assert.False(server.Requests[0].Headers.ContainsKey("Cookie"));
+            Assert.Equal("session=alpha", server.Requests[1].Headers["Cookie"]);
+            Assert.False(server.Requests[2].Headers.ContainsKey("Cookie"));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void The_audit_records_no_cookie_name_or_value()
     {
         var workspace = CreateWorkspace();
