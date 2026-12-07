@@ -141,6 +141,41 @@ public sealed class PolicyEndToEndTests
     }
 
     [Fact]
+    public void A_multi_hardlink_allowed_program_is_refused_when_the_policy_has_a_write_root()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var bin = Directory.CreateDirectory(Path.Combine(workspace, "bin")).FullName;
+            var tool = Path.Combine(bin, "tool");
+            File.Copy("/usr/bin/echo", tool);
+            var alias = Path.Combine(workspace, "out", "alias");
+            using (var process = System.Diagnostics.Process.Start("ln", [tool, alias])!)
+            {
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            var policy = WritePolicy(workspace, execute: tool);
+            var script = Write(workspace, "hardlink.scs", $$"""
+                match process.run(process.request("{{tool}}", ["hello"])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("launcher_refused\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void Policy_denies_a_program_outside_the_allowlist()
     {
         SkipWithoutLandlock();

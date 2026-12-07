@@ -517,7 +517,7 @@ internal static class ProcessOperations
         {
             try
             {
-                ProcessLaunchGuard.Validate(program, resolvedPath);
+                ProcessLaunchGuard.Validate(program, resolvedPath, policy.WritePaths.Count > 0);
             }
             catch (ProcessFailureException failure)
             {

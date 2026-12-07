@@ -49,7 +49,9 @@ directory when the script is read from standard input.
   execute it (for example `find -exec`); the policy is refused. A symbolic
   link is resolved before the allowlist check. An execute path inside a
   `filesystem.write` root refuses the policy: the script could overwrite the
-  allowed program and run the new content under the same path.
+  allowed program and run the new content under the same path. A multi-hardlink
+  allowed program is refused at launch when the policy has a write root, for
+  the same reason.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
   symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a

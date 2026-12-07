@@ -37,6 +37,32 @@ public sealed class ProcessLaunchGuardTests
     }
 
     [Fact]
+    public void A_multi_link_program_is_refused_when_a_write_root_exists()
+    {
+        var directory = CreateScratch("scripts-hardlink-write-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "source");
+            File.Copy("/usr/bin/echo", source);
+            var link = Path.Combine(directory.FullName, "tool");
+            using (var process = Process.Start("ln", [source, link])!)
+            {
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+            }
+
+            var failure = Assert.Throws<ProcessFailureException>(() => ProcessLaunchGuard.Validate(link, link, refuseMultiLink: true));
+
+            Assert.Equal(ProcessErrorKinds.LauncherRefused, failure.Kind);
+            Assert.Contains("multiple hard links", failure.Reason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_program_that_is_a_hard_link_to_the_running_binary_is_refused()
     {
         var directory = CreateScratch("scripts-hardlink-guard-");

@@ -102,7 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `invalid_argument`. Both close the OOM and process-exhaustion paths.
 - A policy whose `filesystem.execute` path is inside a `filesystem.write` root
   is refused: the script could replace the allowed program with another
-  executable under the same path.
+  executable under the same path. A multi-hardlink allowed program is refused
+  at launch when the policy has a write root, because a writable alias could
+  replace its content.
 - Argon2id hash and verify are capped at 64 MiB and 10 iterations; verify also
   bounds the PHC parallelism at 4 lanes. A larger stored value is
   `invalid_format` instead of an unbounded allocation.

@@ -21,7 +21,7 @@ internal static class ProcessLaunchGuard
         "/lib/ld.so",
     ];
 
-    public static void Validate(string program, string resolvedPath)
+    public static void Validate(string program, string resolvedPath, bool refuseMultiLink = false)
     {
         var canonicalPath = ResolveFinalPath(resolvedPath);
         if (IsProcPath(resolvedPath) || IsProcPath(canonicalPath))
@@ -41,12 +41,21 @@ internal static class ProcessLaunchGuard
         var probePath = canonicalPath ?? resolvedPath;
         if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(probePath), followLinks: true, out var status) == 0
             && status.IsRegularFile
-            && status.LinkCount > 1
-            && IsHardLinkToRefusedProgram(status))
+            && status.LinkCount > 1)
         {
-            throw ProcessFailureException.LauncherRefused(
-                program,
-                "the program is a hard link to a launcher or the running scripts binary");
+            if (IsHardLinkToRefusedProgram(status))
+            {
+                throw ProcessFailureException.LauncherRefused(
+                    program,
+                    "the program is a hard link to a launcher or the running scripts binary");
+            }
+
+            if (refuseMultiLink)
+            {
+                throw ProcessFailureException.LauncherRefused(
+                    program,
+                    "the program has multiple hard links and the policy has a write root; a writable alias could replace its content");
+            }
         }
         if (ProcessFileProbe.TryReadShebang(probePath, out var shebang))
         {
