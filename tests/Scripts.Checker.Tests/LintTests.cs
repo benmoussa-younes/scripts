@@ -66,7 +66,7 @@ public sealed class LintTests
     public void An_interpolated_program_with_a_literal_basename_is_not_flagged()
     {
         var result = Checking.AssertClean(
-            "let dir = \"/tmp\"\nlet outcome = process.run(process.request(\"{dir}/sextant-vault\", []))?\nio.write_standard_output_line(outcome.standard_output)");
+            "let dir = \"/tmp\"\nlet outcome = process.run(process.request(\"{dir}/example-tool\", []))?\nio.write_standard_output_line(outcome.standard_output)");
         Assert.Empty(result.Warnings);
     }
 
@@ -115,7 +115,7 @@ public sealed class LintTests
     public void A_mixed_file_flags_only_the_undecidable_program()
     {
         Checking.AssertMarkedWarnings(
-            "let dir = \"/tmp\"\nlet _known = process.request(\"{dir}/sextant-vault\", [])\nlet program = \"ls\"\nlet _unknown = process.request(‸program, [])",
+            "let dir = \"/tmp\"\nlet _known = process.request(\"{dir}/example-tool\", [])\nlet program = \"ls\"\nlet _unknown = process.request(‸program, [])",
             "SCRIPTS-LINT-0004");
     }
 
