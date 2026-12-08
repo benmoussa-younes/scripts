@@ -223,6 +223,25 @@ public sealed class ScriptsPolicyTests
         }
     }
 
+    [Theory]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("LD_AUDIT")]
+    [InlineData("GCONV_PATH")]
+    public void Policy_refuses_a_loader_environment_variable(string name)
+    {
+        var path = WritePolicy($$"""{ "schema_version": 1, "environment": { "allow": ["{{name}}"] } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains(name, reason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
     [Fact]
     public void Network_object_parses_allow_tls_timeouts_body_and_redirects()
     {

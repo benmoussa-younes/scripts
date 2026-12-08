@@ -58,6 +58,14 @@ public sealed partial class ScriptsPolicy
 
     public PolicyLimits Limits { get; private set; } = PolicyLimits.Default;
 
+    private static readonly IReadOnlySet<string> LoaderEnvironmentVariables = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "LD_PRELOAD",
+        "LD_LIBRARY_PATH",
+        "LD_AUDIT",
+        "GCONV_PATH",
+    };
+
     public string? AuditPath { get; private set; }
 
     public bool AllowsProgram(string resolvedPath) =>
@@ -344,6 +352,12 @@ public sealed partial class ScriptsPolicy
                     if (name.Length == 0 || name.Contains('=') || name.Contains('\0'))
                     {
                         reason = $"invalid environment variable name `{name}`";
+                        return false;
+                    }
+
+                    if (LoaderEnvironmentVariables.Contains(name))
+                    {
+                        reason = $"environment variable `{name}` can inject native code and is refused";
                         return false;
                     }
 
