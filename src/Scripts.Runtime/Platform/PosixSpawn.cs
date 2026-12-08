@@ -20,7 +20,8 @@ internal sealed record SpawnSpec(
     bool OwnProcessGroup,
     int InputFileDescriptor = -1,
     int PolicyFileDescriptor = -1,
-    int AuditFileDescriptor = -1);
+    int AuditFileDescriptor = -1,
+    int RequestFileDescriptor = -1);
 
 /// <summary>A successfully started child: its pid and the parent ends of the redirected streams (null when inherited).</summary>
 internal sealed class SpawnedChild(int processIdentifier, StreamWriter? standardInput, Stream? standardOutput, Stream? standardError)
@@ -193,14 +194,28 @@ internal static unsafe partial class PosixSpawn
                 }
             }
 
+            if (spec.RequestFileDescriptor >= 0)
+            {
+                var requestError = Libc.SpawnFileActionsAddDuplicate(
+                    fileActions,
+                    spec.RequestFileDescriptor,
+                    SandboxProtocol.ChildRequestFileDescriptor);
+                if (requestError != 0)
+                {
+                    return requestError;
+                }
+            }
+
             // The child inherits no descriptor of scripts beyond its stdio (and, for process.run_script,
             // the inherited policy and audit). This runs after the dup2 actions so the duplicated
             // descriptors survive; glibc 2.34 provides addclosefrom_np.
-            var closeFrom = spec.AuditFileDescriptor >= 0
-                ? Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor + 1
-                : spec.PolicyFileDescriptor >= 0
-                    ? Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor + 1
-                    : 3;
+            var closeFrom = spec.RequestFileDescriptor >= 0
+                ? SandboxProtocol.ChildRequestFileDescriptor + 1
+                : spec.AuditFileDescriptor >= 0
+                    ? Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor + 1
+                    : spec.PolicyFileDescriptor >= 0
+                        ? Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor + 1
+                        : 3;
             var closeFromError = Libc.SpawnFileActionsAddCloseFrom(fileActions, closeFrom);
             if (closeFromError != 0)
             {

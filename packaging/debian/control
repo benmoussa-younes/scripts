@@ -3,7 +3,7 @@ Version: 0.6.0
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libc6 (>= 2.34), libsodium23, libssl3 | libssl3t64
+Depends: libc6 (>= 2.34), libsodium23, libssl3 | libssl3t64, util-linux
 Maintainer: Younes BENMOUSSA <younes.benmoussa@pm.me>
 Homepage: https://github.com/benmoussa-younes/scripts
 Description: typed scripting language with a native interpreter

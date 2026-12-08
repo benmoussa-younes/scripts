@@ -398,6 +398,20 @@ internal static partial class Libc
     [LibraryImport(Library, EntryPoint = "pipe2", SetLastError = true)]
     public static partial int CreatePipe(Span<int> fileDescriptors, int flags);
 
+    // --- F17: the sandbox broker thread and the namespace launcher --------------------------------
+
+    public const int CloneNewUser = 0x10000000;
+    public const int CloneNewPid = 0x20000000;
+    public const int AddressFamilyUnix = 1;
+    public const int SocketStream = 1;
+    public const int SocketCloseOnExec = 0x80000;
+
+    [LibraryImport(Library, EntryPoint = "unshare", SetLastError = true)]
+    public static partial int Unshare(int flags);
+
+    [LibraryImport(Library, EntryPoint = "socketpair", SetLastError = true)]
+    public static partial int CreateSocketPair(int domain, int type, int protocol, Span<int> fileDescriptors);
+
     [LibraryImport(Library, EntryPoint = "fcntl", SetLastError = true)]
     public static partial int FileControl(int fileDescriptor, int command, nint argument);
 

@@ -87,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `http` namespace is reserved.
 - The HTTP client is HTTPS-only; there is no proxy, HTTP/2 or `CONNECT`
   tunnel.
+- Policy child launches use the util-linux `unshare` helper to create the
+  per-child user + PID namespace. A host without it fails a policy launch
+  closed; the `.deb` depends on `util-linux`.
 
 ### Fixed
 
@@ -111,6 +114,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A body-preserving redirect that changes origin is `redirect_refused`; a
   redirect that drops the body also drops its content headers, and the cookie
   jar is serialized for parallel workers.
+- **F17:** under a policy, every child runs in a per-child user + PID
+  namespace. A `setpgid` or double-fork descendant no longer outlives the
+  direct child: namespace PID 1 exits with the target and the kernel kills the
+  namespace. `run_inherit`, `run`, `spawn`, pipelines and `run_script` all use
+  the boundary.
 
 ### Deferred
 

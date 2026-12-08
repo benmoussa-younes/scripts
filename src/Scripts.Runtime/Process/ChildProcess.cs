@@ -20,6 +20,7 @@ internal sealed class ChildProcess : IDisposable
     private OutputPump? standardOutputPump;
     private readonly object disposalGate = new();
     private readonly int processGroup;
+    private readonly bool sandboxLaunch;
     private int exitCode;
     private int waitError;
     private int released;
@@ -27,11 +28,12 @@ internal sealed class ChildProcess : IDisposable
     private bool pumpsStarted;
     private bool noPumpsExpected;
 
-    private ChildProcess(SpawnedChild spawned, string program, ChildProcessTable table, int processGroup)
+    private ChildProcess(SpawnedChild spawned, string program, ChildProcessTable table, int processGroup, bool sandboxLaunch)
     {
         this.table = table;
         this.program = program;
         this.processGroup = processGroup;
+        this.sandboxLaunch = sandboxLaunch;
         ProcessIdentifier = spawned.ProcessIdentifier;
         standardInput = spawned.StandardInput;
         standardOutput = spawned.StandardOutput;
@@ -57,7 +59,7 @@ internal sealed class ChildProcess : IDisposable
     /// group is created by the spawn attributes before <c>exec</c> (P8d), so <c>killpg</c> is atomic; it is false for
     /// process.run_inherit, which shares scripts's terminal and therefore must keep scripts's process group.
     /// </summary>
-    public static ChildProcess Start(SpawnSpec spec, ChildProcessTable table, bool ownProcessGroup)
+    public static ChildProcess Start(SpawnSpec spec, ChildProcessTable table, bool ownProcessGroup, bool sandboxLaunch = false)
     {
         var errno = PosixSpawn.TryLaunch(spec, out var spawned);
         if (errno != 0)
@@ -69,7 +71,8 @@ internal sealed class ChildProcess : IDisposable
             spawned!,
             spec.Program,
             table,
-            ownProcessGroup ? spawned!.ProcessIdentifier : 0);
+            ownProcessGroup ? spawned!.ProcessIdentifier : 0,
+            sandboxLaunch);
         table.Register(child);
         new Thread(child.WaitForExit) { IsBackground = true, Name = "scripts-child-exit" }.Start();
         return child;
@@ -310,6 +313,19 @@ internal sealed class ChildProcess : IDisposable
 
     private int SignalTerminationCore(int signalNumber)
     {
+        if (sandboxLaunch)
+        {
+            // The namespace launcher owns the target; a signal to the launcher makes it kill namespace PID 1,
+            // and the kernel kills every descendant. /proc is unavailable under Landlock, so no tree walk.
+            if (Libc.Kill(ProcessIdentifier, signalNumber) == 0)
+            {
+                return 0;
+            }
+
+            var sandboxError = Marshal.GetLastPInvokeError();
+            return sandboxError == Errno.NoSuchProcess ? 0 : sandboxError;
+        }
+
         // Walk first, while the parent chain is still intact: a descendant that called setsid has left the group
         // but is still reachable through /proc (DESIGN §6). The group signal then covers the members that have
         // already been reparented, atomically.
@@ -349,6 +365,11 @@ internal sealed class ChildProcess : IDisposable
     /// <summary>True while the direct child, its process group or a /proc-visible descendant still exists.</summary>
     private bool HasRemainingTree()
     {
+        if (sandboxLaunch)
+        {
+            return Libc.Kill(ProcessIdentifier, 0) == 0 || Marshal.GetLastPInvokeError() == Errno.NotPermitted;
+        }
+
         if (processGroup != 0)
         {
             if (Libc.KillProcessGroup(processGroup, 0) == 0)

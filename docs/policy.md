@@ -69,6 +69,13 @@ directory when the script is read from standard input.
   runnable only through this call: a literal `scripts` in `process.run` (or
   another launch form) is `SCRIPTS-PROCESS-0001` at check time, and a computed
   `scripts` is refused at run time under a policy.
+- Every child under a policy runs in a per-child user + PID namespace. A trusted
+  broker thread, started before Landlock/seccomp, spawns util-linux `unshare`;
+  the hidden launcher is namespace PID 1, applies the policy and exits with the
+  target, so the kernel kills every descendant even when it left the process
+  group. `process.run_inherit`, `process.run`, `spawn`, pipelines and
+  `run_script` share the boundary; a missing `unshare` or a failed namespace
+  creation is a process error, not a process-group fallback. See ADR 0010.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:

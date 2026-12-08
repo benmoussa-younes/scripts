@@ -1,5 +1,6 @@
 using Scripts.Core;
 using Scripts.Runtime.Http;
+using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime;
 
@@ -23,6 +24,9 @@ public sealed partial class RuntimeContext
     public ScriptsPolicy? Policy { get; set; }
 
     public PolicyAudit? PolicyAudit { get; set; }
+
+    /// <summary>The trusted broker thread started before the sandbox; null without a policy.</summary>
+    internal SandboxBroker? Broker { get; set; }
 
     /// <summary>The run's cookie jar when <c>network.cookies</c> is enabled; null means no jar.</summary>
     private CookieJar? cookieJar;

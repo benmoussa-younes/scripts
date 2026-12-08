@@ -4,14 +4,37 @@ namespace Scripts.Runtime.Platform;
 
 public static class Sandbox
 {
-    public static bool Apply(
+    internal static bool Apply(
         ScriptsPolicy policy,
         bool createRunCgroup,
         out string reason,
-        out IDisposable? runCgroup)
+        out IDisposable? runCgroup,
+        out SandboxBroker? broker)
     {
-        var applied = NativeSandbox.Apply(policy, createRunCgroup, out reason, out var cgroup);
+        broker = null;
+        reason = string.Empty;
+        runCgroup = null;
+        if (!RunCgroup.TryCreate(policy, createRunCgroup, out var cgroup, out reason))
+        {
+            return false;
+        }
+
+        var hasRunCgroup = !createRunCgroup || cgroup is not null;
+        if (!SandboxBroker.TryStart(policy, hasRunCgroup, out broker, out reason))
+        {
+            cgroup?.Dispose();
+            return false;
+        }
+
+        if (!NativeSandbox.ApplyKernel(policy, hasRunCgroup, out reason))
+        {
+            broker?.Dispose();
+            broker = null;
+            cgroup?.Dispose();
+            return false;
+        }
+
         runCgroup = cgroup;
-        return applied;
+        return true;
     }
 }

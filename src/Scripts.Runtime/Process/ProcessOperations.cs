@@ -420,6 +420,16 @@ internal static class ProcessOperations
             InputFileDescriptor: inputFileDescriptor,
             PolicyFileDescriptor: policyFileDescriptor,
             AuditFileDescriptor: auditFileDescriptor);
+        if (context.Broker is { } broker)
+        {
+            return broker.Launch(
+                spec,
+                targetPolicyFileDescriptor: policyFileDescriptor,
+                targetAuditFileDescriptor: auditFileDescriptor,
+                context.ChildProcesses,
+                ownProcessGroup: redirectInput);
+        }
+
         return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: redirectInput);
     }
 
@@ -570,6 +580,16 @@ internal static class ProcessOperations
             redirectOutputs,
             OwnProcessGroup: ownProcessGroup,
             InputFileDescriptor: inputFileDescriptor);
+        if (context.Broker is { } broker)
+        {
+            return broker.Launch(
+                spec,
+                targetPolicyFileDescriptor: -1,
+                targetAuditFileDescriptor: -1,
+                context.ChildProcesses,
+                ownProcessGroup);
+        }
+
         return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: ownProcessGroup);
     }
 

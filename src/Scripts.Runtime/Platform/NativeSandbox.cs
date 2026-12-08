@@ -140,11 +140,7 @@ internal static partial class NativeSandbox
         }
 
         var hasCgroupPids = runCgroup is not null || !createRunCgroup;
-        if (!TryApplyLandlock(policy, out reason)
-            || !TryApplyFilter(SeccompFilters.Hardening(), out reason)
-            || !TryProbeHardening(out reason)
-            || !TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
-            || !TryApplyLimits(policy.Limits, hasCgroupPids, out reason))
+        if (!ApplyKernel(policy, hasCgroupPids, out reason))
         {
             runCgroup?.Dispose();
             runCgroup = null;
@@ -152,6 +148,22 @@ internal static partial class NativeSandbox
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Applies Landlock, the hardening and network seccomp filters and the rlimits to the calling
+    /// thread. The top-level run creates the cgroup and the broker thread first; the namespace
+    /// launcher calls this directly because it already lives in the run cgroup and must not create
+    /// a second one.
+    /// </summary>
+    internal static bool ApplyKernel(ScriptsPolicy policy, bool hasCgroupPids, out string reason)
+    {
+        reason = string.Empty;
+        return TryApplyLandlock(policy, out reason)
+            && TryApplyFilter(SeccompFilters.Hardening(), out reason)
+            && TryProbeHardening(out reason)
+            && TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
+            && TryApplyLimits(policy.Limits, hasCgroupPids, out reason);
     }
 
     /// <summary>

@@ -56,6 +56,11 @@ public static class ScriptsApplication
             return CgroupJanitor.Run(arguments);
         }
 
+        if (arguments.Count > 0 && arguments[0] == "--internal-sandbox-launcher")
+        {
+            return SandboxLauncher.Run();
+        }
+
         // The argument vector is decoded to UTF-16 by the runtime; a scripts option is always ASCII, so this is safe.
         var parseResult = CommandLineParser.Parse(arguments);
         if (parseResult is CommandLineRejected rejected)
@@ -690,18 +695,21 @@ public static class ScriptsApplication
 
         using var auditScope = audit;
         IDisposable? runCgroup = null;
-        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup))
+        SandboxBroker? broker = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
         using var runCgroupScope = runCgroup;
+        using var brokerScope = broker;
         var result = RunOnLargeStack(() =>
         {
             var context = RuntimeContext.CreateForConsole(command.ScriptArguments);
             context.Policy = policy;
             context.PolicyAudit = audit;
+            context.Broker = broker;
             try
             {
                 var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -770,13 +778,15 @@ public static class ScriptsApplication
 
         using var auditScope = audit;
         IDisposable? runCgroup = null;
-        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup))
+        SandboxBroker? broker = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: true, errorsJson: false);
         }
 
         using var runCgroupScope = runCgroup;
+        using var brokerScope = broker;
         (ExecutionOutcome Outcome, CapturedOutput Captured) result;
         try
         {
@@ -785,6 +795,7 @@ public static class ScriptsApplication
                 var context = RuntimeContext.CreateForCapture(command.ScriptArguments, out var captured);
                 context.Policy = policy;
                 context.PolicyAudit = audit;
+                context.Broker = broker;
                 try
                 {
                     var outcome = ProgramInterpreter.Run(loaded.Program!, context);
