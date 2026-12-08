@@ -162,8 +162,24 @@ if [ -n "${built_from}" ]; then
     mkdir -p "${work}/source-archive" "${work}/source-tag"
     tar -xzf "${source_tarball}" -C "${work}/source-archive" --strip-components=1
     git -C "${project_root}" archive "${built_from}" | tar -x -C "${work}/source-tag"
-    # These two are generated into the archive by build-tarballs.sh, not tracked.
-    rm -f "${work}/source-archive/VERSION"
+    # These are generated into the archive by build-tarballs.sh, not tracked: the
+    # release version, the Core pin record and the pinned Core source tree.
+    core_version="$(cat "${project_root}/CORE_VERSION")"
+    core_commit="$(cat "${project_root}/CORE_COMMIT")"
+    core_record="$(cat "${work}/source-archive/CORE-COMMIT.txt" 2>/dev/null || true)"
+    case "${core_record}" in
+        "${core_version} ${core_commit}"*) : ;;
+        *) die "the source archive Core pin is not ${core_version} ${core_commit}" 5 ;;
+    esac
+    if [ -d "${project_root}/build-dependencies/core/.git" ]; then
+        mkdir -p "${work}/core-tag"
+        git -C "${project_root}/build-dependencies/core" archive HEAD | tar -x -C "${work}/core-tag"
+        if ! diff -r "${work}/core-tag" "${work}/source-archive/core" >/dev/null; then
+            die "the source archive Core tree does not match ${core_commit}" 5
+        fi
+    fi
+    rm -f "${work}/source-archive/VERSION" "${work}/source-archive/CORE-COMMIT.txt"
+    rm -rf "${work}/source-archive/core"
     if ! diff -r "${work}/source-tag" "${work}/source-archive" >/dev/null; then
         die "the source archive does not match the whole tree of ${built_from}" 5
     fi
