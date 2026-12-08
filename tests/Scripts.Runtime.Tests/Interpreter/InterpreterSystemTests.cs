@@ -1,3 +1,4 @@
+using Scripts.Core.Reporting;
 using Scripts.Runtime.Tests.SystemFunctions;
 
 namespace Scripts.Runtime.Tests.InterpreterRuns;
@@ -31,6 +32,33 @@ public sealed class InterpreterSystemTests
 
         Assert.Equal(0, run.ExitCode);
         Assert.Equal(InterpreterHarness.Lines("2 true", "file 13", "false", "not_found"), run.StandardOutput);
+    }
+
+    [Fact]
+    public void Or_exit_on_a_result_failure_uses_the_two_argument_message()
+    {
+        const string program = """
+            let value = "not-a-number".parse_integer() or exit(11, "the number is invalid")
+            io.write_standard_output_line("unexpected")
+            """;
+
+        var run = InterpreterHarness.Run(program);
+
+        Assert.Equal(11, run.ExitCode);
+        Assert.Equal(RunTermination.ExitScript, run.Outcome.Termination);
+        Assert.Equal("the number is invalid\n", run.StandardError);
+        Assert.Equal(string.Empty, run.StandardOutput);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(256)]
+    public void Or_exit_refuses_a_code_outside_the_failure_range(int code)
+    {
+        var run = InterpreterHarness.Run($"let value = \"not-a-number\".parse_integer() or exit({code})");
+
+        Assert.Equal(253, run.ExitCode);
+        Assert.Equal("SCRIPTS-RUNTIME-0016", run.FailureCode);
     }
 
     [Fact]

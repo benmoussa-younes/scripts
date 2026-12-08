@@ -89,6 +89,44 @@ public sealed class HttpTlsEndToEndTests
     }
 
     [Fact]
+    public void An_expired_server_certificate_is_tls_failed()
+    {
+        var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = LocalCertificateAuthority.CreateExpiredServerCertificate(workspace, out var authorityPath);
+            using var server = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Text(200, "expired"),
+                certificate);
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "expired.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("tls_failed\n", result.StandardOutput);
+        }
+        finally
+        {
+            certificate?.Dispose();
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public async Task A_tls_request_to_a_plain_server_is_tls_failed()
     {
         var workspace = CreateWorkspace();

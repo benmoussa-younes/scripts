@@ -392,6 +392,8 @@ public sealed class HttpPolicyEndToEndTests
                     .with_body("payload".to_bytes())
                     .with_header(http.header("content-type", crypto.secret_from_bytes("text/plain".to_bytes())))
                     .with_header(http.header("content-md5", crypto.secret_from_bytes("x".to_bytes())))
+                    .with_header(http.header("content-language", crypto.secret_from_bytes("en".to_bytes())))
+                    .with_header(http.header("content-disposition", crypto.secret_from_bytes("inline".to_bytes())))
                 match http.request(request) {
                     ok(response) => io.write_standard_output_line("{response.status} {response.body.to_string()?}")
                     error(failure) => io.write_standard_output_line(failure.kind)
@@ -405,6 +407,8 @@ public sealed class HttpPolicyEndToEndTests
             Assert.Equal(["/start", "/final"], server.Requests.Select(request => request.Path));
             Assert.False(server.Requests[1].Headers.ContainsKey("Content-Type"));
             Assert.False(server.Requests[1].Headers.ContainsKey("Content-MD5"));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-Language"));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-Disposition"));
         }
         finally
         {
@@ -721,6 +725,86 @@ public sealed class HttpPolicyEndToEndTests
     }
 
     [Fact]
+    public void Informational_responses_are_consumed_and_the_final_status_is_returned()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            _ => LocalHttpResponse.Text(200, "final") with { InformationalStatuses = [100, 103] });
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "informational.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(response) => io.write_standard_output_line("{response.status} {response.body.to_string()?}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("200 final\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_302_without_location_is_returned_as_ok()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(workspace, _ => new LocalHttpResponse(302, [], []));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "status-302.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(response) => io.write_standard_output_line("{response.status} {response.body.length()}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("302 0\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_101_response_is_returned_with_an_empty_body()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(workspace, _ => new LocalHttpResponse(101, [], []));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "status-101.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(response) => io.write_standard_output_line("{response.status} {response.body.length()}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("101 0\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void A_303_turns_post_into_get_and_307_and_308_preserve_it()
     {
         var workspace = CreateWorkspace();
@@ -859,6 +943,34 @@ public sealed class HttpPolicyEndToEndTests
         {
             var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), totalMs: 200);
             var script = Write(workspace, "timeout.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("timeout\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_slow_response_body_is_a_timeout()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            _ => LocalHttpResponse.Text(200, "late") with { BodyDelay = TimeSpan.FromSeconds(2) });
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), totalMs: 200);
+            var script = Write(workspace, "slow-body.scs", $$"""
                 match http.get("https://127.0.0.1:{{server.Port}}/") {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)

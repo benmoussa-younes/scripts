@@ -19,7 +19,9 @@ internal sealed record LocalHttpResponse(
     int Status,
     IReadOnlyList<(string Name, string Value)> Headers,
     byte[] Body,
-    TimeSpan? Delay = null)
+    TimeSpan? Delay = null,
+    TimeSpan? BodyDelay = null,
+    IReadOnlyList<int>? InformationalStatuses = null)
 {
     public static LocalHttpResponse Text(int status, string body, params (string Name, string Value)[] headers) =>
         new(status, headers, Encoding.UTF8.GetBytes(body));
@@ -32,11 +34,18 @@ internal sealed record LocalHttpResponse(
 /// A minimal HTTP/1.1 listener for the end-to-end tests: plain or TLS, one response per request,
 /// recording every request so a test can assert what reached the wire.
 /// </summary>
+internal sealed record ServerCertificateChain(
+    X509Certificate2 Leaf,
+    X509Certificate2Collection Intermediates,
+    string AuthorityPath,
+    string CrlPath);
+
 internal sealed class LocalHttpServer : IDisposable
 {
     private readonly TcpListener listener;
     private readonly Func<LocalHttpRequest, LocalHttpResponse> handler;
     private readonly X509Certificate2? certificate;
+    private readonly X509Certificate2Collection? intermediates;
     private readonly SslProtocols protocols;
     private readonly CancellationTokenSource stopping = new();
     private readonly Task loop;
@@ -48,10 +57,12 @@ internal sealed class LocalHttpServer : IDisposable
         IPAddress address,
         Func<LocalHttpRequest, LocalHttpResponse> handler,
         X509Certificate2? certificate = null,
-        SslProtocols protocols = SslProtocols.None)
+        SslProtocols protocols = SslProtocols.None,
+        X509Certificate2Collection? intermediates = null)
     {
         this.handler = handler;
         this.certificate = certificate;
+        this.intermediates = intermediates;
         this.protocols = protocols;
         listener = new TcpListener(address, 0);
         listener.Start();
@@ -154,7 +165,10 @@ internal sealed class LocalHttpServer : IDisposable
         var enabled = protocols == SslProtocols.None ? SslProtocols.Tls12 | SslProtocols.Tls13 : protocols;
         await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
         {
-            ServerCertificate = certificate,
+            ServerCertificateContext = intermediates is null
+                ? null
+                : SslStreamCertificateContext.Create(certificate, intermediates, offline: true),
+            ServerCertificate = intermediates is null ? certificate : null,
             ClientCertificateRequired = false,
             EnabledSslProtocols = enabled,
         });
@@ -237,6 +251,12 @@ internal sealed class LocalHttpServer : IDisposable
             ("Connection", "close"),
         };
         var text = new StringBuilder();
+        foreach (var status in response.InformationalStatuses ?? [])
+        {
+            text.Append("HTTP/1.1 ").Append(status.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                .Append(Reason(status)).Append("\r\n\r\n");
+        }
+
         text.Append("HTTP/1.1 ").Append(response.Status.ToString(CultureInfo.InvariantCulture)).Append(' ')
             .Append(Reason(response.Status)).Append("\r\n");
         foreach (var (name, value) in headers)
@@ -246,6 +266,11 @@ internal sealed class LocalHttpServer : IDisposable
 
         text.Append("\r\n");
         await stream.WriteAsync(Encoding.ASCII.GetBytes(text.ToString()), cancellationToken);
+        if (response.BodyDelay is { } bodyDelay)
+        {
+            await Task.Delay(bodyDelay, cancellationToken);
+        }
+
         if (response.Body.Length > 0)
         {
             await stream.WriteAsync(response.Body, cancellationToken);
@@ -256,8 +281,13 @@ internal sealed class LocalHttpServer : IDisposable
 
     private static string Reason(int status) => status switch
     {
+        100 => "Continue",
+        101 => "Switching Protocols",
+        103 => "Early Hints",
         200 => "OK",
         302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
         500 => "Internal Server Error",
         _ => "Status",
     };
@@ -290,6 +320,77 @@ internal static class LocalCertificateAuthority
 
         var server = serverRequest.Create(authority, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
         return server.CopyWithPrivateKey(serverKey);
+    }
+
+    /// <summary>Creates a server certificate whose validity ended yesterday; the CA itself stays valid.</summary>
+    public static X509Certificate2 CreateExpiredServerCertificate(string directory, out string authorityPath)
+    {
+        var notBefore = DateTimeOffset.UtcNow.AddDays(-10);
+        var notAfter = DateTimeOffset.UtcNow.AddDays(-1);
+        using var authorityKey = RSA.Create(2048);
+        var authorityRequest = new CertificateRequest("CN=scripts-e2e-ca", authorityKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        authorityRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        authorityRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        using var authority = authorityRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow.AddDays(30));
+        authorityPath = Path.Combine(directory, "e2e-ca.pem");
+        File.WriteAllText(authorityPath, authority.ExportCertificatePem());
+
+        using var serverKey = RSA.Create(2048);
+        var serverRequest = new CertificateRequest("CN=127.0.0.1", serverKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        serverRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        serverRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+        serverRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        serverRequest.CertificateExtensions.Add(names.Build());
+
+        var server = serverRequest.Create(authority, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
+        return server.CopyWithPrivateKey(serverKey);
+    }
+
+    /// <summary>
+    /// Creates a root -> intermediate -> leaf chain and a root-signed CRL that revokes the
+    /// intermediate. The leaf itself is not revoked.
+    /// </summary>
+    public static ServerCertificateChain CreateServerCertificateWithRevokedIntermediate(string directory)
+    {
+        var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
+        var notAfter = DateTimeOffset.UtcNow.AddDays(3);
+
+        using var rootKey = RSA.Create(2048);
+        var rootRequest = new CertificateRequest("CN=scripts-e2e-root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        rootRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        using var root = rootRequest.CreateSelfSigned(notBefore, notAfter);
+        var authorityPath = Path.Combine(directory, "e2e-ca.pem");
+        File.WriteAllText(authorityPath, root.ExportCertificatePem());
+
+        using var intermediateKey = RSA.Create(2048);
+        var intermediateRequest = new CertificateRequest("CN=scripts-e2e-intermediate", intermediateKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        intermediateRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        intermediateRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        using var intermediate = intermediateRequest.Create(root, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
+        using var intermediateWithKey = intermediate.CopyWithPrivateKey(intermediateKey);
+
+        using var leafKey = RSA.Create(2048);
+        var leafRequest = new CertificateRequest("CN=127.0.0.1", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        leafRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        leafRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+        leafRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        leafRequest.CertificateExtensions.Add(names.Build());
+        using var leaf = leafRequest.Create(intermediateWithKey, notBefore, notAfter, RandomNumberGenerator.GetBytes(16));
+        var leafWithKey = leaf.CopyWithPrivateKey(leafKey);
+
+        var builder = new CertificateRevocationListBuilder();
+        builder.AddEntry(intermediate.SerialNumberBytes.ToArray(), DateTimeOffset.UtcNow.AddHours(-1), X509RevocationReason.KeyCompromise);
+        var crl = builder.Build(root, 1, DateTimeOffset.UtcNow.AddDays(2), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, DateTimeOffset.UtcNow.AddHours(-1));
+        var crlPath = Path.Combine(directory, "ca.crl");
+        File.WriteAllText(crlPath, PemEncoding.WriteString("X509 CRL", crl));
+
+        var intermediates = new X509Certificate2Collection(X509CertificateLoader.LoadCertificate(intermediate.RawData));
+        return new ServerCertificateChain(leafWithKey, intermediates, authorityPath, crlPath);
     }
 
     /// <summary>Creates a server certificate and a CRL signed by its CA; the CRL can revoke that server.</summary>

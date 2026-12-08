@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Scripts.Runtime.Platform;
 using Scripts.Runtime.Processes;
 
 namespace Scripts.Runtime.Tests.SystemFunctions;
@@ -60,6 +61,17 @@ public sealed class ProcessLaunchGuardTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void A_known_launcher_inode_is_recognized_for_the_hard_link_refusal()
+    {
+        // The host protects root-owned files from user hard links (fs.protected_hardlinks=1), so the
+        // syscall path is covered by the Podman image; this covers the inode decision the guard uses.
+        var launcher = File.Exists("/usr/bin/dash") ? "/usr/bin/dash" : "/bin/dash";
+        Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(launcher), followLinks: true, out var status));
+
+        Assert.True(ProcessLaunchGuard.IsHardLinkToRefusedProgram(status));
     }
 
     [Fact]
