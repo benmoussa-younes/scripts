@@ -376,6 +376,91 @@ public sealed class HttpPolicyEndToEndTests
     }
 
     [Fact]
+    public void A_303_post_drops_a_script_content_type_header_with_the_body()
+    {
+        var workspace = CreateWorkspace();
+        using var server = CreateTlsServer(
+            workspace,
+            request => request.Path == "/start"
+                ? new LocalHttpResponse(303, [("Location", "/final")], Array.Empty<byte>())
+                : LocalHttpResponse.Text(200, "done"));
+        try
+        {
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port));
+            var script = Write(workspace, "content-type-redirect.scs", $$"""
+                let request = http.new_request("POST", "https://127.0.0.1:{{server.Port}}/start")
+                    .with_body("payload".to_bytes())
+                    .with_header(http.header("content-type", crypto.secret_from_bytes("text/plain".to_bytes())))
+                    .with_header(http.header("content-md5", crypto.secret_from_bytes("x".to_bytes())))
+                match http.request(request) {
+                    ok(response) => io.write_standard_output_line("{response.status} {response.body.to_string()?}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("200 done\n", result.StandardOutput);
+            Assert.Equal(["/start", "/final"], server.Requests.Select(request => request.Path));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-Type"));
+            Assert.False(server.Requests[1].Headers.ContainsKey("Content-MD5"));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_body_bearing_redirect_across_ports_is_refused()
+    {
+        var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+            using var second = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "second"), certificate);
+            using var first = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => new LocalHttpResponse(
+                    307,
+                    [("Location", $"https://127.0.0.1:{second.Port}/target")],
+                    Array.Empty<byte>()),
+                certificate);
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", first.Port) + "," + Allow("127.0.0.1", second.Port));
+            var script = Write(workspace, "port-body.scs", $$"""
+                let request = http.new_request("POST", "https://127.0.0.1:{{first.Port}}/start")
+                    .with_body("SECRET-BODY".to_bytes())
+                match http.request(request) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("redirect_refused\n", result.StandardOutput);
+            Assert.Equal(0, second.ConnectionCount);
+            Assert.Equal("SECRET-BODY", Encoding.UTF8.GetString(Assert.Single(first.Requests).Body));
+        }
+        finally
+        {
+            certificate?.Dispose();
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public void A_script_cannot_set_the_host_header()
     {
         using var server = new LocalHttpServer(IPAddress.Loopback, _ => LocalHttpResponse.Text(200, "unexpected"));

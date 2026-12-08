@@ -26,9 +26,10 @@ match http.request(request) {
 ```
 
 - `http.new_request(method, url) -> http_request` builds the record:
-  `method`, `url`, `headers`, `body` (`bytes`) and `timeout_milliseconds`.
-  `http_request.with_header`, `with_headers`, `with_body` and `with_timeout`
-  return a copy; the receiver is unchanged.
+  `method`, `url`, `headers`, `body` (`bytes`), `timeout_milliseconds` and
+  `decompression` (default `true`). `http_request.with_header`, `with_headers`,
+  `with_body`, `with_timeout` and `without_decompression` return a copy; the
+  receiver is unchanged.
 - `http.header(name, secret) -> http_header` builds a header whose value is a
   `secret`. The value cannot be interpolated, printed, JSON-encoded or audited;
   a released secret makes the request `invalid_request`.
@@ -62,7 +63,9 @@ A run without a profile has no network. With `--profile`, the policy's
     "tls": { "minimum_version": "1.2" },
     "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
     "body_limit_bytes": 8388608,
-    "redirects": { "maximum": 5, "cross_host": false }
+    "redirects": { "maximum": 5, "cross_host": false },
+    "cookies": { "maximum": 128, "maximum_bytes": 65536 },
+    "decompression": true
   }
 }
 ```
@@ -84,9 +87,75 @@ A run without a profile has no network. With `--profile`, the policy's
   followed only if its host and port are allowlisted; an HTTPS request is
   never redirected to HTTP; a host change is refused unless `cross_host` is
   `true`, and a header carrying a `secret` is dropped on a host, port or
-  scheme change.
+  scheme change. A body-preserving redirect (307/308, or a non-POST 301/302)
+  with a body that changes origin is `redirect_refused`; a body-dropping
+  redirect also drops its content headers.
 - There is no proxy: `network.proxy` is refused, and `HTTP_PROXY` and
   `HTTPS_PROXY` are ignored.
+- Certificate revocation is offline only. `tls.revocation` is `"none"` (the
+  default) or `"offline"`; `tls.crl` lists signed CRL files (PEM or DER,
+  inside the read roots, at most 16 MiB) and `tls.revocation_required` makes
+  a missing, expired or wrongly signed CRL a failure (soft fail by default).
+  The leaf and each intermediate are checked against the CRL of their issuer;
+  the root is the trust anchor. A revoked certificate is `tls_failed` and the
+  request is not sent. There is no OCSP and no online fetch: a CRL is a policy
+  input, not a second network path. `tls.crl` and `revocation_required`
+  require `tls.revocation: "offline"`, otherwise the policy is refused.
+
+## Cookies
+
+The jar is off by default. `network.cookies` is an object with `maximum` (the
+total cookie count, 1 to 1024, default 128) and `maximum_bytes` (the total
+stored name, value and path bytes, 1024 to 1048576, default 65536). The jar is
+memory only and lives for one run; a `process.run_script` child starts empty
+and never persists cookies to disk.
+
+- Scope is the exact scheme, host and port. A cookie set by
+  `https://127.0.0.1:18443` is never sent to another port or host, even when
+  both are allowlisted. Cookies are host-only: a `Domain` attribute that names
+  another host is rejected and a matching one never widens the scope.
+- Every `Set-Cookie` response field is parsed: name, value, `Path` (default
+  `/`), `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite` and `Domain`.
+  `__Host-` requires `Secure`, `Path=/` and no `Domain`; `__Secure-` requires
+  `Secure`; `SameSite=None` requires `Secure`. `HttpOnly` is kept in the jar
+  but has no script-facing API; it does not change sending. A malformed field
+  is ignored, not a request failure.
+- An explicit `Path` matches per RFC 6265; an absent `Path` defaults to `/`
+  (the documented deviation), so a cookie set under `/deep` without a `Path`
+  is also sent to `/other`. `Max-Age=0` or an expiry in the past deletes the
+  cookie; a session cookie lives until the process exits. The jar evicts the
+  least recently used cookie when the count or byte bound is reached.
+- The client builds one `Cookie` header from the jar for the current origin and
+  path. A script-supplied `Cookie` header is `invalid_request` when the jar is
+  on; it is allowed when the jar is off. The two are never merged.
+- On a redirect, same-origin cookies follow the path rules; a host, port or
+  scheme change never carries the source origin's cookies. `cross_host: true`
+  does not change that.
+- The audit records host, port, method, status and the error kind; never a
+  cookie name or value. The response map still carries the server's
+  `Set-Cookie` fields.
+
+## Decoding
+
+`network.decompression` is on by default with `gzip`, `deflate` and `br`. The
+client sends the negotiated `Accept-Encoding` list and decodes the response;
+`false` disables decoding, and an object `{ "enabled": true, "encodings":
+["gzip", "br"] }` selects a subset. `enabled: false` is off and an unknown
+encoding is refused at policy load. A script-set `Accept-Encoding` is
+`invalid_request` while decoding is on; it is allowed when decoding is off and
+the raw bytes are returned with their original headers.
+
+`http_request.without_decompression()` turns decoding off for one request, even
+when the policy enables it; the response body is the raw bytes and keeps
+`Content-Encoding` and `Content-Length`. A decoded response carries neither
+header: the body those headers described no longer exists.
+
+Only the decompressed body is bounded: when decoding is active the compressed
+`Content-Length` is ignored and `ReadBoundedAsync` counts the decoded stream
+against `body_limit_bytes`. A gzip or Brotli bomb therefore stops at the bound
+instead of growing in memory. A stacked or unknown `Content-Encoding` (for
+example `gzip, br` or `zstd`) is `response_failed`; the client never returns
+raw bytes labelled as decoded.
 
 ## Errors
 
@@ -106,7 +175,7 @@ its headers never enter the audit file. See [`policy.md`](policy.md).
 
 ## Limits of this release
 
-No proxy, no cookie jar, no automatic decompression, no HTTP/2, no `CONNECT`
-tunnel and no re-resolution of a pinned name. Certificate revocation is not
-checked; the chain and hostname are. A long-running script keeps the addresses
-resolved when its policy loaded.
+No proxy, no HTTP/2, no `CONNECT` tunnel and no re-resolution of a pinned
+name. Revocation is offline CRL only; OCSP and online fetching are not
+available. A long-running script keeps the addresses resolved when its policy
+loaded.

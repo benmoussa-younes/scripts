@@ -1,10 +1,10 @@
 exit: 0
 stream: stdout
-# The 308 entries of DESIGN §7 / SPEC-STDLIB: 4 global functions + 159 module functions + 145 methods.
-check: len(doc["functions"]) == 308
+# The 312 entries of DESIGN §7 / SPEC-STDLIB: 4 global functions + 159 module functions + 149 methods.
+check: len(doc["functions"]) == 312
 check: sum(1 for f in doc["functions"] if f["kind"] == "function") == 4
 check: sum(1 for f in doc["functions"] if f["kind"] == "module_function") == 159
-check: sum(1 for f in doc["functions"] if f["kind"] == "method") == 145
+check: sum(1 for f in doc["functions"] if f["kind"] == "method") == 149
 check: {f["kind"] for f in doc["functions"]} == {"function", "method", "module_function"}
 check: all(list(f.keys()) == ["qualified_name", "signature", "examples", "kind", "receiver", "parameters", "returns", "error_types", "error_kinds", "dangerous", "destructive", "mutates_receiver", "deterministic", "effects", "description", "semantics", "explain"] for f in doc["functions"])
 # "description", the whole one-line semantics, then the explain template (DESIGN §10).
@@ -221,3 +221,6 @@ check: next(f for f in doc["functions"] if f["qualified_name"] == "string.pad_en
 check: next(f for f in doc["functions"] if f["qualified_name"] == "string.pad_end")["error_kinds"] == ["out_of_range", "invalid_argument"]
 check: next(f for f in doc["functions"] if f["qualified_name"] == "file_lock.release")["mutates_receiver"] is True
 check: next(f for f in doc["functions"] if f["qualified_name"] == "file_lock.release")["dangerous"] is False
+# http_request.without_decompression: the request-local decoding switch.
+check: next(f for f in doc["functions"] if f["qualified_name"] == "http_request.without_decompression")["parameters"] == []
+check: next(f for f in doc["functions"] if f["qualified_name"] == "http_request.without_decompression")["returns"] == "http_request"

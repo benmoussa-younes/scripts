@@ -488,6 +488,7 @@ $RECYCLE.BIN/
 opencode.json
 # Release artifacts
 artifacts/
+/out/
 packaging/*.deb
 packaging/*.tar.gz
 packaging/SHA256SUMS

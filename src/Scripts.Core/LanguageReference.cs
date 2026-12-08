@@ -89,6 +89,7 @@ public static partial class LanguageReference
         new("list", "list<T>", "generic", "ordered homogeneous list, value semantics"),
         new("map", "map<K, V>", "generic", "insertion-ordered table, keys string, integer, path or boolean"),
         new("result", "result<T, E>", "generic", "ok(T) or error(E)"),
+        new("option", "option<T>", "generic", "some(T) or none"),
         new("function", "function(A, B) -> R", "function", "function or closure"),
     ];
 

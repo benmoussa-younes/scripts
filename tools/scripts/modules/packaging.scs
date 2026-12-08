@@ -144,8 +144,8 @@ public function findings(root: path) -> list<string> {
     if not depends.contains("libsodium23") {
         failures.append("packaging/debian/control: Depends does not name libsodium23")
     }
-    if not depends.contains("libssl3t64") {
-        failures.append("packaging/debian/control: Depends does not name libssl3t64")
+    if not depends.contains("libssl3") {
+        failures.append("packaging/debian/control: Depends does not name libssl3 or libssl3t64")
     }
 
     let dependencies = match filesystem.read_file(root / "packaging/scripts-dependencies.spdx") {

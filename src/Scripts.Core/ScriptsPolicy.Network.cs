@@ -6,11 +6,20 @@ namespace Scripts.Core;
 
 public sealed partial class ScriptsPolicy
 {
-    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects"];
-    private static readonly string[] NetworkTlsKeys = ["minimum_version"];
+    private static readonly string[] NetworkKeys = ["allow", "tls", "timeouts", "body_limit_bytes", "redirects", "cookies", "decompression"];
+    private static readonly string[] NetworkTlsKeys = ["minimum_version", "revocation", "crl", "revocation_required"];
+    private const long MaximumCrlBytes = 16 * 1024 * 1024;
     private static readonly string[] NetworkTimeoutKeys = ["connect_ms", "total_ms"];
     private static readonly string[] NetworkRedirectKeys = ["maximum", "cross_host"];
     private static readonly string[] NetworkAllowKeys = ["host", "port"];
+    private static readonly string[] NetworkCookieKeys = ["maximum", "maximum_bytes"];
+    private static readonly string[] NetworkDecompressionKeys = ["enabled", "encodings"];
+
+    private sealed record NetworkTlsSettings(
+        TlsMinimumVersion Version,
+        CrlRevocationMode Revocation,
+        IReadOnlyList<string> CrlPaths,
+        bool Required);
 
     /// <summary>
     /// Reads the <c>network</c> object. A missing field and <c>false</c> both deny; <c>true</c>
@@ -58,7 +67,7 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        var tls = TlsMinimumVersion.Tls12;
+        var tls = new NetworkTlsSettings(TlsMinimumVersion.Tls12, CrlRevocationMode.None, [], false);
         if (network.TryGetProperty("tls", out var tlsElement) && !TryReadNetworkTls(tlsElement, out tls, out reason))
         {
             return false;
@@ -95,6 +104,20 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        CookieSettings? cookies = null;
+        if (network.TryGetProperty("cookies", out var cookiesElement)
+            && !TryReadNetworkCookies(cookiesElement, out cookies, out reason))
+        {
+            return false;
+        }
+
+        var decompression = DecompressionSettings.EnabledAll;
+        if (network.TryGetProperty("decompression", out var decompressionElement)
+            && !TryReadNetworkDecompression(decompressionElement, out decompression, out reason))
+        {
+            return false;
+        }
+
         if (endpoints.Count > 0 && allowedPrograms.Count > 0)
         {
             reason = "`network.allow` cannot be combined with a non-empty `process.allow`: an allowed program could bypass the host allowlist";
@@ -106,15 +129,83 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
+        var crls = new List<CrlData>();
+        if (tls.Revocation == CrlRevocationMode.Offline)
+        {
+            if (tls.Required && tls.CrlPaths.Count == 0)
+            {
+                reason = "`network.tls.revocation_required` needs at least one `network.tls.crl` path";
+                return false;
+            }
+
+            var policyDirectory = Path.GetDirectoryName(PolicyPath) ?? Workspace;
+            foreach (var crlPath in tls.CrlPaths)
+            {
+                string resolved;
+                try
+                {
+                    resolved = ResolvePath(crlPath, policyDirectory, Workspace, followLinks: true);
+                }
+                catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    reason = $"`network.tls.crl` `{crlPath}`: {exception.Message}";
+                    return false;
+                }
+
+                if (!AllowsReadPath(resolved, followLinks: true))
+                {
+                    reason = $"`network.tls.crl` `{crlPath}` is outside the policy read roots";
+                    return false;
+                }
+
+                byte[] crlBytes;
+                try
+                {
+                    var info = new FileInfo(resolved);
+                    if (info.Length > MaximumCrlBytes)
+                    {
+                        reason = $"`network.tls.crl` `{crlPath}` exceeds {MaximumCrlBytes} bytes";
+                        return false;
+                    }
+
+                    crlBytes = File.ReadAllBytes(resolved);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    reason = $"cannot read `network.tls.crl` `{crlPath}`: {exception.Message}";
+                    return false;
+                }
+
+                if (crlBytes.Length > MaximumCrlBytes)
+                {
+                    reason = $"`network.tls.crl` `{crlPath}` exceeds {MaximumCrlBytes} bytes";
+                    return false;
+                }
+
+                if (!CrlData.TryParse(crlBytes, out var crl, out var crlReason))
+                {
+                    reason = $"`network.tls.crl` `{crlPath}`: {crlReason}";
+                    return false;
+                }
+
+                crls.Add(crl);
+            }
+        }
+
         NetworkCapability = new NetworkPolicy(
             endpoints,
             pins,
-            tls,
+            tls.Version,
             connectTimeout,
             totalTimeout,
             bodyLimit,
             maximumRedirects,
-            crossHostRedirects);
+            crossHostRedirects,
+            tls.Revocation,
+            crls,
+            tls.Required,
+            cookies,
+            decompression);
         return true;
     }
 
@@ -282,9 +373,9 @@ public sealed partial class ScriptsPolicy
         return true;
     }
 
-    private static bool TryReadNetworkTls(JsonElement tls, out TlsMinimumVersion version, out string reason)
+    private static bool TryReadNetworkTls(JsonElement tls, out NetworkTlsSettings settings, out string reason)
     {
-        version = TlsMinimumVersion.Tls12;
+        settings = new NetworkTlsSettings(TlsMinimumVersion.Tls12, CrlRevocationMode.None, [], false);
         reason = string.Empty;
         if (tls.ValueKind != JsonValueKind.Object)
         {
@@ -297,29 +388,90 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        if (!tls.TryGetProperty("minimum_version", out var element))
+        var version = TlsMinimumVersion.Tls12;
+        if (tls.TryGetProperty("minimum_version", out var element))
         {
-            return true;
+            if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+            {
+                reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+                return false;
+            }
+
+            version = text switch
+            {
+                "1.2" => TlsMinimumVersion.Tls12,
+                "1.3" => TlsMinimumVersion.Tls13,
+                _ => TlsMinimumVersion.Tls12,
+            };
+            if (text is not ("1.2" or "1.3"))
+            {
+                reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+                return false;
+            }
         }
 
-        if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+        var revocation = CrlRevocationMode.None;
+        if (tls.TryGetProperty("revocation", out var revocationElement))
         {
-            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
+            if (revocationElement.ValueKind != JsonValueKind.String || revocationElement.GetString() is not { } mode)
+            {
+                reason = "`network.tls.revocation` must be \"none\" or \"offline\"";
+                return false;
+            }
+
+            revocation = mode switch
+            {
+                "none" => CrlRevocationMode.None,
+                "offline" => CrlRevocationMode.Offline,
+                _ => CrlRevocationMode.None,
+            };
+            if (mode is not ("none" or "offline"))
+            {
+                reason = "`network.tls.revocation` must be \"none\" or \"offline\"";
+                return false;
+            }
+        }
+
+        var crlPaths = new List<string>();
+        if (tls.TryGetProperty("crl", out var crlElement))
+        {
+            if (crlElement.ValueKind != JsonValueKind.Array)
+            {
+                reason = "`network.tls.crl` must be an array of paths";
+                return false;
+            }
+
+            foreach (var item in crlElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 } path)
+                {
+                    reason = "`network.tls.crl` entries must be non-empty strings";
+                    return false;
+                }
+
+                crlPaths.Add(path);
+            }
+        }
+
+        var required = false;
+        if (tls.TryGetProperty("revocation_required", out var requiredElement))
+        {
+            if (requiredElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                reason = "`network.tls.revocation_required` must be a boolean";
+                return false;
+            }
+
+            required = requiredElement.GetBoolean();
+        }
+
+        if (revocation == CrlRevocationMode.None && (crlPaths.Count > 0 || required))
+        {
+            reason = "`network.tls.crl` and `network.tls.revocation_required` need `network.tls.revocation: \"offline\"`";
             return false;
         }
 
-        version = text switch
-        {
-            "1.2" => TlsMinimumVersion.Tls12,
-            "1.3" => TlsMinimumVersion.Tls13,
-            _ => TlsMinimumVersion.Tls12,
-        };
-        if (text is not ("1.2" or "1.3"))
-        {
-            reason = "`network.tls.minimum_version` must be \"1.2\" or \"1.3\"";
-            return false;
-        }
-
+        settings = new NetworkTlsSettings(version, revocation, crlPaths, required);
         return true;
     }
 
@@ -398,6 +550,140 @@ public sealed partial class ScriptsPolicy
             crossHost = crossHostElement.GetBoolean();
         }
 
+        return true;
+    }
+
+    private static bool TryReadNetworkCookies(JsonElement cookies, out CookieSettings? settings, out string reason)
+    {
+        settings = null;
+        reason = string.Empty;
+        if (cookies.ValueKind == JsonValueKind.False)
+        {
+            return true;
+        }
+
+        if (cookies.ValueKind == JsonValueKind.True)
+        {
+            reason = "`network.cookies: true` is not supported; use an object with `maximum` and `maximum_bytes`";
+            return false;
+        }
+
+        if (cookies.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.cookies` must be false or an object with `maximum` and `maximum_bytes`";
+            return false;
+        }
+
+        if (!TryRejectUnknown(cookies, NetworkCookieKeys, "network.cookies", out reason))
+        {
+            return false;
+        }
+
+        var maximum = NetworkPolicy.DefaultCookieMaximum;
+        if (cookies.TryGetProperty("maximum", out var maximumElement))
+        {
+            if (maximumElement.ValueKind != JsonValueKind.Number
+                || !maximumElement.TryGetInt32(out maximum)
+                || maximum is < NetworkPolicy.MinimumCookieMaximum or > NetworkPolicy.MaximumCookieMaximum)
+            {
+                reason = $"`network.cookies.maximum` must be an integer from {NetworkPolicy.MinimumCookieMaximum} to {NetworkPolicy.MaximumCookieMaximum}";
+                return false;
+            }
+        }
+
+        var maximumBytes = NetworkPolicy.DefaultCookieMaximumBytes;
+        if (cookies.TryGetProperty("maximum_bytes", out var maximumBytesElement))
+        {
+            if (maximumBytesElement.ValueKind != JsonValueKind.Number
+                || !maximumBytesElement.TryGetInt32(out maximumBytes)
+                || maximumBytes is < NetworkPolicy.MinimumCookieMaximumBytes or > NetworkPolicy.MaximumCookieMaximumBytes)
+            {
+                reason = $"`network.cookies.maximum_bytes` must be an integer from {NetworkPolicy.MinimumCookieMaximumBytes} to {NetworkPolicy.MaximumCookieMaximumBytes}";
+                return false;
+            }
+        }
+
+        settings = new CookieSettings(maximum, maximumBytes);
+        return true;
+    }
+
+    private static bool TryReadNetworkDecompression(JsonElement decompression, out DecompressionSettings settings, out string reason)
+    {
+        settings = DecompressionSettings.EnabledAll;
+        reason = string.Empty;
+        if (decompression.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        if (decompression.ValueKind == JsonValueKind.False)
+        {
+            settings = DecompressionSettings.Disabled;
+            return true;
+        }
+
+        if (decompression.ValueKind != JsonValueKind.Object)
+        {
+            reason = "`network.decompression` must be a boolean or an object with `enabled` and `encodings`";
+            return false;
+        }
+
+        if (!TryRejectUnknown(decompression, NetworkDecompressionKeys, "network.decompression", out reason))
+        {
+            return false;
+        }
+
+        var enabled = true;
+        if (decompression.TryGetProperty("enabled", out var enabledElement))
+        {
+            if (enabledElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                reason = "`network.decompression.enabled` must be a boolean";
+                return false;
+            }
+
+            enabled = enabledElement.GetBoolean();
+        }
+
+        var encodings = new List<string> { "gzip", "deflate", "br" };
+        if (decompression.TryGetProperty("encodings", out var encodingsElement))
+        {
+            if (encodingsElement.ValueKind != JsonValueKind.Array)
+            {
+                reason = "`network.decompression.encodings` must be an array of \"gzip\", \"deflate\" or \"br\"";
+                return false;
+            }
+
+            encodings.Clear();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in encodingsElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } encoding)
+                {
+                    reason = "`network.decompression.encodings` must contain only strings";
+                    return false;
+                }
+
+                if (encoding is not ("gzip" or "deflate" or "br"))
+                {
+                    reason = $"`network.decompression.encodings` refuses the unknown encoding `{encoding}`";
+                    return false;
+                }
+
+                if (seen.Add(encoding))
+                {
+                    encodings.Add(encoding);
+                }
+            }
+
+            if (enabled && encodings.Count == 0)
+            {
+                reason = "`network.decompression.encodings` must name at least one encoding when decompression is enabled";
+                return false;
+            }
+        }
+
+        settings = new DecompressionSettings(enabled, encodings);
         return true;
     }
 }

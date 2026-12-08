@@ -61,12 +61,18 @@ internal sealed partial class FileAnalyzer
                 return TypeOfIndex(index);
             case PropagateExpression propagate:
                 return TypeOfPropagate(propagate);
+            case OrExitExpression orExit:
+                return TypeOfOrExit(orExit, expected);
             case LambdaExpression lambda:
                 return TypeOfLambda(lambda, expected);
             case BlockExpression block:
                 return TypeOfValueBlock(block.Body, expected);
             case OkExpression ok:
                 return TypeOfOk(ok, expected);
+            case SomeExpression some:
+                return TypeOfSome(some, expected);
+            case NoneExpression none:
+                return TypeOfNone(none, expected);
             case ErrorExpression error:
                 return TypeOfErrorConstructor(error, expected);
             case ErrorConstructorExpression errorConstructor:
@@ -185,7 +191,7 @@ internal sealed partial class FileAnalyzer
     }
 
     private static bool NeedsExpectedType(Expression expression) =>
-        expression is ListLiteral { Elements.Count: 0 } or MapLiteral { Entries.Count: 0 } or OkExpression or ErrorExpression or LambdaExpression;
+        expression is ListLiteral { Elements.Count: 0 } or MapLiteral { Entries.Count: 0 } or OkExpression or ErrorExpression or NoneExpression or LambdaExpression;
 
     private static ScriptType? KnownOrNull(ScriptType? type) => type is null || TypeRelations.ContainsTypeVariable(type) ? null : type;
 
@@ -363,6 +369,39 @@ internal sealed partial class FileAnalyzer
         }
     }
 
+    private ScriptType TypeOfOrExit(OrExitExpression orExit, ScriptType? expected)
+    {
+        var operandExpected = expected is OptionType or ResultType
+            ? expected
+            : expected is not null && orExit.Operand is NoneExpression
+                ? new OptionType(expected)
+                : null;
+        var operandType = TypeOf(orExit.Operand, operandExpected);
+        CheckAgainst(orExit.Code, ScriptTypes.Integer);
+        if (orExit.Message is not null)
+        {
+            CheckAgainst(orExit.Message, ScriptTypes.String);
+        }
+
+        if (operandType is ResultType result)
+        {
+            return result.Success;
+        }
+
+        if (operandType is OptionType option)
+        {
+            return option.Element;
+        }
+
+        if (operandType is ErrorType)
+        {
+            return ErrorType.Instance;
+        }
+
+        Report(ErrorCodes.Type0077, orExit.Operand.Span, ("type", operandType.ToString()));
+        return ErrorType.Instance;
+    }
+
     private ScriptType TypeOfPropagate(PropagateExpression propagate)
     {
         var operandType = TypeOf(propagate.Operand, null);
@@ -376,6 +415,22 @@ internal sealed partial class FileAnalyzer
         if (operandType is ErrorType)
         {
             return operandType;
+        }
+
+        if (operandType is OptionType option)
+        {
+            if (currentFunction is { ReturnType: OptionType returned } && TypeRelations.IsSame(returned.Element, option.Element))
+            {
+                return option.Element;
+            }
+
+            if (currentFunction is { ReturnType: ErrorType })
+            {
+                return option.Element;
+            }
+
+            Report(ErrorCodes.Type0078, questionSpan, ("found", option.Element.ToString()));
+            return option.Element;
         }
 
         if (operandType is not ResultType result)
@@ -417,6 +472,42 @@ internal sealed partial class FileAnalyzer
             ("found", failure.ToString()),
             ("function", currentFunction.Name),
             ("expected", currentFunction.ReturnType.ToString()));
+    }
+
+    private ScriptType TypeOfSome(SomeExpression some, ScriptType? expected)
+    {
+        if (expected is ErrorType)
+        {
+            SilenceValue(some.Value);
+            return ErrorType.Instance;
+        }
+
+        var expectedElement = expected is OptionType option ? KnownOrNull(option.Element) : null;
+        var valueType = expectedElement is not null
+            ? TypeConstructorValue(some.Value, expectedElement)
+            : TypeOf(some.Value, null);
+        if (TypeRelations.IsUnit(valueType) || TypeRelations.IsNever(valueType))
+        {
+            Report(ErrorCodes.Type0034, some.Value.Span, ("context", ""));
+            return new OptionType(ErrorType.Instance);
+        }
+
+        return new OptionType(valueType);
+    }
+
+    private ScriptType TypeOfNone(NoneExpression none, ScriptType? expected)
+    {
+        if (expected is ErrorType)
+        {
+            return ErrorType.Instance;
+        }
+
+        if (expected is OptionType option)
+        {
+            return option;
+        }
+
+        return ReportUndeterminedLiteral(none.Span, expected, "option<_>", "undetermined element type of `none`", "option<integer>");
     }
 
     private ScriptType TypeOfOk(OkExpression ok, ScriptType? expected)

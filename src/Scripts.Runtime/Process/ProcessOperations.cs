@@ -61,9 +61,10 @@ internal static class ProcessOperations
             throw ProcessFailureException.Other(request.Program, reason);
         }
 
-        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        var auditFileDescriptor = -1;
         try
         {
+            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
             context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
             return RunCaptured(
                 context,
@@ -125,9 +126,10 @@ internal static class ProcessOperations
             throw ProcessFailureException.Other(request.Program, reason);
         }
 
-        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        var auditFileDescriptor = -1;
         try
         {
+            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
             context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
             return RunInheriting(
                 context,
@@ -158,6 +160,21 @@ internal static class ProcessOperations
 
     private static long CapturedOutputLimit(RuntimeContext context) =>
         context.Policy?.Limits.CapturedOutputBytes ?? PolicyLimits.Default.CapturedOutputBytes;
+
+    private static int OpenAuditDescriptor(RuntimeContext context, string program)
+    {
+        if (context.PolicyAudit is not { } audit)
+        {
+            return -1;
+        }
+
+        if (!audit.TryDuplicateInherited(out var fileDescriptor, out var reason))
+        {
+            throw ProcessFailureException.Other(program, reason);
+        }
+
+        return fileDescriptor;
+    }
 
     private static RecordValue RunCaptured(
         RuntimeContext context,
@@ -403,6 +420,16 @@ internal static class ProcessOperations
             InputFileDescriptor: inputFileDescriptor,
             PolicyFileDescriptor: policyFileDescriptor,
             AuditFileDescriptor: auditFileDescriptor);
+        if (context.Broker is { } broker)
+        {
+            return broker.Launch(
+                spec,
+                targetPolicyFileDescriptor: policyFileDescriptor,
+                targetAuditFileDescriptor: auditFileDescriptor,
+                context.ChildProcesses,
+                ownProcessGroup: redirectInput);
+        }
+
         return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: redirectInput);
     }
 
@@ -517,7 +544,7 @@ internal static class ProcessOperations
         {
             try
             {
-                ProcessLaunchGuard.Validate(program, resolvedPath);
+                ProcessLaunchGuard.Validate(program, resolvedPath, policy.WritePaths.Count > 0);
             }
             catch (ProcessFailureException failure)
             {
@@ -553,6 +580,16 @@ internal static class ProcessOperations
             redirectOutputs,
             OwnProcessGroup: ownProcessGroup,
             InputFileDescriptor: inputFileDescriptor);
+        if (context.Broker is { } broker)
+        {
+            return broker.Launch(
+                spec,
+                targetPolicyFileDescriptor: -1,
+                targetAuditFileDescriptor: -1,
+                context.ChildProcesses,
+                ownProcessGroup);
+        }
+
         return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: ownProcessGroup);
     }
 

@@ -21,6 +21,7 @@ internal static class HttpFunctions
         table["http_request.with_headers"] = WithHeaders;
         table["http_request.with_body"] = WithBody;
         table["http_request.with_timeout"] = WithTimeout;
+        table["http_request.without_decompression"] = WithoutDecompression;
     }
 
     private static Value NewRequest(RuntimeContext context, Value[] arguments) =>
@@ -30,7 +31,8 @@ internal static class HttpFunctions
             new StringValue(SystemValues.TextAt(arguments, 1)),
             new ListValue(),
             new BytesValue([]),
-            IntegerValue.From(0));
+            IntegerValue.From(0),
+            BooleanValue.True);
 
     private static Value Header(RuntimeContext context, Value[] arguments) =>
         new RecordValue("http_header", new StringValue(SystemValues.TextAt(arguments, 0)), arguments[1]);
@@ -97,16 +99,21 @@ internal static class HttpFunctions
     private static Value WithTimeout(RuntimeContext context, Value[] arguments) =>
         CopyRequest((RecordValue)arguments[0], timeout: IntegerValue.From(SystemValues.IntegerAt(arguments, 1)));
 
+    private static Value WithoutDecompression(RuntimeContext context, Value[] arguments) =>
+        CopyRequest((RecordValue)arguments[0], decompression: BooleanValue.False);
+
     private static RecordValue CopyRequest(
         RecordValue request,
         ListValue? headers = null,
         Value? body = null,
-        IntegerValue? timeout = null) =>
+        IntegerValue? timeout = null,
+        Value? decompression = null) =>
         new(
             "http_request",
             request.Get("method"),
             request.Get("url"),
             headers ?? ((ListValue)request.Get("headers")).DeepCopy(),
             body ?? request.Get("body"),
-            timeout ?? request.Get("timeout_milliseconds"));
+            timeout ?? request.Get("timeout_milliseconds"),
+            decompression ?? request.Get("decompression"));
 }

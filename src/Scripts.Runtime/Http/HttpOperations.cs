@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -36,6 +37,12 @@ internal static class HttpOperations
             throw HttpFailureException.InvalidRequest($"the request body exceeds {RequestBodyLimitBytes} bytes");
         }
 
+        if (!HttpHeaderValidation.IsValidCount(request.Headers.Count))
+        {
+            throw HttpFailureException.InvalidRequest(
+                $"the request has more than {HttpHeaderValidation.MaximumRequestHeaderCount} headers");
+        }
+
         if (!HttpHeaderValidation.IsToken(request.Method))
         {
             throw HttpFailureException.InvalidRequest("the method is not a valid HTTP token");
@@ -57,10 +64,17 @@ internal static class HttpOperations
             throw HttpFailureException.NetworkDenied(url.Host);
         }
 
+        CookieJar? jar = null;
+        if (policy.NetworkCapability.Cookies is { } cookieSettings)
+        {
+            jar = context.GetOrCreateCookieJar(cookieSettings);
+        }
+
+        var decompressionEnabled = policy.NetworkCapability.Decompression.IsEnabled && request.Decompression;
         var totalMilliseconds = request.TimeoutMilliseconds == 0
             ? policy.NetworkCapability.TotalTimeoutMilliseconds
             : Math.Min(request.TimeoutMilliseconds, policy.NetworkCapability.TotalTimeoutMilliseconds);
-        return SendCore(context, policy, request, url, totalMilliseconds).GetAwaiter().GetResult();
+        return SendCore(context, policy, request, url, totalMilliseconds, jar, decompressionEnabled).GetAwaiter().GetResult();
     }
 
     private static async Task<RecordValue> SendCore(
@@ -68,9 +82,11 @@ internal static class HttpOperations
         ScriptsPolicy policy,
         HttpRequestData request,
         HttpUrl url,
-        long totalMilliseconds)
+        long totalMilliseconds,
+        CookieJar? jar,
+        bool decompressionEnabled)
     {
-        using var handler = CreateHandler(policy);
+        using var handler = CreateHandler(policy, decompressionEnabled);
         using var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
         using var timeoutSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(totalMilliseconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, context.Interruption.CancellationToken);
@@ -85,10 +101,15 @@ internal static class HttpOperations
         {
             using var message = new HttpRequestMessage(new HttpMethod(currentMethod), currentUrl.Uri);
             var content = currentBody.Length == 0 ? null : new ByteArrayContent(currentBody);
-            if (!TryApplyHeaders(message, content, currentHeaders, out var headerReason))
+            if (!TryApplyHeaders(message, content, currentHeaders, jar is not null, decompressionEnabled, out var headerReason))
             {
                 context.PolicyAudit?.RecordHttp("deny", currentUrl.Host, currentUrl.Port, currentMethod, 0, HttpErrorKinds.InvalidRequest);
                 throw HttpFailureException.InvalidRequest(headerReason);
+            }
+
+            if (jar is not null && jar.TryBuildHeader(currentUrl, out var cookieHeader))
+            {
+                message.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
             }
 
             message.Content = content;
@@ -104,6 +125,21 @@ internal static class HttpOperations
 
             using (response)
             {
+                if (decompressionEnabled && response.Content.Headers.ContentEncoding.Count > 0)
+                {
+                    throw Fail(
+                        context,
+                        HttpFailureException.ResponseFailed(currentUrl.Host, "the response uses a stacked or unsupported content encoding"),
+                        currentUrl,
+                        currentMethod,
+                        totalMilliseconds);
+                }
+
+                if (jar is not null)
+                {
+                    jar.Store(currentUrl, response.Headers);
+                }
+
                 var status = (int)response.StatusCode;
                 if (IsRedirect(status) && response.Headers.Location is { } location)
                 {
@@ -143,10 +179,24 @@ internal static class HttpOperations
                         currentHeaders = [];
                     }
 
-                    if (status == 303 || (status is 301 or 302 && string.Equals(currentMethod, "POST", StringComparison.Ordinal)))
+                    var redirectDropsBody = status == 303
+                        || (status is 301 or 302 && string.Equals(currentMethod, "POST", StringComparison.Ordinal));
+                    if (originChanged && currentBody.Length > 0 && !redirectDropsBody)
+                    {
+                        throw RefuseRedirect(
+                            context,
+                            next,
+                            currentMethod,
+                            "a body-bearing redirect cannot change origin");
+                    }
+
+                    if (redirectDropsBody)
                     {
                         currentMethod = "GET";
                         currentBody = [];
+                        currentHeaders = currentHeaders
+                            .Where(header => !IsContentHeader(header.Name))
+                            .ToArray();
                     }
 
                     currentUrl = next;
@@ -175,20 +225,28 @@ internal static class HttpOperations
         }
     }
 
-    private static SocketsHttpHandler CreateHandler(ScriptsPolicy policy)
+    private static SocketsHttpHandler CreateHandler(ScriptsPolicy policy, bool decompressionEnabled)
     {
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
             UseCookies = false,
             AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.None,
+            AutomaticDecompression = decompressionEnabled
+                ? policy.NetworkCapability.Decompression.Methods
+                : DecompressionMethods.None,
             ConnectTimeout = TimeSpan.FromMilliseconds(policy.NetworkCapability.ConnectTimeoutMilliseconds),
             ConnectCallback = (connection, cancellationToken) => ConnectPinnedAsync(policy, connection, cancellationToken),
         };
         handler.SslOptions.EnabledSslProtocols = policy.NetworkCapability.TlsMinimumVersion == TlsMinimumVersion.Tls13
             ? SslProtocols.Tls13
             : SslProtocols.Tls12 | SslProtocols.Tls13;
+        if (policy.NetworkCapability.RevocationMode == CrlRevocationMode.Offline)
+        {
+            handler.SslOptions.RemoteCertificateValidationCallback =
+                (_, _, chain, errors) => HttpRevocation.Validate(chain, errors, policy.NetworkCapability);
+        }
+
         return handler;
     }
 
@@ -231,6 +289,8 @@ internal static class HttpOperations
         HttpRequestMessage message,
         HttpContent? content,
         IReadOnlyList<HttpRequestHeader> headers,
+        bool jarActive,
+        bool decompressionActive,
         out string reason)
     {
         reason = string.Empty;
@@ -239,6 +299,18 @@ internal static class HttpOperations
             if (!HttpHeaderValidation.IsToken(header.Name))
             {
                 reason = $"the header name `{header.Name}` is not a valid HTTP token";
+                return false;
+            }
+
+            if (jarActive && string.Equals(header.Name, "Cookie", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "the `Cookie` header is controlled by the cookie jar and cannot be set by a script";
+                return false;
+            }
+
+            if (decompressionActive && string.Equals(header.Name, "Accept-Encoding", StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "the `Accept-Encoding` header is controlled by the client while automatic decompression is on";
                 return false;
             }
 
@@ -430,4 +502,7 @@ internal static class HttpOperations
     }
 
     private static bool IsRedirect(int status) => status is 301 or 302 or 303 or 307 or 308;
+
+    private static bool IsContentHeader(string name) =>
+        name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase);
 }

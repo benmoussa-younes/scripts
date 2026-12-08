@@ -1,0 +1,11 @@
+let present = some(7)
+let absent: option<integer> = none
+match present {
+    some(value) => io.write_standard_output_line("present={value}")
+    none => io.write_standard_output_line("absent")
+}
+match absent {
+    some(value) => io.write_standard_output_line("unexpected={value}")
+    none => io.write_standard_output_line("absent")
+}
+io.write_standard_output_line("some={present.is_some()} none={absent.is_none()} default={absent.value_or(3)}")

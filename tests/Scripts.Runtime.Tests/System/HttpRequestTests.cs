@@ -90,6 +90,28 @@ public sealed class HttpRequestTests
     }
 
     [Fact]
+    public void Header_count_and_value_caps_are_enforced()
+    {
+        Assert.True(HttpHeaderValidation.IsValidCount(0));
+        Assert.True(HttpHeaderValidation.IsValidCount(HttpHeaderValidation.MaximumRequestHeaderCount));
+        Assert.False(HttpHeaderValidation.IsValidCount(HttpHeaderValidation.MaximumRequestHeaderCount + 1));
+        Assert.False(HttpHeaderValidation.IsValidCount(-1));
+
+        Assert.True(HttpHeaderValidation.IsValidValue(new string('a', HttpHeaderValidation.MaximumHeaderValueLength)));
+        Assert.False(HttpHeaderValidation.IsValidValue(new string('a', HttpHeaderValidation.MaximumHeaderValueLength + 1)));
+    }
+
+    [Fact]
+    public void A_url_longer_than_the_cap_is_refused_without_echoing_it()
+    {
+        var text = "https://example.com/" + new string('a', HttpUrl.MaximumUrlLength);
+
+        Assert.False(HttpUrl.TryParse(text, out _, out var reason));
+        Assert.Contains("URL", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('a', 32), reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_http_request_flattens_its_headers_and_body()
     {
         var secret = new SecretValue("raw_key", [1, 2, 3]);
@@ -99,7 +121,8 @@ public sealed class HttpRequestTests
             new StringValue("https://example.com/x"),
             new ListValue([new RecordValue("http_header", new StringValue("x-marker"), secret)]),
             new BytesValue([4, 5]),
-            IntegerValue.From(250));
+            IntegerValue.From(250),
+            BooleanValue.True);
 
         var data = HttpRequestData.FromRecord(record);
 
@@ -109,5 +132,16 @@ public sealed class HttpRequestTests
         Assert.Same(secret, Assert.Single(data.Headers).Value);
         Assert.Equal([4, 5], data.Body.Data.ToArray());
         Assert.Equal(250, data.TimeoutMilliseconds);
+        Assert.True(data.Decompression);
+
+        var raw = new RecordValue(
+            "http_request",
+            new StringValue("GET"),
+            new StringValue("https://example.com/x"),
+            new ListValue(),
+            new BytesValue([]),
+            IntegerValue.From(0),
+            BooleanValue.False);
+        Assert.False(HttpRequestData.FromRecord(raw).Decompression);
     }
 }

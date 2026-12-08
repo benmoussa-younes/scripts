@@ -17,5 +17,7 @@ internal static class ArgumentAccess
 
     public static ResultValue Result(Value[] arguments, int position) => (ResultValue)arguments[position];
 
+    public static OptionValue Option(Value[] arguments, int position) => (OptionValue)arguments[position];
+
     public static FunctionValue Function(Value[] arguments, int position) => (FunctionValue)arguments[position];
 }

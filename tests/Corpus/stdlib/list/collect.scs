@@ -15,8 +15,8 @@ match several.collect() {
     error(failure) => io.write_standard_output_line("{failure.kind}/{failure.message}")
 }
 
-let none: list<result<integer, error>> = []
-match none.collect() {
+let empty: list<result<integer, error>> = []
+match empty.collect() {
     ok(numbers) => io.write_standard_output_line("vide={numbers.length()}")
     error(_failure) => io.write_standard_output_line("inattendu")
 }

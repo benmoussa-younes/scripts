@@ -3,6 +3,12 @@ using Scripts.Core.Json;
 
 namespace Scripts.Runtime.Interpreter;
 
+/// <summary>A top-level value has no JSON rendering; the CLI turns this into a typed runtime document.</summary>
+public sealed class ResultJsonException(string message, string typeName) : ArgumentException(message)
+{
+    public string TypeName { get; } = typeName;
+}
+
 /// <summary>JSON rendering of the top-level <c>return</c> value for <c>--json-out</c> (DESIGN 8.4).</summary>
 public static class ResultJson
 {
@@ -47,6 +53,17 @@ public static class ResultJson
                 Write(writer, result.Payload);
                 writer.EndObject();
                 break;
+            case OptionValue option:
+                if (option.IsSome)
+                {
+                    Write(writer, option.Payload);
+                }
+                else
+                {
+                    writer.WriteNull();
+                }
+
+                break;
             case RecordValue record:
                 WriteRecord(writer, record);
                 break;
@@ -57,7 +74,9 @@ public static class ResultJson
                 WriteJsonNode(writer, json.Node);
                 break;
             default:
-                throw new ArgumentException($"A value of type {value.GetType().Name} has no JSON rendering", nameof(value));
+                throw new ResultJsonException(
+                    $"A value of type {value.GetType().Name} has no JSON rendering",
+                    value.GetType().Name);
         }
     }
 

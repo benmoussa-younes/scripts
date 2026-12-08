@@ -285,6 +285,11 @@ internal sealed partial class SyntaxParser
                 return left;
             }
 
+            if (token.Kind == TokenKind.Or && IsOrExitStart())
+            {
+                return ParseOrExit(left, start);
+            }
+
             RejectAmbiguousOperator(token, precedence, start, forbidAnd, containsAnd, justCompared);
             containsAnd |= precedence == AndPrecedence;
             Advance();
@@ -362,6 +367,37 @@ internal sealed partial class SyntaxParser
                     return expression;
             }
         }
+    }
+
+    private bool IsOrExitStart()
+    {
+        var exit = Fetch(position + 1);
+        return exit is { Kind: TokenKind.Identifier, Text: "exit" }
+            && Fetch(position + 2).Kind == TokenKind.LeftParenthesis;
+    }
+
+    /// <summary>The contextual <c>or exit(code[, message])</c> form; the surrounding <c>or</c> is not logical OR.</summary>
+    private OrExitExpression ParseOrExit(Expression operand, int start)
+    {
+        Advance();
+        Advance();
+        var open = Advance();
+        PushContext(ContextKind.Parenthesis, open);
+        SkipNewLines();
+        var code = ParseExpression();
+        SkipNewLines();
+        Expression? message = null;
+        if (Current.Kind == TokenKind.Comma)
+        {
+            Advance();
+            SkipNewLines();
+            message = ParseExpression();
+            SkipNewLines();
+        }
+
+        Expect(TokenKind.RightParenthesis, "`)`");
+        PopContext();
+        return new OrExitExpression(SpanFrom(start), operand, code, message);
     }
 
     private CallExpression ParseCall(Expression callee, int start)
@@ -525,7 +561,13 @@ internal sealed partial class SyntaxParser
                 return ParseStringExpression();
             case TokenKind.Identifier:
                 {
-                    var identifier = IsResultConstructor(token) ? ParseResultConstructor(token) : ParseIdentifierExpression(token);
+                    var identifier = IsResultConstructor(token)
+                        ? ParseResultConstructor(token)
+                        : IsSomeConstructor(token)
+                            ? ParseSomeExpression(token)
+                            : token.Text == "none"
+                                ? ParseNoneExpression(token)
+                                : ParseIdentifierExpression(token);
                     if (Current.Kind == TokenKind.Arrow)
                     {
                         throw ErrorAt(ErrorCodes.Parse0056, Current);
@@ -551,6 +593,26 @@ internal sealed partial class SyntaxParser
 
     private bool IsResultConstructor(Token identifier) =>
         identifier.Text is "ok" or "error" && Fetch(position + 1).Kind == TokenKind.LeftParenthesis;
+
+    private bool IsSomeConstructor(Token identifier) =>
+        identifier.Text == "some" && Fetch(position + 1).Kind == TokenKind.LeftParenthesis;
+
+    private SomeExpression ParseSomeExpression(Token name)
+    {
+        Advance();
+        var open = Advance();
+        PushContext(ContextKind.Parenthesis, open);
+        var value = ParseExpression();
+        Expect(TokenKind.RightParenthesis, "`)`");
+        PopContext();
+        return new SomeExpression(SpanFrom(name.Start), value);
+    }
+
+    private NoneExpression ParseNoneExpression(Token name)
+    {
+        Advance();
+        return new NoneExpression(SpanOf(name));
+    }
 
     private Expression ParseIdentifierExpression(Token token)
     {

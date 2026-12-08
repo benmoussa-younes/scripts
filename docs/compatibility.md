@@ -11,7 +11,7 @@ or the standard-library catalogue.
 | v0.3.3 | the 0.3 language and library baseline | 1 | n/a | Linux x86-64, glibc 2.34 |
 | v0.4.0 | capability profiles, effect manifests, compact `describe`, brief diagnostics, records/enums/destructuring, `bytes` | 1 | 1 | Linux x86-64, glibc 2.34 |
 | v0.5.1 | `crypto` + `secret`, `cli`, `temporary_directory`, compact errors, dependency SBOM | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
-| v0.6.0 | `http` (HTTPS/TLS 1.2–1.3) + the `network` policy object; the process restriction (breaking) and `process.run_script` | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
+| v0.6.0 | `http` (HTTPS with a TLS 1.2 floor, 1.3 opt-in) + the `network` policy object, offline CRLs, cookie jar, automatic decompression; the process restriction (breaking), `process.run_script` and per-child PID namespaces; `option<T>` / `or exit`; root-relative imports (breaking) | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3` or `libssl3t64`, `util-linux` |
 
 ## Source compatibility
 
@@ -24,6 +24,11 @@ or the standard-library catalogue.
   interpreter, loader or libc basename is `SCRIPTS-PROCESS-0001` at check time,
   `process.allow` must equal `filesystem.execute`, and a helper runs through
   `process.run_script`; `CHANGELOG.md` carries the short migration.
+- 0.6.0 adds `option<T>` with `some`/`none` and `or exit`; `some` and `none`
+  become reserved identifiers, so a script that used them as names must rename
+  them.
+- **Breaking:** 0.6.0 resolves a bare `import "path.scs"` from the entry
+  script's directory; `./` and `../` stay local to the importing file.
 - `v0.5.0` was tagged but not released; 0.5.1 is the first published 0.5
   release and fixes the Debian changelog date.
 
@@ -35,3 +40,7 @@ or the standard-library catalogue.
 - v0.5.1: the same verification → OK; tag `v0.5.1`, built from `f315681`; the
   `.deb` depends on `libsodium23` and `libssl3t64`; two same-toolchain builds
   are byte-identical.
+- v0.6.0: `tools/scripts/binaries/gate` → `check-all: PASS (7/7)`,
+  `VERDICT: PASS`; the `.deb` depends on `libsodium23` and `libssl3 |
+  libssl3t64`, installs and runs on bookworm and trixie; the owner moves the
+  `v0.6.0` tag after the final review.

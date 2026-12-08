@@ -37,6 +37,21 @@ public sealed class DocumentationTruthTests
         }
     }
 
+    [Fact]
+    public void The_interpreter_invariant_is_stated_in_the_policy_the_adr_the_agent_guide_and_the_changelog()
+    {
+        foreach (var relativePath in new[] { "docs/policy.md", "docs/adr/0004-process.md", "docs/agents.md", "CHANGELOG.md" })
+        {
+            var text = File.ReadAllText(RepoFile(relativePath));
+            Assert.Contains("run_script", text, StringComparison.Ordinal);
+            Assert.Contains("interpreter", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("SCRIPTS-PROCESS-0001", text, StringComparison.Ordinal);
+            Assert.True(
+                System.Text.RegularExpressions.Regex.IsMatch(text, @"process\.run(?!_)"),
+                $"{relativePath} must name a refusal of `process.run`, not only `process.run_script`.");
+        }
+    }
+
     private static string RepoFile(string relativePath)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

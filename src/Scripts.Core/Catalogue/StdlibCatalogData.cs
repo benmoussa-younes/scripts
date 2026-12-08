@@ -668,7 +668,7 @@ public static class StdlibCatalogData
             "splits at every **non-overlapping** match of `pattern` (the `matches` engine); captures are **not** included; leading, trailing and adjacent matches produce empty elements; no match → `[receiver]`; an empty **literal** pattern is `SCRIPTS-TYPE-0065` before execution, a zero-length match (including an empty pattern computed at run time) → `error(invalid_argument)`; an invalid/unsupported pattern → `error(invalid_regex)`; an unpaired surrogate half in a piece is replaced by U+FFFD."),
         new(
             "string.find_all_regex", StdlibKind.Method, "string", null, "find_all_regex",
-            [new("pattern", "string")], "result<list<string>, error>", "string.find_all_regex(pattern: string) -> result<list<string>, error>", "let numbers = \"a12b345c\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(numbers.join(\",\"))\nlet none = \"abc\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(\"{none.length()}\")", "12,345\n0",
+            [new("pattern", "string")], "result<list<string>, error>", "string.find_all_regex(pattern: string) -> result<list<string>, error>", "let numbers = \"a12b345c\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(numbers.join(\",\"))\nlet missing = \"abc\".find_all_regex(\"\\\\d+\")?\nio.write_standard_output_line(\"{missing.length()}\")", "12,345\n0",
             "returns all **non-overlapping** matches of `pattern` in order of appearance (the `NonBacktracking` engine)",
             ["invalid_regex"], ["none"], false, false, false, true,
             "finds all matches of {pattern} in {receiver}",
@@ -1282,6 +1282,27 @@ public static class StdlibCatalogData
             [], ["none"], false, false, false, true,
             "converts the error of {receiver} with {converter}",
             "`ok(v)` is returned unchanged (the `converter` is not called); `error(x)` becomes `error(converter(x))`; used to unify error types before a `?`; `F` is inferred from the body of the lambda."),
+        new(
+            "option<T>.is_some", StdlibKind.Method, "option<T>", null, "is_some",
+            [], "boolean", "option<T>.is_some() -> boolean", "let present = some(7)\nlet absent: option<integer> = none\nio.write_standard_output_line(\"{present.is_some()} {absent.is_some()}\")", "true false",
+            "`true` for `some(…)`, `false` for `none`",
+            [], ["none"], false, false, false, true,
+            "tests whether {receiver} is present",
+            "`true` for `some(…)`, `false` for `none`; evaluates nothing else."),
+        new(
+            "option<T>.is_none", StdlibKind.Method, "option<T>", null, "is_none",
+            [], "boolean", "option<T>.is_none() -> boolean", "let present = some(7)\nlet absent: option<integer> = none\nio.write_standard_output_line(\"{present.is_none()} {absent.is_none()}\")", "false true",
+            "`true` for `none`, `false` for `some(…)`",
+            [], ["none"], false, false, false, true,
+            "tests whether {receiver} is absent",
+            "`true` for `none`, `false` for `some(…)`; evaluates nothing else."),
+        new(
+            "option<T>.value_or", StdlibKind.Method, "option<T>", null, "value_or",
+            [new("default_value", "T")], "T", "option<T>.value_or(default_value: T) -> T", "let absent: option<integer> = none\nlet present = some(7)\nio.write_standard_output_line(\"{absent.value_or(3)} {present.value_or(3)}\")", "3 7",
+            "the value of `some(v)`, otherwise `default_value`",
+            [], ["none"], false, false, false, true,
+            "extracts the value of {receiver}, or {default_value} on `none`",
+            "the value of `some(v)`, otherwise `default_value`; `default_value` is **always evaluated** (arguments are evaluated before the call); the absence is not an error."),
         new(
             "io.read_standard_input", StdlibKind.ModuleFunction, null, "io", "read_standard_input",
             [], "result<string, error>", "io.read_standard_input() -> result<string, error>", "match io.read_standard_input() {\n    ok(text) => io.write_standard_output_line(\"lu {text.length()} caractères\")\n    error(e) => io.write_standard_output_line(\"failure {e.kind}\")\n}", "lu 0 caractères",
@@ -1911,14 +1932,14 @@ public static class StdlibCatalogData
             "hashes `password` with Argon2id version 1.3 (RFC 9106)",
             ["released_secret", "invalid_argument", "invalid_length", "unsupported_platform"], ["none"], false, false, false, false,
             "hashes the password with Argon2id",
-            "hashes `password` with Argon2id version 1.3 (RFC 9106) and returns the PHC string `$argon2id$v=19$m=…,t=…,p=…$salt$hash`, which carries the salt and the parameters, so verification needs nothing else. `operations_limit` is 1..1000000 and `memory_limit_bytes` 8192..1073741824; OWASP's floor is 19 MiB with 2 iterations, and the module's examples use 64 MiB with 3. The password is a `secret` and is never rendered; the PHC string is not secret. Provided by libsodium; a host without it is `error(unsupported_platform)`. Not reproducible (random salt): `deterministic=false`."),
+            "hashes `password` with Argon2id version 1.3 (RFC 9106) and returns the PHC string `$argon2id$v=19$m=…,t=…,p=…$salt$hash`, which carries the salt and the parameters, so verification needs nothing else. `operations_limit` is 1..10 and `memory_limit_bytes` 8192..67108864 (64 MiB); OWASP's floor is 19 MiB with 2 iterations, and the module's examples use 64 MiB with 3. The cap keeps a stored hash from forcing an unbounded allocation. The password is a `secret` and is never rendered; the PHC string is not secret. Provided by libsodium; a host without it is `error(unsupported_platform)`. Not reproducible (random salt): `deterministic=false`."),
         new(
             "crypto.argon2id_verify", StdlibKind.ModuleFunction, null, "crypto", "argon2id_verify",
             [new("password", "secret"), new("hash", "string")], "result<boolean, error>", "crypto.argon2id_verify(password: secret, hash: string) -> result<boolean, error>", "let password = crypto.secret_from_bytes(\"correct horse battery staple\".to_bytes())\nlet stored = crypto.argon2id_hash(password, 3, 67108864)?\nio.write_standard_output_line(\"{crypto.argon2id_verify(password, stored)?}\")\nlet wrong = crypto.secret_from_bytes(\"wrong password\".to_bytes())\nio.write_standard_output_line(\"{crypto.argon2id_verify(wrong, stored)?}\")\ncrypto.release(password)\ncrypto.release(wrong)", "true\nfalse",
             "verifies `password` against the PHC string",
             ["released_secret", "invalid_argument", "invalid_format", "unsupported_platform"], ["none"], false, false, false, false,
             "verifies the password against the stored Argon2id string",
-            "verifies `password` against the PHC string, which carries the algorithm, the parameters and the salt; `ok(true)` only on a match and `ok(false)` otherwise (the comparison is constant time inside libsodium). A string that is not an `$argon2id$` PHC value is `error(invalid_format)`: PBKDF2, bcrypt and Argon2i strings are refused rather than silently compared. Not reproducible: `deterministic=false`."),
+            "verifies `password` against the PHC string, which carries the algorithm, the parameters and the salt; `ok(true)` only on a match and `ok(false)` otherwise (the comparison is constant time inside libsodium). The PHC `m`, `t` and `p` values are bounded to the same 64 MiB, 10-iteration and 4-lane limits, so a stored value cannot force an unbounded allocation. A string that is not a bounded `$argon2id$v=19$` PHC value is `error(invalid_format)`: PBKDF2, bcrypt, Argon2i and oversized parameters are refused rather than silently compared. Not reproducible: `deterministic=false`."),
         new(
             "crypto.xchacha20_poly1305_seal", StdlibKind.ModuleFunction, null, "crypto", "xchacha20_poly1305_seal",
             [new("key", "secret"), new("nonce", "bytes"), new("plaintext", "bytes"), new("associated_data", "bytes")], "result<aead_sealed, error>", "crypto.xchacha20_poly1305_seal(key: secret, nonce: bytes, plaintext: bytes, associated_data: bytes) -> result<aead_sealed, error>", "let key = crypto.secret_from_bytes(\"0123456789abcdef0123456789abcdef\".to_bytes())\nlet sealed = crypto.xchacha20_poly1305_seal(key, \"0123456789abcdefghijklmn\".to_bytes(), \"secret text\".to_bytes(), \"\".to_bytes())?\nio.write_standard_output_line(\"{sealed.tag.length()}\")\ncrypto.release(key)", "16",
@@ -2072,7 +2093,7 @@ public static class StdlibCatalogData
             "builds the `http_request` consumed by `http.request`",
             [], ["none"], false, false, false, true,
             "builds an HTTP request for {method} {url}",
-            "builds the `http_request` consumed by `http.request`: the method, the URL, no header, an empty body and no per-request timeout (`0` means the policy total). The other fields are set with the `http_request.with_…` methods, each of which returns a **new** request (value semantics) and leaves the receiver unchanged. Nothing is validated here; `method`, `url` and the headers are checked by `http.request` before the policy is consulted. `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete`, `http.head` and `http.options` are the convenience forms; other methods (including TRACE) use `http.new_request`."),
+            "builds the `http_request` consumed by `http.request`: the method, the URL, no header, an empty body, no per-request timeout (`0` means the policy total) and automatic decompression on (`decompression: true`). The other fields are set with the `http_request.with_…` methods, each of which returns a **new** request (value semantics) and leaves the receiver unchanged; `http_request.without_decompression()` turns decoding off for one request. Nothing is validated here; `method`, `url` and the headers are checked by `http.request` before the policy is consulted. `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete`, `http.head` and `http.options` are the convenience forms; other methods (including TRACE) use `http.new_request`."),
         new(
             "http.header", StdlibKind.ModuleFunction, null, "http", "header",
             [new("name", "string"), new("value", "secret")], "http_header", "http.header(name: string, value: secret) -> http_header", "let header = http.header(\"authorization\", crypto.secret_from_bytes(\"example\".to_bytes()))\nio.write_standard_output_line(header.name)", "authorization",
@@ -2086,7 +2107,7 @@ public static class StdlibCatalogData
             "sends an `http_request` and returns the response",
             ["network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large", "invalid_url", "invalid_request", "response_failed"], ["network"], false, false, true, false,
             "sends the HTTP request {request}",
-            "sends an `http_request` and returns the response under the run's network policy: only `https://` URLs are accepted (a plain `http://` URL is `invalid_url`); without a profile, or when the host and port are not allowlisted, it returns `error(network_denied)` and never opens a socket. The client connects only to the addresses pinned at policy load; TLS verification is always on with the policy minimum version; cross-host redirects are refused unless the policy opts in, and a header carrying a `secret` is dropped on a host, port or scheme change. The request body is capped at 1 MiB and the response at `body_limit_bytes`; the total timeout is the policy total or the smaller request timeout, and the redirect chain is bounded by `redirects.maximum`. A non-2xx status is returned as `ok` with `status`; the response body is `bytes`; the final URL never carries userinfo."),
+            "sends an `http_request` and returns the response under the run's network policy: only `https://` URLs are accepted (a plain `http://` URL is `invalid_url`); without a profile, or when the host and port are not allowlisted, it returns `error(network_denied)` and never opens a socket. The client connects only to the addresses pinned at policy load; TLS verification is always on with the policy minimum version and optional offline CRLs; cross-host redirects are refused unless the policy opts in, and a header carrying a `secret` is dropped on a host, port or scheme change. `network.cookies` adds the current origin's cookies (a script `Cookie` header is then `invalid_request`); `network.decompression` and the request's `decompression` flag decide decoding, and a stacked or unknown `Content-Encoding` is `response_failed`. The request body is capped at 1 MiB and the response at `body_limit_bytes` (the decompressed body when decoding is active); the total timeout is the policy total or the smaller request timeout, and the redirect chain is bounded by `redirects.maximum`. A non-2xx status is returned as `ok` with `status`; the response body is `bytes`; the final URL never carries userinfo."),
         new(
             "http.get", StdlibKind.ModuleFunction, null, "http", "get",
             [new("url", "string")], "result<http_response, error>", "http.get(url: string) -> result<http_response, error>", "match http.get(\"https://example.com\") {\n    ok(response) => io.write_standard_output_line(\"{response.status}\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "network_denied",
@@ -2164,5 +2185,12 @@ public static class StdlibCatalogData
             [], ["none"], false, false, false, true,
             "sets the timeout of {receiver} to {timeout_milliseconds}",
             "returns a copy of the request with a per-request total timeout: `0` keeps the policy total, a positive value is capped by the policy total, and a negative value is `invalid_request` at send. The connect timeout always comes from the policy."),
+        new(
+            "http_request.without_decompression", StdlibKind.Method, "http_request", null, "without_decompression",
+            [], "http_request", "http_request.without_decompression() -> http_request", "let request = http.new_request(\"GET\", \"https://example.com\").without_decompression()\nio.write_standard_output_line(\"{request.decompression}\")", "false",
+            "returns a copy of the request with automatic decompression disabled",
+            [], ["none"], false, false, false, true,
+            "disables automatic decompression on {receiver}",
+            "returns a copy of the request with automatic decompression disabled: the response body is the raw bytes and keeps `Content-Encoding` and `Content-Length`; the receiver is unchanged. The policy must also allow decompression for the default request; a policy that disables it makes every request raw."),
     };
 }

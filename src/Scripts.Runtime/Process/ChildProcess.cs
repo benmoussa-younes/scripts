@@ -15,10 +15,12 @@ internal sealed class ChildProcess : IDisposable
     private readonly Stream? standardError;
     private readonly ManualResetEventSlim exited = new(false);
     private readonly ManualResetEventSlim pumpsCompleted = new(false);
+    private readonly object exitGate = new();
     private readonly List<OutputPump> pumps = [];
     private OutputPump? standardOutputPump;
     private readonly object disposalGate = new();
     private readonly int processGroup;
+    private readonly bool sandboxLaunch;
     private int exitCode;
     private int waitError;
     private int released;
@@ -26,11 +28,12 @@ internal sealed class ChildProcess : IDisposable
     private bool pumpsStarted;
     private bool noPumpsExpected;
 
-    private ChildProcess(SpawnedChild spawned, string program, ChildProcessTable table, int processGroup)
+    private ChildProcess(SpawnedChild spawned, string program, ChildProcessTable table, int processGroup, bool sandboxLaunch)
     {
         this.table = table;
         this.program = program;
         this.processGroup = processGroup;
+        this.sandboxLaunch = sandboxLaunch;
         ProcessIdentifier = spawned.ProcessIdentifier;
         standardInput = spawned.StandardInput;
         standardOutput = spawned.StandardOutput;
@@ -56,7 +59,7 @@ internal sealed class ChildProcess : IDisposable
     /// group is created by the spawn attributes before <c>exec</c> (P8d), so <c>killpg</c> is atomic; it is false for
     /// process.run_inherit, which shares scripts's terminal and therefore must keep scripts's process group.
     /// </summary>
-    public static ChildProcess Start(SpawnSpec spec, ChildProcessTable table, bool ownProcessGroup)
+    public static ChildProcess Start(SpawnSpec spec, ChildProcessTable table, bool ownProcessGroup, bool sandboxLaunch = false)
     {
         var errno = PosixSpawn.TryLaunch(spec, out var spawned);
         if (errno != 0)
@@ -68,7 +71,8 @@ internal sealed class ChildProcess : IDisposable
             spawned!,
             spec.Program,
             table,
-            ownProcessGroup ? spawned!.ProcessIdentifier : 0);
+            ownProcessGroup ? spawned!.ProcessIdentifier : 0,
+            sandboxLaunch);
         table.Register(child);
         new Thread(child.WaitForExit) { IsBackground = true, Name = "scripts-child-exit" }.Start();
         return child;
@@ -240,7 +244,20 @@ internal sealed class ChildProcess : IDisposable
     /// Sends SIGTERM to the child or to the descendants that outlived it; returns 0 when nothing remains or the errno
     /// of the underlying call. The direct child having exited does not mean the subtree is gone (audit F4).
     /// </summary>
-    public int RequestTermination() => HasRemainingTree() ? SignalTermination(Libc.SignalTerminate) : 0;
+    public int RequestTermination()
+    {
+        lock (exitGate)
+        {
+            // A finished handle is a no-op: reaping has released the pid, and killpg on a reused group could
+            // signal an unrelated process. A live child or a zombie still reserves its pid/group id.
+            if (exited.IsSet)
+            {
+                return 0;
+            }
+
+            return HasRemainingTree() ? SignalTerminationCore(Libc.SignalTerminate) : 0;
+        }
+    }
 
     /// <summary>SIGTERM to the subtree, then SIGKILL after the grace period if anything still belongs to it.</summary>
     public void Terminate()
@@ -250,7 +267,7 @@ internal sealed class ChildProcess : IDisposable
             return;
         }
 
-        SignalTermination(Libc.SignalTerminate);
+        SignalTerminationTree(Libc.SignalTerminate);
         var deadline = DateTime.UtcNow + ProcessTimings.KillGracePeriod;
         while (DateTime.UtcNow < deadline && HasRemainingTree())
         {
@@ -269,6 +286,46 @@ internal sealed class ChildProcess : IDisposable
     /// </summary>
     public int SignalTermination(int signalNumber)
     {
+        lock (exitGate)
+        {
+            // The waiter never reaps outside this gate, so the child is either still live or a zombie whose pid and
+            // process-group id cannot be reused while this decision runs. A finished handle is a no-op.
+            if (exited.IsSet)
+            {
+                return 0;
+            }
+
+            return SignalTerminationCore(signalNumber);
+        }
+    }
+
+    /// <summary>
+    /// Signals the subtree even when the direct child has exited: a timeout or shutdown still owns the
+    /// descendants left in its process group. The waiter never reaps outside the same gate.
+    /// </summary>
+    private int SignalTerminationTree(int signalNumber)
+    {
+        lock (exitGate)
+        {
+            return SignalTerminationCore(signalNumber);
+        }
+    }
+
+    private int SignalTerminationCore(int signalNumber)
+    {
+        if (sandboxLaunch)
+        {
+            // The namespace launcher owns the target; a signal to the launcher makes it kill namespace PID 1,
+            // and the kernel kills every descendant. /proc is unavailable under Landlock, so no tree walk.
+            if (Libc.Kill(ProcessIdentifier, signalNumber) == 0)
+            {
+                return 0;
+            }
+
+            var sandboxError = Marshal.GetLastPInvokeError();
+            return sandboxError == Errno.NoSuchProcess ? 0 : sandboxError;
+        }
+
         // Walk first, while the parent chain is still intact: a descendant that called setsid has left the group
         // but is still reachable through /proc (DESIGN §6). The group signal then covers the members that have
         // already been reparented, atomically.
@@ -301,13 +358,18 @@ internal sealed class ChildProcess : IDisposable
     {
         if (HasRemainingTree())
         {
-            SignalTermination(Libc.SignalKill);
+            SignalTerminationTree(Libc.SignalKill);
         }
     }
 
     /// <summary>True while the direct child, its process group or a /proc-visible descendant still exists.</summary>
     private bool HasRemainingTree()
     {
+        if (sandboxLaunch)
+        {
+            return Libc.Kill(ProcessIdentifier, 0) == 0 || Marshal.GetLastPInvokeError() == Errno.NotPermitted;
+        }
+
         if (processGroup != 0)
         {
             if (Libc.KillProcessGroup(processGroup, 0) == 0)
@@ -428,18 +490,29 @@ internal sealed class ChildProcess : IDisposable
 
     private void WaitForExit()
     {
-        var errno = PosixSpawn.TryWait(ProcessIdentifier, out var code);
-        if (errno == 0)
+        // waitid(WNOWAIT) blocks without reaping; the pid and process-group id stay reserved until the exit gate
+        // below reaps the zombie. A terminate signal that wins the gate therefore cannot hit a reused group.
+        var errno = PosixSpawn.WaitForExitState(ProcessIdentifier);
+        lock (exitGate)
         {
-            exitCode = code;
-        }
-        else
-        {
-            waitError = errno;
+            if (errno == 0)
+            {
+                errno = PosixSpawn.ReapExited(ProcessIdentifier, out var code);
+                if (errno == 0)
+                {
+                    exitCode = code;
+                }
+            }
+
+            if (errno != 0)
+            {
+                waitError = errno;
+            }
+
+            exited.Set();
         }
 
         table.Unregister(this);
-        exited.Set();
         TryRelease();
     }
 

@@ -116,21 +116,22 @@ git ls-remote --tags origin
 gh release list
 ```
 
-A published release tag is immutable. Deleting an unpublished tag is the
-owner's act; the tool never deletes, moves or force-pushes a tag. Before asking
-the owner to delete one, confirm that `gh release view <tag>` fails, that the tag
-is not the version named by the tree, and that no asset or attestation names it.
-The owner then decides whether to delete the tag and re-tag the corrected
-commit.
+A published release tag is immutable. A pre-release tag that names the tree's
+version but has no release, asset or attestation may be moved by the owner after
+recording why. Deleting an unpublished tag is the owner's act; the tool never
+deletes, moves or force-pushes a tag. Before asking the owner, confirm that
+`gh release view <tag>` fails and that no asset or attestation names it. The
+owner then decides whether to delete the tag and re-tag the corrected commit.
 
 ## Gate lock
 
 `tools/scripts/binaries/check-all.sh` (and therefore `gate`) and
 `gate-static` take an advisory `flock` on
-`/tmp/opencode/scripts-gate.lock` for the whole run. A second .NET gate prints
+`${TMPDIR:-/tmp}/scripts-gate/scripts-gate.lock` for the whole run. A second
+.NET gate prints
 
 ```text
-gate: another .NET gate holds /tmp/opencode/scripts-gate.lock; waiting...
+gate: another .NET gate holds ${TMPDIR:-/tmp}/scripts-gate/scripts-gate.lock; waiting...
 ```
 
 and waits. Set `SCRIPTS_GATE_LOCK` to use another file or

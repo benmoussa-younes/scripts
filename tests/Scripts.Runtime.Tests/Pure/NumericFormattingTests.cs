@@ -185,6 +185,32 @@ public class NumericFormattingTests
     public void Parse_integer_radix_reports_bad_digits_and_empty_text_as_invalid_integer(string text, int radix) =>
         AssertValueError(Call("string.parse_integer_radix", Text(text), Integer(radix)), "invalid_integer");
 
+    [Fact]
+    public void Parse_integer_and_the_radix_form_share_the_out_of_range_error()
+    {
+        var text = "9223372036854775808";
+        var direct = ErrorRecord(Call("string.parse_integer", Text(text)));
+        var radix = ErrorRecord(Call("string.parse_integer_radix", Text(text), Integer(10)));
+
+        Assert.Equal("out_of_range", direct.GetText("kind"));
+        Assert.Equal(text, direct.GetText("subject"));
+        Assert.Equal(direct.GetText("kind"), radix.GetText("kind"));
+        Assert.Equal(direct.GetText("subject"), radix.GetText("subject"));
+        Assert.Equal(direct.GetText("message"), radix.GetText("message"));
+    }
+
+    [Fact]
+    public void Parse_integer_and_the_radix_form_share_the_invalid_integer_error()
+    {
+        var direct = ErrorRecord(Call("string.parse_integer", Text("4x2")));
+        var radix = ErrorRecord(Call("string.parse_integer_radix", Text("4x2"), Integer(10)));
+
+        Assert.Equal("invalid_integer", direct.GetText("kind"));
+        Assert.Equal(direct.GetText("kind"), radix.GetText("kind"));
+        Assert.Equal(direct.GetText("subject"), radix.GetText("subject"));
+        Assert.Equal(direct.GetText("message"), radix.GetText("message"));
+    }
+
     [Theory]
     [InlineData(0L)]
     [InlineData(1L)]

@@ -53,6 +53,7 @@ public sealed class SeccompFilterTests
 
     [Theory]
     [InlineData(101)]
+    [InlineData(112)]
     [InlineData(155)]
     [InlineData(161)]
     [InlineData(165)]
@@ -88,6 +89,32 @@ public sealed class SeccompFilterTests
     {
         Assert.Equal(SeccompFilters.DenyNoSyscall, Evaluate(SeccompFilters.Hardening(), 435));
     }
+
+    [Theory]
+    [InlineData(0x00000080)]
+    [InlineData(0x00020000)]
+    [InlineData(0x02000000)]
+    [InlineData(0x04000000)]
+    [InlineData(0x08000000)]
+    [InlineData(0x10000000)]
+    [InlineData(0x20000000)]
+    [InlineData(0x40000000)]
+    public void Hardening_denies_clone_with_a_namespace_flag(int flag) =>
+        Assert.Equal(SeccompFilters.DenyAccess, Evaluate(SeccompFilters.Hardening(), 56, (uint)flag));
+
+    [Fact]
+    public void Hardening_denies_clone_with_several_namespace_flags() =>
+        Assert.Equal(SeccompFilters.DenyAccess, Evaluate(SeccompFilters.Hardening(), 56, 0x10000000 | 0x20000000));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0x00000100)]
+    [InlineData(0x00000200)]
+    [InlineData(0x00000400)]
+    [InlineData(0x00010000)]
+    [InlineData(0x00010F00)]
+    public void Hardening_allows_clone_without_namespace_flags(int flag) =>
+        Assert.Equal(SeccompFilters.Allow, Evaluate(SeccompFilters.Hardening(), 56, (uint)flag));
 
     [Fact]
     public void Hardening_leaves_the_socket_syscalls_to_the_network_filter()

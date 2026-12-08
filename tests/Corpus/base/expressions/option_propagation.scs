@@ -1,0 +1,20 @@
+function positive(values: list<integer>) -> option<integer> {
+    for value in values {
+        if value > 0 {
+            return some(value)
+        }
+    }
+    return none
+}
+function increment(values: list<integer>) -> option<integer> {
+    let value = positive(values)?
+    return some(value + 1)
+}
+match increment([-1, 4]) {
+    some(value) => io.write_standard_output_line("some={value}")
+    none => io.write_standard_output_line("none")
+}
+match increment([-1]) {
+    some(value) => io.write_standard_output_line("unexpected={value}")
+    none => io.write_standard_output_line("none")
+}

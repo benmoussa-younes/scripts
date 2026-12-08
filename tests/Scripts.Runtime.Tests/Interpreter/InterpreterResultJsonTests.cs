@@ -184,7 +184,8 @@ public sealed class InterpreterResultJsonTests
     {
         var run = InterpreterHarness.Run("let twice = value => value * 2\nreturn twice\n");
 
-        Assert.Throws<ArgumentException>(() => ResultJson.Render(run.Outcome.Result!));
+        var failure = Assert.Throws<ResultJsonException>(() => ResultJson.Render(run.Outcome.Result!));
+        Assert.False(string.IsNullOrEmpty(failure.TypeName));
     }
 
     [Fact]

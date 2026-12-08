@@ -11,6 +11,10 @@ internal static partial class CryptoNative
     private const int XChaCha20KeyBytes = 32;
     private const int XChaCha20NonceBytes = 24;
     private const int XChaCha20TagBytes = 16;
+    private const long MaximumArgon2Operations = 10;
+    private const long MinimumArgon2MemoryBytes = 8192;
+    private const long MaximumArgon2MemoryBytes = 64 * 1024 * 1024;
+    private const long MaximumArgon2Parallelism = 4;
 
     private static readonly Lazy<bool> Available = new(Probe);
 
@@ -90,14 +94,14 @@ internal static partial class CryptoNative
 
         var operationsLimit = ((IntegerValue)arguments[1]).Number;
         var memoryLimit = ((IntegerValue)arguments[2]).Number;
-        if (operationsLimit < 1 || operationsLimit > 1_000_000)
+        if (operationsLimit < 1 || operationsLimit > MaximumArgon2Operations)
         {
-            return Failure("invalid_length", "crypto.argon2id_hash", "the operations limit must be between 1 and 1000000");
+            return Failure("invalid_length", "crypto.argon2id_hash", "the operations limit must be between 1 and 10");
         }
 
-        if (memoryLimit < 8192 || memoryLimit > 1_073_741_824)
+        if (memoryLimit < MinimumArgon2MemoryBytes || memoryLimit > MaximumArgon2MemoryBytes)
         {
-            return Failure("invalid_length", "crypto.argon2id_hash", "the memory limit must be between 8192 and 1073741824 bytes");
+            return Failure("invalid_length", "crypto.argon2id_hash", "the memory limit must be between 8192 and 67108864 bytes");
         }
 
         var stored = new byte[PasswordHashBytes];
@@ -124,9 +128,9 @@ internal static partial class CryptoNative
         }
 
         var hash = Encoding.UTF8.GetBytes(TextAt(arguments, 1));
-        if (!IsArgon2idPhc(hash))
+        if (!TryParseArgon2idPhc(hash, out var reason))
         {
-            return Failure("invalid_format", "crypto.argon2id_verify", "the stored hash is not an Argon2id PHC string");
+            return Failure("invalid_format", "crypto.argon2id_verify", reason);
         }
 
         var stored = new byte[hash.Length + 1];
@@ -135,22 +139,67 @@ internal static partial class CryptoNative
             crypto_pwhash_str_verify(stored, password.Span.ToArray(), (nuint)password.Span.Length) == 0));
     }
 
-    private static bool IsArgon2idPhc(byte[] hash)
+    private static bool TryParseArgon2idPhc(byte[] hash, out string reason)
     {
+        reason = string.Empty;
         if (Array.IndexOf(hash, (byte)0) >= 0)
         {
+            reason = "the stored hash contains NUL";
             return false;
         }
 
         var parts = Encoding.ASCII.GetString(hash).Split('$');
-        return parts.Length == 6
-            && parts[0].Length == 0
-            && parts[1] == "argon2id"
-            && parts[2].StartsWith("v=", StringComparison.Ordinal)
-            && parts[3].Contains("m=", StringComparison.Ordinal)
-            && parts[3].Contains("t=", StringComparison.Ordinal)
-            && parts[4].Length > 0
-            && parts[5].Length > 0;
+        if (parts.Length != 6
+            || parts[0].Length != 0
+            || parts[1] != "argon2id"
+            || parts[2] != "v=19"
+            || parts[4].Length == 0
+            || parts[5].Length == 0)
+        {
+            reason = "the stored hash is not an Argon2id version 19 PHC string";
+            return false;
+        }
+
+        long memoryKibibytes = -1;
+        long operations = -1;
+        long parallelism = -1;
+        foreach (var attribute in parts[3].Split(','))
+        {
+            var separator = attribute.IndexOf('=');
+            if (separator <= 0
+                || !long.TryParse(attribute[(separator + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            {
+                reason = "the stored hash has a malformed parameter";
+                return false;
+            }
+
+            switch (attribute[..separator])
+            {
+                case "m":
+                    memoryKibibytes = value;
+                    break;
+                case "t":
+                    operations = value;
+                    break;
+                case "p":
+                    parallelism = value;
+                    break;
+                default:
+                    reason = "the stored hash has an unknown parameter";
+                    return false;
+            }
+        }
+
+        if (memoryKibibytes < MinimumArgon2MemoryBytes / 1024
+            || memoryKibibytes > MaximumArgon2MemoryBytes / 1024
+            || operations is < 1 or > MaximumArgon2Operations
+            || parallelism is < 1 or > MaximumArgon2Parallelism)
+        {
+            reason = "the stored hash asks for parameters outside the 64 MiB, 10-iteration, 4-lane bound";
+            return false;
+        }
+
+        return true;
     }
 
     private static Value XChaChaSeal(RuntimeContext context, Value[] arguments)

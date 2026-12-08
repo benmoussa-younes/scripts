@@ -52,6 +52,12 @@ internal static class RecordJson
         {
             if (!node.TryGetProperty(names[index], out var fieldNode) || fieldNode is null)
             {
+                if (fieldTypes[index] is OptionType)
+                {
+                    values[index] = OptionValue.None;
+                    continue;
+                }
+
                 return false;
             }
 
@@ -115,6 +121,20 @@ internal static class RecordJson
                 }
 
                 return false;
+            case OptionType option:
+                if (node.Kind == DataNodeKind.Scalar && node.Value.IsNull)
+                {
+                    value = OptionValue.None;
+                    return true;
+                }
+
+                if (!TryConvert(node, option.Element, records, enums, out var optionValue))
+                {
+                    return false;
+                }
+
+                value = OptionValue.Some(optionValue);
+                return true;
             case ListType list:
                 if (node.Kind != DataNodeKind.List)
                 {

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -27,9 +28,38 @@ public sealed class PolicyAudit : IDisposable
     /// <summary>
     /// A fresh descriptor for a process.run_script child. The duplicate shares the open file
     /// description, but O_APPEND is set at the kernel, so the parent, the child and a nested child
-    /// append whole lines; the caller closes the duplicate after the spawn.
+    /// append whole lines; the caller closes the duplicate after the spawn. A failed duplicate is
+    /// returned as a typed negative result, never as -1 that the child would silently replace by
+    /// reopening the audit path.
     /// </summary>
-    public int InheritedFileDescriptor => Libc.Duplicate(FileDescriptor);
+    public bool TryDuplicateInherited(out int fileDescriptor, out string reason)
+    {
+        fileDescriptor = -1;
+        reason = string.Empty;
+        if (disposed)
+        {
+            reason = "the audit file is closed";
+            return false;
+        }
+
+        try
+        {
+            fileDescriptor = Libc.Duplicate(FileDescriptor);
+        }
+        catch (ObjectDisposedException)
+        {
+            reason = "the audit file is closed";
+            return false;
+        }
+
+        if (fileDescriptor >= 0)
+        {
+            return true;
+        }
+
+        reason = $"cannot duplicate the audit descriptor (errno {Marshal.GetLastPInvokeError()})";
+        return false;
+    }
 
     /// <summary>
     /// Wraps the parent's audit descriptor: the child inherits the parent's Landlock domain, so it cannot

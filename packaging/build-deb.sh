@@ -136,6 +136,11 @@ if [ -f "${PACKAGING_DIRECTORY}/debian/changelog" ]; then
         > "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/changelog.gz"
     chmod 0644 "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/changelog.gz"
 fi
+if [ -f "${PACKAGING_DIRECTORY}/debian/lintian-overrides" ]; then
+    install -d "${WORK_DIRECTORY}/root/usr/share/lintian/overrides"
+    install -m 0644 "${PACKAGING_DIRECTORY}/debian/lintian-overrides" \
+        "${WORK_DIRECTORY}/root/usr/share/lintian/overrides/${PACKAGE}"
+fi
 
 if [ -f "${PACKAGING_DIRECTORY}/debian/scripts.1" ]; then
     install -d "${WORK_DIRECTORY}/root/usr/share/man/man1"

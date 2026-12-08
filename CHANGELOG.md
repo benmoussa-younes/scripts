@@ -5,23 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Changed
-
-- **Breaking:** a bare `import "path.scs"` now resolves from the entry
-  script's directory, so every module in a program shares one project root;
-  `./` and `../` stay local to the importing file.
-
 ## [0.6.0] - 2026-12-07
 
 ### Added
 
-- `http`: a typed HTTPS client (HTTP/1.1 over TLS 1.2/1.3) — `http.new_request`,
+- `option<T>` with `some`/`none`, exhaustive `match`, `is_some`, `is_none`,
+  `value_or`, `?` propagation and `or exit(code)` / `or exit(code, message)`;
+  `json.encode` renders `some(v)` as `v` and `none` as `null`, and a record
+  field decodes an absent or `null` field to `none` and a present value to
+  `some(v)`.
+- `http`: a typed HTTPS client (HTTP/1.1, TLS 1.2 floor, 1.3 opt-in) — `http.new_request`,
   `http.header`, `http.request`, `http.get`, `http.post`, `http.put`,
   `http.patch`, `http.delete`, `http.head`, `http.options` and the
   `http_request` copy methods, with the `http_request`, `http_header` and
-  `http_response` records and nine `http_error` kinds. Only `https://` URLs
+  `http_response` records and nine HTTP `error.kind` values. Only `https://` URLs
   are accepted; a plain `http://` URL is `invalid_url`. A non-2xx status is
   `ok` with the status in the response; 301, 302, 303, 307 and 308 with a
   `Location` are the redirects. A run without a profile, or a host and port
@@ -31,6 +28,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.3 opt-in, connect and total timeouts, a response body bound, redirects with
   cross-host off by default, and no proxy. Landlock TCP port rules (ABI 4) and
   a split seccomp filter enforce the kernel layer.
+- An origin-scoped cookie jar, off by default: `network.cookies` enables it
+  with a total count and byte bound, cookies are host-only and scoped to the
+  exact scheme, host and port, and a script-set `Cookie` header is
+  `invalid_request` while the jar is on.
+- Automatic response decompression, on by default: `gzip`, `deflate` and
+  `br`; `network.decompression` selects a subset or disables it,
+  `http_request.without_decompression()` returns the raw bytes for one
+  request, the decompressed body is the bound, and a stacked or unknown
+  `Content-Encoding` is `response_failed`.
+- Offline certificate revocation: `network.tls.revocation: "offline"` with
+  `network.tls.crl` (signed PEM or DER CRLs inside the read roots, at most
+  16 MiB) and `network.tls.revocation_required`; a revoked leaf or
+  intermediate is `tls_failed` before the request is sent. There is no OCSP
+  and no online fetch.
 - `process.run_script` and `process.run_script_inherit`: a `.scs` child run by
   the same binary with the parent's validated policy carried in an inherited
   descriptor — no policy file re-read, no DNS, `${workspace}` pinned, captured
@@ -54,12 +65,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   helper as a `.scs` child with `process.run_script`, use
   `run_request.with_environment` instead of `env`, and `list.map` instead of
   `xargs`.
+- Under a capability policy, the interpreter is reachable only through
+  `process.run_script`: a literal `scripts` in `process.run` is
+  `SCRIPTS-PROCESS-0001` at check time everywhere, and a computed `scripts` is
+  refused at run time under a policy.
 - **Breaking:** `process.allow` and `filesystem.execute` must be the same set;
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.
+- **Breaking:** `some` and `none` are reserved identifiers; a script that used
+  them as variable or function names must rename them. `option<T>` is the new
+  optional value type and `or exit` is its terminal empty-match form.
+- **Breaking:** a bare `import "path.scs"` resolves from the entry script's
+  directory, so every module in a program shares one project root; `./` and
+  `../` stay local to the importing file.
+- The interpreter reuses one iteration scope per `for` loop instead of
+  allocating a fresh scope per iteration; semantics are unchanged.
+- The Native AOT binary is built with `OptimizationPreference=Speed`; the
+  pinned Core dependency is at v0.4.1 and checked by the gate.
+- Debian packaging identifiers use English names; the installed command and
+  package names are unchanged.
 - The `http` namespace is reserved.
-- The HTTP client is HTTPS-only; there is no proxy, cookie jar, automatic
-  decompression, HTTP/2, `CONNECT` tunnel or certificate revocation check.
+- The HTTP client is HTTPS-only; there is no proxy, HTTP/2 or `CONNECT`
+  tunnel.
+- Policy child launches use the util-linux `unshare` helper to create the
+  per-child user + PID namespace. A host without it fails a policy launch
+  closed; the `.deb` depends on `util-linux`.
 
 ### Fixed
 
@@ -73,9 +103,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default 8 MiB per stream); a child that exceeds it is killed and the call
   returns `too_large`. A `run_script` chain is capped at 8; a deeper call is
   `invalid_argument`. Both close the OOM and process-exhaustion paths.
+- A policy whose `filesystem.execute` path is inside a `filesystem.write` root
+  is refused: the script could replace the allowed program with another
+  executable under the same path. A multi-hardlink allowed program is refused
+  at launch when the policy has a write root, because a writable alias could
+  replace its content.
+- Argon2id hash and verify are capped at 64 MiB and 10 iterations; verify also
+  bounds the PHC parallelism at 4 lanes. A larger stored value is
+  `invalid_format` instead of an unbounded allocation.
+- A body-preserving redirect that changes origin is `redirect_refused`; a
+  redirect that drops the body also drops its content headers, and the cookie
+  jar is serialized for parallel workers.
+- **F17:** under a policy, every child runs in a per-child user + PID
+  namespace. A `setpgid` or double-fork descendant no longer outlives the
+  direct child: namespace PID 1 exits with the target and the kernel kills the
+  namespace. `run_inherit`, `run`, `spawn`, pipelines and `run_script` all use
+  the boundary.
 
 ### Deferred
 
+- The tagged `Value` representation (ADR 0005) is accepted as the 0.7.0 design
+  but is not shipped in 0.6.0.
 - `scripts run --dry-run` and the arm64/musl builds are not in 0.6.0; the
   0.5.0 note that named them for this release is superseded.
 
@@ -170,7 +218,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tight loops, calls and `for` loops are faster: identifiers resolve through
   frame slots, file-level calls skip the scope walk, and the interpreter keeps
-  its run state ready. `tools/scripts/binaries/gate --bench` compares ten pinned
+  its run state ready. `tools/scripts/binaries/gate --bench` compares eleven pinned
   workloads against `dd2a56f`.
 - `process.allow` is an exact canonical path; a symbolic link is resolved
   before the allowlist check, and `filesystem.execute` names executable files
@@ -256,7 +304,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `SCRIPTS-LINT-0004` no longer warns when the program's basename is written
-  literally inside an interpolated string (`"{out}/sextant-vault"`): a literal
+  literally inside an interpolated string (`"{out}/example-tool"`): a literal
   launcher basename still warns (`SCRIPTS-LINT-0001`), and a basename that is
   not determined syntactically (`"{prefix}ash"`, `"{dir}/{name}"`) still warns
   (`0004`). The `0004` suggestion now points to a `run_request` built where the

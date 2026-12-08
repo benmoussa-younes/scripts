@@ -14,6 +14,7 @@ internal sealed class TypeBindings
             ListType list => new ListType(Apply(list.Element)),
             MapType map => new MapType(Apply(map.Key), Apply(map.Value)),
             ResultType result => new ResultType(Apply(result.Success), Apply(result.Failure)),
+            OptionType option => new OptionType(Apply(option.Element)),
             FunctionType function => new FunctionType([.. function.Parameters.Select(Apply)], Apply(function.Return)),
             _ => type,
         };
@@ -56,6 +57,7 @@ internal sealed class TypeBindings
             (MapType patternMap, MapType actualMap) => TryUnify(patternMap.Key, actualMap.Key) & TryUnify(patternMap.Value, actualMap.Value),
             (ResultType patternResult, ResultType actualResult) =>
                 TryUnify(patternResult.Success, actualResult.Success) & TryUnify(patternResult.Failure, actualResult.Failure),
+            (OptionType patternOption, OptionType actualOption) => TryUnify(patternOption.Element, actualOption.Element),
             (FunctionType patternFunction, FunctionType actualFunction) => TryUnifyFunctions(patternFunction, actualFunction),
             _ => pattern.Equals(actual),
         };
@@ -94,6 +96,9 @@ internal sealed class TypeBindings
             case ResultType result:
                 BindUnboundVariablesToError(result.Success);
                 BindUnboundVariablesToError(result.Failure);
+                break;
+            case OptionType option:
+                BindUnboundVariablesToError(option.Element);
                 break;
             case FunctionType function:
                 foreach (var parameter in function.Parameters)

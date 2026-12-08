@@ -17,12 +17,14 @@ no build step for the script.
   basename is refused at check time; a helper runs as a `.scs` child with
   `process.run_script`.
 - **Static types, explicit failures.** `result<T, E>` and `?` propagate errors;
-  the checker rejects a discarded value and an unreachable branch, and warns on
-  a binding that is never read and on two paths passed by position.
+  `option<T>` and `or exit` handle absence; the checker rejects a discarded
+  value and an unreachable branch, and warns on a binding that is never read
+  and on two paths passed by position.
 - **A typed standard library.** Files, processes, environment, JSON, CSV,
   encoding, cryptography, command-line parsing, regular expressions (the
-  `NonBacktracking` engine), a typed HTTPS client (TLS 1.2/1.3) and bounded
-  parallelism, each with typed errors.
+  `NonBacktracking` engine), a typed HTTPS client (TLS 1.2 floor, 1.3 opt-in, offline CRLs,
+  an optional origin-scoped cookie jar and automatic gzip/deflate/br decoding)
+  and bounded parallelism, each with typed errors.
 - **One binary, no .NET runtime.** The Native AOT executable links against
   libc and libm and uses the system libsodium (Argon2id and XChaCha20) and
   OpenSSL (the .NET cryptography).
@@ -33,15 +35,20 @@ no build step for the script.
   kernel cannot enforce the policy.
 - **A language description for machines.** `scripts describe --format json` is
   the authoritative reference, for tools and agents as well as humans.
+- **One project root for modules.** A bare `import "path.scs"` resolves from
+  the entry script's directory; `./` and `../` stay local to the importing
+  file.
 
 ## Requirements
 
 Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
 Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian
 `libsodium23`); the .NET cryptography uses the system OpenSSL
-(`libcrypto.so.3`, Debian `libssl3t64`); no .NET runtime is needed at run
-time. Building from source needs the .NET SDK 10.0.404 (see `global.json`),
-clang and zlib1g-dev.
+(`libcrypto.so.3`; Debian bookworm `libssl3`, trixie `libssl3t64`); no .NET
+runtime is needed at run time. Policy child launches also require `util-linux`
+(`unshare`) and unprivileged user namespaces; a host without them fails a
+policy launch closed. Building from source needs the .NET SDK 10.0.404 (see
+`global.json`), clang and zlib1g-dev.
 
 ## Install
 
@@ -213,12 +220,14 @@ filesystem corpus is generated at test time.
 
 - [`AGENTS.md`](AGENTS.md): how the repository is built, tested and released.
 - [`docs/policy.md`](docs/policy.md): the capability policy schema and its limits.
+- [`docs/http.md`](docs/http.md): the HTTPS client, network policy, cookies, decoding and revocation.
 - [`docs/agents.md`](docs/agents.md): the compact guide for agent-generated scripts.
 - [`docs/release.md`](docs/release.md): the release preflight, the tag prune and `next`.
 - [`docs/governance.md`](docs/governance.md): the compatibility promise, the deprecation policy and the release checklist.
 - [`docs/compatibility.md`](docs/compatibility.md): the released lines, their schema versions and the runtime dependencies.
 - [`docs/crypto.md`](docs/crypto.md): the crypto allowlist, the `secret` type and the native dependencies.
 - [`docs/security-audit-crypto.md`](docs/security-audit-crypto.md): the recorded crypto security audit.
+- [`docs/security-audit-0.6.0.md`](docs/security-audit-0.6.0.md): the recorded 0.6.0 HTTP, process and sandbox audit.
 - `scripts describe --format json`: the complete language and standard library.
 - `scripts explain <file>`: an explanation of one script.
 - [`CHANGELOG.md`](CHANGELOG.md): notable changes per release; the project

@@ -101,6 +101,12 @@ internal static class NumericFunctions
             return InvalidRadix(radix);
         }
 
+        return ParseIntegerText(text, (int)radix);
+    }
+
+    /// <summary>The shared strict `[+-]?digit+` parser for base 10 and the radix form.</summary>
+    internal static Value ParseIntegerText(string text, int radix)
+    {
         if (text.Length == 0)
         {
             return InvalidInteger(text);

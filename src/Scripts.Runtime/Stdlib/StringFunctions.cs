@@ -687,23 +687,8 @@ internal static class StringFunctions
         items.Add(new StringValue(line));
     }
 
-    private static Value ParseInteger(RuntimeContext context, Value[] arguments)
-    {
-        var text = Text(arguments, 0);
-        var digitsStart = text.Length > 0 && text[0] is '+' or '-' ? 1 : 0;
-        var hasOnlyDigits = text.Length > digitsStart && text.AsSpan(digitsStart).IndexOfAnyExceptInRange('0', '9') < 0;
-        if (!hasOnlyDigits)
-        {
-            return ResultValue.Error(ErrorValues.Error("invalid_integer", "", $"invalid integer: \"{text}\""));
-        }
-
-        if (!long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
-        {
-            return ResultValue.Error(ErrorValues.Error("out_of_range", "", $"integer outside the 64-bit range: \"{text}\""));
-        }
-
-        return ResultValue.Ok(IntegerValue.From(number));
-    }
+    private static Value ParseInteger(RuntimeContext context, Value[] arguments) =>
+        NumericFunctions.ParseIntegerText(Text(arguments, 0), 10);
 
     private static Value ParseFloat(RuntimeContext context, Value[] arguments)
     {

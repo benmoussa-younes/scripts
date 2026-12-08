@@ -1,0 +1,14 @@
+record Configuration {
+    name: string,
+    timeout_seconds: option<integer>
+}
+let present = Configuration.from_json(json.encode({"name": json.from_string("api"), "timeout_seconds": json.from_integer(5)})?)?
+io.write_standard_output_line("present={present.timeout_seconds.value_or(0)}")
+let absent = Configuration.from_json(json.encode({"name": json.from_string("api")})?)?
+io.write_standard_output_line("absent={absent.timeout_seconds.is_none()}")
+let nulled = Configuration.from_json(json.encode({"name": json.from_string("api"), "timeout_seconds": json.null_value()})?)?
+io.write_standard_output_line("null={nulled.timeout_seconds.is_none()}")
+io.write_standard_output_line(json.encode(present)?)
+let empty: option<integer> = none
+io.write_standard_output_line(json.encode(empty)?)
+io.write_standard_output_line(json.encode(absent)?)

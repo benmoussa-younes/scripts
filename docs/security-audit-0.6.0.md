@@ -1,24 +1,33 @@
 # Security audit — Scripts 0.6.0
 
-Date: 2026-12-07. Release 0.6.0, branch `work/0.6.0`. The findings below
-were fixed before the release gate; the test names are the in-tree regression
-net and the probe scripts are the build-host campaign harness. Kernel 6.12.118,
-Podman 5.4.2 rootless, Debian bookworm-slim userland, glibc 2.36, libsodium
-1.0.18, OpenSSL 3.0/3.5 (host test CA).
+Date: 2026-12-07. Release 0.6.0, branch `work/0.6.0-backlog`, final code head
+`d3266b7`. The findings below are fixed
+before the release gate; the test names
+are the in-tree regression net and the probes are the build-host campaign
+harness. The fixed findings are marked **Fixed**; the accepted boundaries are
+named. Kernel 6.12.118, Podman 5.4.2 rootless, Debian bookworm/trixie
+userland, glibc 2.34 floor (tested on bookworm 2.36 and trixie 2.41),
+libsodium 1.0.18, OpenSSL 3.0/3.5 (host test CA).
 
 The audit covers the 0.6.0 attack surface: the HTTP client and `network`
-policy, the process restriction and `process.run_script`, the policy parser and
-transport, the audit, and the Landlock/seccomp/rlimit layers. The register maps
-100 CWE/OWASP risks to a test or a documented boundary; the four findings found
-by the campaign are fixed with tests, and the accepted boundaries are named.
+policy (including the origin-scoped cookie jar and automatic decompression),
+offline CRL revocation, the process restriction and `process.run_script`, the
+policy parser and transport, the audit, and the Landlock/seccomp/rlimit layers.
+The register maps 108 CWE/OWASP risks to a test or a documented boundary; the
+findings found by the campaigns are fixed with tests, and the accepted
+boundaries are named.
 
 ## Method
 
 The published Native AOT binary was run in a rootless Podman container built
-from `debian:bookworm-slim` with `ca-certificates`, `libsodium23` and
-`libssl3`, as uid 1000, read-only root, a `/tmp` tmpfs and a writable audit
-mount. A local plain/TLS HTTP server and a test CA supplied controlled
-responses; a second image contained a hard link to `dash`.
+from `debian:bookworm-slim`/`debian:trixie` with `ca-certificates`,
+`libsodium23` and `libssl3`/`libssl3t64`, as uid 1000, read-only root, a `/tmp`
+tmpfs and a writable audit mount. A local plain/TLS HTTP server and a test CA
+supplied controlled responses; a second image contained a hard link to `dash`.
+The batch harness also exercised the cookie jar, gzip/deflate/br decoding,
+stacked/unknown encodings, raw `without_decompression()`, `Accept-Encoding`
+ownership, the TLS 1.2 floor and 1.3 opt-in, wrong-SAN refusal, plain-HTTP refusal, network denial,
+`process.run_script`, the literal-launcher check and `option`/`or exit`.
 
 ```sh
 podman run --rm --network host --read-only \
@@ -32,8 +41,9 @@ A second image contains a hard link `/usr/local/bin/tool -> dash`; a local
 plain/TLS Python server (ports 18080, 18443–18447) supplies controlled
 responses; a test CA and certs cover 127.0.0.1, a wrong host and a self-signed
 cert. The AOT xUnit suites (`HttpPolicyEndToEndTests`, `HttpTlsEndToEndTests`,
-`PolicyEndToEndTests`, `RunScriptEndToEndTests`, `Runtime.Tests`) are the
-in-tree regression net.
+`HttpRevocationEndToEndTests`, `HttpCookieEndToEndTests`,
+`HttpDecompressionEndToEndTests`, `PolicyEndToEndTests`,
+`RunScriptEndToEndTests`, `Runtime.Tests`) are the in-tree regression net.
 
 ## Findings
 
@@ -47,13 +57,19 @@ in-tree regression net.
 | F6 | **Baseline reads precede the policy roots.** `/etc/passwd` is always readable (882 bytes) and `/usr`, `/lib`, `/lib64`, `/etc/group`, `/etc/nsswitch.conf`, `/etc/ssl/certs` are baseline reads; `/etc/shadow` is denied. CWE-200/CWE-732 (public system data), not a sandbox escape. | `process-read-etc.scs` (read 882), `process-read-shadow.scs` (`permission_denied`) | **Accepted**, documented in the policy |
 | F7 | **A renamed/copied launcher is not detected.** A copy of `dash` named `tool` is an ordinary allowed file; the policy owner must vet every `process.allow` path. CWE-693. | Policy image with a copy; documented boundary | **Accepted** |
 | F8 | **Audit forgery by a script with write access to the audit file.** A policy that grants write to the audit directory lets the script append arbitrary JSON lines; the audit is a log, not a MAC. CWE-117/CWE-778. | Policy design; keep the audit outside the script's write roots | **Accepted** |
-| F9 | **Certificate revocation is not checked.** The chain and hostname are verified; a revoked cert signed by a trusted CA would be accepted. CWE-299. | `SocketsHttpHandler` default; no revocation test | **Open**, documented limitation |
+| F9 | **Certificate revocation was not checked.** The chain and hostname were verified; a revoked cert signed by a trusted CA would have been accepted. CWE-299. | `HttpRevocationEndToEndTests`; ADR 0007 | **Fixed**: `network.tls.revocation: "offline"` with `network.tls.crl` and `revocation_required`; a revoked leaf or intermediate is `tls_failed` before the request. There is no OCSP or online fetch. |
 | F10 | **A non-ASCII request-header value returned an opaque `response_failed`.** `café` was accepted by `IsValidValue` but rejected by the .NET writer at send time; the request never reached the server and the error was not `invalid_request`. CWE-20/CWE-116. | campaign probe; e2e `A_non_ascii_header_value_is_invalid_request` | **Fixed**: printable ASCII + HTAB only |
 | F11 | **`CONNECT` returned an opaque `response_failed`.** `CONNECT` is not a normal request method and `HttpClient` refuses it; the client should type it as `invalid_request` before the network. CWE-20. | campaign probe; e2e `The_connect_method_is_invalid_request` | **Fixed** |
 | F12 | **Unbounded captured child output caused an OOM crash.** `yes`/`seq` stdout filled the capture buffer; a 128 MiB container died in `BufferingSink.Append` with exit 139. CWE-400/CWE-770. | pre-fix Podman probe; e2e `A_captured_child_over_the_output_limit_is_too_large`, `A_spawned_child...`, `A_pipeline...`, `A_parallel...`, `A_run_script_child...` | **Fixed**: `limits.captured_output_bytes` (default 8 MiB/stream), typed `too_large`, child killed |
 | F13 | **`run_script` recursion had no depth cap, and killing a child under Landlock crashed the parent when `/proc` was unreadable.** The output-cap probe exposed `ProcessTree` throwing `UnauthorizedAccessException`; recursion reached the kernel’s nesting limit. CWE-400/CWE-703. | e2e `A_run_script_chain_reaches_the_depth_limit`; Podman 256 MiB recursion probe | **Fixed**: depth 8, `ProcessTree` falls back to the process group |
+| F14 | **A writable executable path bypassed `process.allow`.** A policy whose `filesystem.execute` path was inside a `filesystem.write` root let a script overwrite the allowed binary and run arbitrary code under the path. CWE-732/CWE-269. | Writable-exec probe; unit `Policy_with_an_execute_path_inside_a_write_root_is_refused` | **Fixed**: an execute path under a write root refuses the policy; a multi-hardlink allowed program is refused at launch when a write root exists |
+| F15 | **Argon2id PHC parameters were unbounded.** A stored hash with `m=262144` allocated 256 MiB on verify; `argon2id_hash` allowed 1 GiB and 1,000,000 iterations. CWE-400/CWE-770. | Argon2 RSS probe; corpus `native.scs` oversized hash/PHC cases | **Fixed**: hash and verify share a 64 MiB, 10-iteration cap; verify also bounds the PHC parallelism at 4 lanes, and an oversized PHC is `invalid_format` |
+| F16 | **A 307/308 redirect across an allowed port forwarded the request body.** A POST body with a credential reached a second allowed port when the host was unchanged. CWE-201/CWE-522. | Two-port 307 probe; e2e `A_body_bearing_redirect_across_ports_is_refused` | **Fixed**: a body-bearing redirect that changes origin is `redirect_refused`; a body drop also drops content headers |
+| F17 | **`run_inherit` descendants can outlive the direct child.** The captured-child process group is not used by `run_inherit`, and `/proc` is denied under Landlock. | `SandboxBrokerEndToEndTests` (normal and `--json-out`); ADR 0010 | **Fixed**: the trusted broker thread starts before Landlock/seccomp and runs each policy child in a per-child user + PID namespace; a `setpgid`/double-fork descendant dies when namespace PID 1 exits |
+| F18 | **No aggregate memory or wall-clock limit.** Per-process rlimits do not compose; a sleep loop uses no CPU and a large list has no policy memory bound. CWE-400/CWE-770. | memory/sleep probes; `docs/policy.md` limits note | **Accepted owner boundary**: run untrusted scripts under a cgroup/container memory and wall-clock limit |
+| F19 | **`clone(CLONE_NEWUSER)` is not filtered.** The hardening filter covers `unshare`/`setns`; a clone-flag check is missing. | clone probe; `HardeningSyscalls` | **Accepted boundary for 0.6.0**; a full rlimit bypass needs write access to `/proc/self/uid_map`, and 0.7 adds the flag check |
 
-## HTTPS feature matrix (Podman probes at 8302833 and 9d0510e)
+## HTTPS feature matrix (campaign probes at 8302833, 9d0510e and the final 0.6.0 head)
 
 | Feature | Result |
 |---|---|
@@ -63,19 +79,22 @@ in-tree regression net.
 | Informational | `100 Continue` and `103 Early Hints` consumed, final 200 returned; `101 Switching Protocols` returned as status 101 with an empty body. |
 | Redirects | 301/302/303 turn POST into GET and drop the body; 307/308 preserve POST and the body; cross-host/loop/downgrade refused. |
 | Request headers | ASCII, empty, HTAB and repeated names work; repeated names are combined as `one, two`; non-ASCII is `invalid_request` (F10). |
-| Response headers | Repeated fields joined with `, `; empty, HTAB and UTF-8 values preserved in the map; no cookie jar. |
-| Forbidden headers | `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Proxy-Connection`, `Upgrade`, `Expect` are `invalid_request`. |
-| TLS | 1.2 floor, 1.3 opt-in; wrong-SAN/self-signed `tls_failed`; no revocation check (F9). |
+| Response headers | Repeated fields joined with `, `; empty, HTAB and UTF-8 values preserved in the map; the map also carries the server's `Set-Cookie` fields. |
+| Cookies | Off by default; `network.cookies` enables an exact scheme/host/port, host-only, bounded memory jar; a script `Cookie` header is `invalid_request`; the audit carries no cookie name or value. |
+| Decompression | On by default for gzip, deflate and br; the decompressed body is the bound; decoded responses drop `Content-Encoding` and `Content-Length`; stacked or unknown encodings are `response_failed`; `without_decompression()` returns raw bytes. |
+| Forbidden headers | `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Proxy-Connection`, `Upgrade`, `Expect` are `invalid_request`. The client owns `Cookie` and, while decoding, `Accept-Encoding`. |
+| TLS | 1.2 floor, 1.3 opt-in; wrong-SAN/self-signed `tls_failed`; offline CRLs revoke a leaf or intermediate (F9 fixed); no OCSP or online fetch. |
 | Plain HTTP | `invalid_url` before any socket; HTTPS-only (F1/F10). |
 
 
-## The 100-item register
+## The 108-item register
 
 Status: **PASS** = probed or covered by an existing test, no finding;
 **FIXED** = finding closed in the 0.6.0 security commits (`8302833`,
-`9d0510e`, `aa69076`); **COVERED** = in-tree suite, not rerun in Podman;
-**ACCEPTED** = documented boundary; **PLANNED** = trusted-input or design item
-not probed in this campaign; **OPEN** = limitation/decision.
+`9d0510e`, `aa69076`, and the HTTP batch `3c08ec5..08a6fcd`); **COVERED** =
+in-tree suite, not rerun in Podman; **ACCEPTED** = documented boundary;
+**PLANNED** = trusted-input or design item not probed in this campaign;
+**OPEN** = limitation/decision.
 OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10`).
 
 ### HTTP request, URL and response (1–20)
@@ -114,7 +133,7 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
 | 25 | CWE-295 | A02 | Untrusted/self-signed chain | PASS — `tls_failed` |
 | 26 | CWE-297 | A02 | Hostname mismatch | PASS — wrong-SAN cert `tls_failed` |
 | 27 | CWE-298 | A02 | Expired certificate | PLANNED — wrong/self-signed cover the path |
-| 28 | CWE-299 | A02 | Revoked certificate | **OPEN F9** |
+| 28 | CWE-299 | A02 | Revoked certificate | PASS — offline CRL; revoked leaf or intermediate `tls_failed` (F9 fixed) |
 | 29 | CWE-326 | A02 | TLS 1.0/1.1 | PASS — 1.2 floor; 1.3 opt-in |
 | 30 | CWE-327 | A02 | Weak cipher suite | COVERED — OpenSSL 3 defaults |
 | 31 | CWE-319 | A02 | TLS 1.3 floor bypass | PASS — 1.2-only server `tls_failed` |
@@ -126,7 +145,7 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
 | 37 | CWE-918 | A10/API7 | DNS name resolving to a private IP | PASS — policy refused, 253 |
 | 38 | CWE-400 | A04 | Thousands of response headers | PASS — 2000 accepted, .NET limit |
 | 39 | CWE-20 | A03 | Duplicate `Host` / framing header | **FIXED F2** |
-| 40 | CWE-20 | A04 | Cookie jar / proxy inheritance | PASS — `UseCookies=false`, `UseProxy=false` |
+| 40 | CWE-20 | A04 | Cookie jar / proxy inheritance | PASS — BCL cookie jar disabled; the opt-in jar is manual and origin-scoped (HTTP batch) |
 
 ### Secrets, audit and errors (41–50)
 
@@ -208,16 +227,43 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
 | 99 | CWE-59 | A01 | Write outside the roots | PASS — `permission_denied` |
 | 100 | CWE-770 | A04 | Captured-output OOM / fd exhaustion | **FIXED F12** for output; `RLIMIT_NOFILE` for fds |
 
+### HTTP state and decoding (101–108)
+
+| # | CWE | OWASP | Attack / control | Result |
+|---|---|---|---|---|
+| 101 | CWE-1275 | A01 | Cookie tossing / origin confusion | PASS — exact scheme/host/port, host-only `Domain`, two-host/two-port and redirect tests |
+| 102 | CWE-1004 | A01 | `HttpOnly` / cookie prefixes | PASS — `__Host-`, `__Secure-` and `SameSite=None` rules; `HttpOnly` has no script API |
+| 103 | CWE-400 | A04 | Cookie jar growth | PASS — total count and byte bounds, LRU eviction, an oversize cookie is ignored |
+| 104 | CWE-200 | A09 | Cookie in the audit | PASS — host/port/method/status/kind only; no cookie name or value |
+| 105 | CWE-400 | A04 | gzip/Brotli bomb | PASS — 64 MiB bomb against a 1 MiB decoded bound; no OOM |
+| 106 | CWE-436 | A03 | Stacked/unknown encoding | PASS — `Content-Encoding` left after decoding is `response_failed` |
+| 107 | CWE-20 | A03 | `Accept-Encoding` ownership | PASS — `invalid_request` while decoding is on; raw bytes and a script header when off |
+| 108 | CWE-299 | A02 | Revocation | PASS — offline CRL; revoked leaf/intermediate `tls_failed` before the request |
+
 ## Residual risks and next acts
 
-1. **F5 / F9 / F6 / F7 / F8** are documented boundaries, not code defects:
-   the launcher environment is trusted; revocation is not checked; the baseline
-   reads are public system data; the allowlist must contain only vetted
-   binaries; the audit must live outside the script's write roots.
+1. **F5 / F6 / F7 / F8** are documented boundaries, not code defects: the
+   launcher environment is trusted; the baseline reads are public system data;
+   the allowlist must contain only vetted binaries; the audit must live outside
+   the script's write roots.
 2. Add a slow-body and an expired-certificate regression test (the code paths
    are already bounded/validated).
-3. The full gate and heavy suite bind the final 0.6.0 head before the draft PR
-   is updated. The F12/F13 probes are in the build-host campaign harness; the
-   in-tree e2e tests are the regression net.
-4. The Podman harness is in `/tmp/opencode/security-0.6.0/`; it is a test tool,
-   not part of the shipped tree.
+3. The full gate (`GATE-0.6.0-FINAL3.log`) and the heavy suite
+   (`HEAVY-0.6.0-FINAL.log`) pass at `d3266b7`; the F12/F13 probes are in the
+   build-host campaign harness, and the in-tree e2e tests are the regression
+   net. This document is committed immediately after that code head and changes
+   no code.
+4. The Podman harness is a build-host test tool, not part of the shipped tree.
+5. F17 is fixed by the broker thread and the per-child user + PID namespace
+   (ADR 0010); `SandboxBrokerEndToEndTests` is the safe regression. A host
+   without unprivileged user namespaces or util-linux `unshare` fails a policy
+   child launch closed.
+6. The policy has no aggregate memory or wall-clock limit; the per-process and
+   per-stream rlimits do not compose. Run an untrusted script under a
+   cgroup/container memory and wall-clock boundary.
+7. `clone(CLONE_NEWUSER)` is not filtered by the classic BPF program; the
+   hardening probe covers `unshare`/`setns`. A clone-flag check is 0.7 work.
+8. The cookie jar defaults an absent `Path` to `/` (ADR 0008), header and URL
+   values are not individually capped, loader variables are trusted when a
+   policy allows them in the environment, and `RLIMIT_NPROC` is per-uid. These
+   are documented boundaries, not silent behavior.

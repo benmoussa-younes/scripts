@@ -126,14 +126,20 @@ internal static partial class NativeSandbox
     [LibraryImport("libc", EntryPoint = "close")]
     private static partial int Close(int fileDescriptor);
 
-    public static bool Apply(ScriptsPolicy policy, out string reason)
+    /// <summary>
+    /// Applies Landlock, the hardening and network seccomp filters and the rlimits to the calling
+    /// thread. The top-level run creates the cgroup and the broker thread first; the namespace
+    /// launcher calls this directly because it already lives in the run cgroup and must not create
+    /// a second one.
+    /// </summary>
+    internal static bool ApplyKernel(ScriptsPolicy policy, bool hasCgroupPids, out string reason)
     {
         reason = string.Empty;
         return TryApplyLandlock(policy, out reason)
             && TryApplyFilter(SeccompFilters.Hardening(), out reason)
             && TryProbeHardening(out reason)
             && TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
-            && TryApplyLimits(policy.Limits, out reason);
+            && TryApplyLimits(policy.Limits, hasCgroupPids, out reason);
     }
 
     /// <summary>
@@ -154,13 +160,13 @@ internal static partial class NativeSandbox
         return true;
     }
 
-    private static bool TryApplyLimits(PolicyLimits limits, out string reason)
+    private static bool TryApplyLimits(PolicyLimits limits, bool hasCgroupPids, out string reason)
     {
         reason = string.Empty;
         if (!TrySetLimit(ResourceCpu, limits.CpuSeconds, out reason)
             || !TrySetLimit(ResourceFileSize, limits.FileSizeBytes, out reason)
             || !TrySetLimit(ResourceOpenFiles, limits.OpenFiles, out reason)
-            || !TrySetLimit(ResourceProcesses, limits.Processes, out reason)
+            || (!hasCgroupPids && !TrySetLimit(ResourceProcesses, limits.Processes, out reason))
             || !TrySetLimit(ResourceCore, 0, out reason))
         {
             return false;

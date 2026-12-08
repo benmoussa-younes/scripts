@@ -574,7 +574,12 @@ internal sealed partial class SyntaxParser
     /// </summary>
     private static bool IsValidExpressionStatement(Expression expression)
     {
-        var core = expression is PropagateExpression propagation ? propagation.Operand : expression;
+        var core = expression switch
+        {
+            PropagateExpression propagation => propagation.Operand,
+            OrExitExpression orExit => orExit.Operand,
+            _ => expression,
+        };
         return core is CallExpression;
     }
 

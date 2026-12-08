@@ -108,6 +108,33 @@ public static class NetworkAddress
             return false;
         }
 
-        return !(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8);
+        if (bytes[0] == 0x20 && bytes[1] == 0x01)
+        {
+            // 2001::/23 is the IETF protocol-assignment block: Teredo, ORCHID,
+            // benchmarking, AS112 and the other special-purpose anycasts.
+            if (bytes[2] < 0x02)
+            {
+                return false;
+            }
+
+            // 2001:db8::/32 is documentation.
+            if (bytes[2] == 0x0d && bytes[3] == 0xb8)
+            {
+                return false;
+            }
+        }
+
+        // 6to4 (2002::/16) embeds an IPv4 address, and 3fff::/20 is documentation.
+        if (bytes[0] == 0x20 && bytes[1] == 0x02)
+        {
+            return false;
+        }
+
+        if (bytes[0] == 0x3f && bytes[1] == 0xff && (bytes[2] & 0xf0) == 0x00)
+        {
+            return false;
+        }
+
+        return true;
     }
 }

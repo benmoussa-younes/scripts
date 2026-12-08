@@ -47,7 +47,11 @@ directory when the script is read from standard input.
   list, and every execute entry must appear in the allowlist. A path granted
   for execution but absent from the runnable set would let an allowed program
   execute it (for example `find -exec`); the policy is refused. A symbolic
-  link is resolved before the allowlist check.
+  link is resolved before the allowlist check. An execute path inside a
+  `filesystem.write` root refuses the policy: the script could overwrite the
+  allowed program and run the new content under the same path. A multi-hardlink
+  allowed program is refused at launch when the policy has a write root, for
+  the same reason.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
   symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
@@ -61,8 +65,17 @@ directory when the script is read from standard input.
   arguments, directory, environment and standard input, and its stdout/stderr
   are captured (`process.run_script_inherit` shares them). A nested chain
   deeper than 8 is `invalid_argument`, so a self-recursive child cannot
-  exhaust the process limit. The interpreter is runnable only through this
-  call; `process.run` of it stays refused.
+  exhaust the process limit. Under a capability policy, the interpreter is
+  runnable only through this call: a literal `scripts` in `process.run` (or
+  another launch form) is `SCRIPTS-PROCESS-0001` at check time, and a computed
+  `scripts` is refused at run time under a policy.
+- Every child under a policy runs in a per-child user + PID namespace. A trusted
+  broker thread, started before Landlock/seccomp, spawns util-linux `unshare`;
+  the hidden launcher is namespace PID 1, applies the policy and exits with the
+  target, so the kernel kills every descendant even when it left the process
+  group. `process.run_inherit`, `process.run`, `spawn`, pipelines and
+  `run_script` share the boundary; a missing `unshare` or a failed namespace
+  creation is a process error, not a process-group fallback. See ADR 0010.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
 - `network` is `false` (or missing) when no network is allowed, or an object:
@@ -71,10 +84,12 @@ directory when the script is read from standard input.
   {
     "network": {
       "allow": [{ "host": "api.example.com", "port": 443 }],
-      "tls": { "minimum_version": "1.2" },
+      "tls": { "minimum_version": "1.2", "revocation": "offline", "crl": ["${workspace}/ca.crl"], "revocation_required": true },
       "timeouts": { "connect_ms": 5000, "total_ms": 30000 },
       "body_limit_bytes": 8388608,
-      "redirects": { "maximum": 5, "cross_host": false }
+      "redirects": { "maximum": 5, "cross_host": false },
+      "cookies": { "maximum": 128, "maximum_bytes": 65536 },
+      "decompression": true
     }
   }
   ```
@@ -87,16 +102,38 @@ directory when the script is read from standard input.
   is an explicit IP literal. Only `https://` URLs are accepted; a plain
   `http://` URL is `invalid_url` before any socket. TLS verification is always
   on, with a 1.2 floor or an explicit 1.3 floor; there is no insecure switch and
-  no proxy. Redirects are followed only to an allowlisted host and port; an
+  no proxy. `tls.revocation` is `"none"` (the default) or `"offline"`;
+  `tls.crl` lists the signed CRL files read at policy load (PEM or DER, inside
+  the read roots, at most 16 MiB), and `tls.revocation_required` makes a
+  missing, expired or wrongly signed CRL a failure (the default is soft fail).
+  Both `tls.crl` and `tls.revocation_required` require
+  `tls.revocation: "offline"`; the policy is refused otherwise. There is no
+  OCSP and no online fetch; the CRL check never leaves the pinned policy.
+  Redirects are followed only to an allowlisted host and port; an
   HTTPS request is never redirected to HTTP; a cross-host redirect is refused
   unless `redirects.cross_host` is `true`. A policy that allows a host cannot
   also have a non-empty `process.allow`, because an allowed program would
   bypass the host check.
+- `network.cookies` is off by default. An object
+  `{ "maximum": 128, "maximum_bytes": 65536 }` enables a memory-only jar:
+  `maximum` is the total cookie count (1 to 1024) and `maximum_bytes` the total
+  stored bytes (1024 to 1048576). Cookies are scoped to the exact scheme, host
+  and port that set them and are host-only; a `Domain` attribute never widens
+  the scope. The client sends one `Cookie` header from the jar; a script-set
+  `Cookie` header is `invalid_request` while the jar is on. The audit records
+  no cookie name or value.
+- `network.decompression` is on by default with `gzip`, `deflate` and `br`.
+  `false` disables it; an object `{ "enabled": true, "encodings": ["gzip",
+  "br"] }` selects a subset (`enabled: false` is off; an unknown encoding is
+  refused). The client owns `Accept-Encoding` while decoding is on; a
+  script-set `Accept-Encoding` is `invalid_request`. The `body_limit_bytes`
+  bound applies to the decompressed body. A stacked or unknown
+  `Content-Encoding` is `response_failed`.
 - `audit` names a JSONL file opened before the sandbox. Events cover policy
   start, process allow/deny, environment deny and each HTTP decision
-  (host, port, method and status; never the URL or a header). The file must be
-  writable; keep it outside the script's write roots, because the audit is a
-  log, not a tamper-proof record.
+  (host, port, method and status; never the URL, a header, a cookie name or a
+  cookie value). The file must be writable; keep it outside the script's write
+  roots, because the audit is a log, not a tamper-proof record.
 - `limits` are `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and
   `RLIMIT_NPROC`, plus `captured_output_bytes`: the bound on **each** captured
   stdout/stderr stream of a child (default 8 MiB, from 4096 to 268435456). A
@@ -104,6 +141,19 @@ directory when the script is read from standard input.
   `run_inherit` form streams instead of capturing. `processes` must be at
   least 1024 and `open_files` at least 64 because the runtime itself needs
   threads and descriptors.
+- `limits.memory_bytes` (at least 64 MiB) and `limits.wall_seconds` (at most
+  86400) bound the **whole run**: the interpreter and every child share one
+  delegated cgroup v2 run cgroup with `memory.max`, `memory.swap.max=0` and
+  `pids.max`; the process count is therefore per-cgroup, not per-uid. A
+  trusted janitor outside the sandbox kills the remaining tree and removes
+  the cgroup when the interpreter exits, and a `wall_seconds` expiry is a
+  SIGTERM (exit 143) followed by a cgroup kill after two seconds. A policy
+  that sets either aggregate limit is refused when the cgroup cannot be
+  created; a host without delegated cgroups keeps the per-process rlimits and
+  the per-uid `RLIMIT_NPROC` caveat. Under a policy each live child also has a
+  namespace trampoline and launcher process, so `limits.processes` and
+  `pids.max` count three pids per captured child; the effective child count is
+  about a third of the limit.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
 execution restrictions, and — for a network policy — TCP connect rules by
@@ -115,9 +165,11 @@ resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
 and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
 cover a custom CA path. The trust store is process-wide: the variable is read
 at process start and is honored even when it is not in `environment.allow`, so
-keep the launcher environment trusted. Certificate revocation is not checked;
-the chain and hostname are. The process allowlist is checked at each `scripts`
-launch. An allowed program runs with the filesystem and execution rights of
+keep the launcher environment trusted. Certificate revocation is checked only
+when the policy sets `tls.revocation: "offline"`: the signed CRLs are read and
+parsed at policy load, and a revoked leaf or intermediate is `tls_failed`.
+There is no OCSP and no online fetch. The process allowlist is checked at each
+program launch. An allowed program runs with the filesystem and execution rights of
 the policy, so allow only programs whose own behaviour you accept.
 
 A policy is a security boundary only if the agent cannot edit it. Keep it

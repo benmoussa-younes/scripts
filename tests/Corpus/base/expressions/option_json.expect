@@ -1,0 +1,8 @@
+stdout:
+present=5
+absent=true
+null=true
+{"name":"api","timeout_seconds":5}
+null
+{"name":"api","timeout_seconds":null}
+exit: 0

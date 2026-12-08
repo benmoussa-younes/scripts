@@ -14,6 +14,16 @@ internal static class HttpTestFiles
         return new LocalHttpServer(IPAddress.Loopback, handler, certificate, protocols);
     }
 
+    public static LocalHttpServer CreateTlsServerWithCrl(
+        string workspace,
+        bool revokeServer,
+        Func<LocalHttpRequest, LocalHttpResponse> handler,
+        SslProtocols protocols = SslProtocols.None)
+    {
+        var certificate = LocalCertificateAuthority.CreateServerCertificateWithCrl(workspace, revokeServer, out _);
+        return new LocalHttpServer(IPAddress.Loopback, handler, certificate, protocols);
+    }
+
     public static string CopyProgram(string workspace, string source)
     {
         var destination = Path.Combine(workspace, Path.GetFileName(source));
@@ -62,10 +72,38 @@ internal static class HttpTestFiles
         int totalMs = 30000,
         int redirects = 5,
         bool crossHost = false,
+        string? cookies = null,
+        string? decompression = null,
         string? audit = null,
-        string? minimumTls = null)
+        string? minimumTls = null,
+        string? revocation = null,
+        IReadOnlyList<string>? crls = null,
+        bool revocationRequired = false)
     {
-        var tls = minimumTls is null ? string.Empty : ",\n    \"tls\": { \"minimum_version\": \"" + minimumTls + "\" }";
+        var tlsParts = new List<string>();
+        if (minimumTls is not null)
+        {
+            tlsParts.Add("\"minimum_version\": \"" + minimumTls + "\"");
+        }
+
+        if (revocation is not null)
+        {
+            tlsParts.Add("\"revocation\": \"" + revocation + "\"");
+        }
+
+        if (crls is not null)
+        {
+            tlsParts.Add("\"crl\": [" + string.Join(", ", crls.Select(path => "\"" + path + "\"")) + "]");
+        }
+
+        if (revocationRequired)
+        {
+            tlsParts.Add("\"revocation_required\": true");
+        }
+
+        var tls = tlsParts.Count == 0 ? string.Empty : ",\n    \"tls\": { " + string.Join(", ", tlsParts) + " }";
+        var cookiesLine = cookies is null ? string.Empty : ",\n    \"cookies\": " + cookies;
+        var decompressionLine = decompression is null ? string.Empty : ",\n    \"decompression\": " + decompression;
         var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
         var policy = $$"""
             {
@@ -75,7 +113,7 @@ internal static class HttpTestFiles
                 "allow": [{{allow}}],
                 "timeouts": { "connect_ms": {{connectMs}}, "total_ms": {{totalMs}} },
                 "body_limit_bytes": {{bodyLimit}},
-                "redirects": { "maximum": {{redirects}}, "cross_host": {{(crossHost ? "true" : "false")}} }{{tls}}
+                "redirects": { "maximum": {{redirects}}, "cross_host": {{(crossHost ? "true" : "false")}} }{{tls}}{{cookiesLine}}{{decompressionLine}}
               }{{auditLine}}
             }
             """;

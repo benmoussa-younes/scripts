@@ -51,6 +51,16 @@ public static class ScriptsApplication
 
     private static int Dispatch(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count > 0 && arguments[0] == "--internal-cgroup-janitor")
+        {
+            return CgroupJanitor.Run(arguments);
+        }
+
+        if (arguments.Count > 0 && arguments[0] == "--internal-sandbox-launcher")
+        {
+            return SandboxLauncher.Run();
+        }
+
         // The argument vector is decoded to UTF-16 by the runtime; a scripts option is always ASCII, so this is safe.
         var parseResult = CommandLineParser.Parse(arguments);
         if (parseResult is CommandLineRejected rejected)
@@ -684,17 +694,22 @@ public static class ScriptsApplication
         }
 
         using var auditScope = audit;
-        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        IDisposable? runCgroup = null;
+        SandboxBroker? broker = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
+        using var runCgroupScope = runCgroup;
+        using var brokerScope = broker;
         var result = RunOnLargeStack(() =>
         {
             var context = RuntimeContext.CreateForConsole(command.ScriptArguments);
             context.Policy = policy;
             context.PolicyAudit = audit;
+            context.Broker = broker;
             try
             {
                 var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -762,12 +777,16 @@ public static class ScriptsApplication
         }
 
         using var auditScope = audit;
-        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        IDisposable? runCgroup = null;
+        SandboxBroker? broker = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: true, errorsJson: false);
         }
 
+        using var runCgroupScope = runCgroup;
+        using var brokerScope = broker;
         (ExecutionOutcome Outcome, CapturedOutput Captured) result;
         try
         {
@@ -776,6 +795,7 @@ public static class ScriptsApplication
                 var context = RuntimeContext.CreateForCapture(command.ScriptArguments, out var captured);
                 context.Policy = policy;
                 context.PolicyAudit = audit;
+                context.Broker = broker;
                 try
                 {
                     var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -798,7 +818,29 @@ public static class ScriptsApplication
         }
 
         var runtimeErrors = result.Outcome.Failure is null ? new List<Diagnostic>() : [result.Outcome.Failure];
-        var resultJson = result.Outcome.Result is { } value ? ResultJson.Render(value) : null;
+        string? resultJson = null;
+        if (result.Outcome.Result is { } value)
+        {
+            try
+            {
+                resultJson = ResultJson.Render(value);
+            }
+            catch (ResultJsonException failure)
+            {
+                var diagnostic = Diagnostics.Create(
+                    ErrorCodes.Runtime0024, null, default, ("type", failure.TypeName));
+                var failedDocument = DiagnosticReporter.RenderRunJsonDocument(
+                    ExitCodes.RuntimeFailure,
+                    RunTermination.RuntimeError,
+                    result.Captured.ReadStandardOutput(),
+                    result.Captured.ReadStandardError(),
+                    null,
+                    [.. runtimeErrors, diagnostic],
+                    check.Warnings);
+                return WriteStandardOutput(failedDocument + "\n") ? ExitCodes.RuntimeFailure : FailedOutputExitCode;
+            }
+        }
+
         var exitCode = result.Outcome.ExitCode;
         var document = DiagnosticReporter.RenderRunJsonDocument(
             exitCode,

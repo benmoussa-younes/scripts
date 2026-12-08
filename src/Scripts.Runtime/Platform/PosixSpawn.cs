@@ -20,7 +20,8 @@ internal sealed record SpawnSpec(
     bool OwnProcessGroup,
     int InputFileDescriptor = -1,
     int PolicyFileDescriptor = -1,
-    int AuditFileDescriptor = -1);
+    int AuditFileDescriptor = -1,
+    int RequestFileDescriptor = -1);
 
 /// <summary>A successfully started child: its pid and the parent ends of the redirected streams (null when inherited).</summary>
 internal sealed class SpawnedChild(int processIdentifier, StreamWriter? standardInput, Stream? standardOutput, Stream? standardError)
@@ -39,10 +40,19 @@ internal sealed class SpawnedChild(int processIdentifier, StreamWriter? standard
 /// exit status (P8d). The child is placed in its own group by <c>POSIX_SPAWN_SETPGROUP</c> before <c>exec</c>, so
 /// <c>killpg</c> reaches the whole subtree atomically (the parent-side <c>setpgid</c> raced the child's exec).
 /// </summary>
-internal static unsafe class PosixSpawn
+internal static unsafe partial class PosixSpawn
 {
     /// <summary>The lowest descriptor a child end is moved to, so a file action never clobbers another action's fd.</summary>
     private const int MinimumChildDescriptor = 10;
+
+    private const int WaitIdentifierProcess = 1;
+    private const int WaitExited = 4;
+    private const int WaitNoWait = 0x01000000;
+
+    [StructLayout(LayoutKind.Sequential, Size = 128)]
+    private struct ProcessState
+    {
+    }
 
     /// <summary>
     /// Starts the child. Returns 0 on success (with <paramref name="child"/> owning the parent ends) or the errno of
@@ -184,14 +194,28 @@ internal static unsafe class PosixSpawn
                 }
             }
 
+            if (spec.RequestFileDescriptor >= 0)
+            {
+                var requestError = Libc.SpawnFileActionsAddDuplicate(
+                    fileActions,
+                    spec.RequestFileDescriptor,
+                    SandboxProtocol.ChildRequestFileDescriptor);
+                if (requestError != 0)
+                {
+                    return requestError;
+                }
+            }
+
             // The child inherits no descriptor of scripts beyond its stdio (and, for process.run_script,
             // the inherited policy and audit). This runs after the dup2 actions so the duplicated
             // descriptors survive; glibc 2.34 provides addclosefrom_np.
-            var closeFrom = spec.AuditFileDescriptor >= 0
-                ? Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor + 1
-                : spec.PolicyFileDescriptor >= 0
-                    ? Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor + 1
-                    : 3;
+            var closeFrom = spec.RequestFileDescriptor >= 0
+                ? SandboxProtocol.ChildRequestFileDescriptor + 1
+                : spec.AuditFileDescriptor >= 0
+                    ? Scripts.Runtime.Processes.PolicyTransport.ChildAuditFileDescriptor + 1
+                    : spec.PolicyFileDescriptor >= 0
+                        ? Scripts.Runtime.Processes.PolicyTransport.ChildFileDescriptor + 1
+                        : 3;
             var closeFromError = Libc.SpawnFileActionsAddCloseFrom(fileActions, closeFrom);
             if (closeFromError != 0)
             {
@@ -356,6 +380,57 @@ internal static unsafe class PosixSpawn
             return errno;
         }
     }
+
+    /// <summary>
+    /// Blocks until <paramref name="processIdentifier"/> exits without reaping it. The child stays a zombie, so its
+    /// pid and process-group id cannot be reused while a signal path is deciding what to signal. The caller then
+    /// takes the exit lock, calls <see cref="ReapExited"/> and publishes the exit.
+    /// </summary>
+    public static int WaitForExitState(int processIdentifier)
+    {
+        while (true)
+        {
+            var result = WaitForProcessState(WaitIdentifierProcess, processIdentifier, out _, WaitExited | WaitNoWait);
+            if (result == 0)
+            {
+                return 0;
+            }
+
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == Errno.Interrupted)
+            {
+                continue;
+            }
+
+            return errno;
+        }
+    }
+
+    /// <summary>Reaps a child already reported by <see cref="WaitForExitState"/>; the zombie makes this non-blocking.</summary>
+    public static int ReapExited(int processIdentifier, out int exitCode)
+    {
+        exitCode = -1;
+        while (true)
+        {
+            var result = Libc.WaitForProcess(processIdentifier, out var status, 0);
+            if (result == processIdentifier)
+            {
+                exitCode = DecodeWaitStatus(status);
+                return 0;
+            }
+
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == Errno.Interrupted)
+            {
+                continue;
+            }
+
+            return errno;
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "waitid", SetLastError = true)]
+    private static partial int WaitForProcessState(int identifierType, int identifier, out ProcessState state, int options);
 
     /// <summary>waitpid status: WIFEXITED → the exit code; WIFSIGNALED → 128 + the signal (bash convention).</summary>
     internal static int DecodeWaitStatus(int status)

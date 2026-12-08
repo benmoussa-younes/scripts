@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Scripts.Core;
 
 namespace Scripts.Cli.Tests.Policy;
@@ -107,6 +109,35 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Policy_with_an_execute_path_inside_a_write_root_is_refused()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-writable-exec-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var tool = Path.Combine(directory, "tool");
+        File.WriteAllText(tool, string.Empty);
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 1,
+              "filesystem": {
+                "write": ["{{directory}}"],
+                "execute": ["{{tool}}"]
+              },
+              "process": { "allow": ["{{tool}}"] }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("filesystem.write", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Policy_with_execute_outside_process_allow_is_refused()
     {
         var path = WritePolicy("""{ "schema_version": 1, "filesystem": { "execute": ["/usr/bin/echo"] } }""");
@@ -133,6 +164,44 @@ public sealed class ScriptsPolicyTests
         finally
         {
             DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Aggregate_limits_are_read_and_bounded()
+    {
+        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 67108864, "wall_seconds": 10 } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
+            Assert.Equal(67108864, policy.Limits.MemoryBytes);
+            Assert.Equal(10, policy.Limits.WallSeconds);
+        }
+        finally
+        {
+            DeletePolicy(valid);
+        }
+
+        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 33554432 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
+            Assert.Contains("67108864", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooSmall);
+        }
+
+        var tooLong = WritePolicy("""{ "schema_version": 1, "limits": { "wall_seconds": 86401 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooLong, "/tmp", out _, out var reason));
+            Assert.Contains("86400", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooLong);
         }
     }
 
@@ -185,6 +254,25 @@ public sealed class ScriptsPolicyTests
             Assert.False(policy.AllowsEnvironment("TOKEN"));
             Assert.Empty(policy.ReadPaths);
             Assert.Empty(policy.WritePaths);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("LD_AUDIT")]
+    [InlineData("GCONV_PATH")]
+    public void Policy_refuses_a_loader_environment_variable(string name)
+    {
+        var path = WritePolicy($$"""{ "schema_version": 1, "environment": { "allow": ["{{name}}"] } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains(name, reason, StringComparison.Ordinal);
         }
         finally
         {
@@ -395,6 +483,298 @@ public sealed class ScriptsPolicyTests
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
             Assert.Contains("unknown key", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_cookies_default_to_the_documented_bounds_and_are_off_when_absent()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": {} } }""");
+        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.NotNull(policy.NetworkCapability.Cookies);
+            Assert.Equal(NetworkPolicy.DefaultCookieMaximum, policy.NetworkCapability.Cookies.Maximum);
+            Assert.Equal(NetworkPolicy.DefaultCookieMaximumBytes, policy.NetworkCapability.Cookies.MaximumBytes);
+
+            Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
+            Assert.Null(absentPolicy.NetworkCapability.Cookies);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            DeletePolicy(absent);
+        }
+    }
+
+    [Fact]
+    public void Network_cookies_false_disables_the_jar()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": false } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.Null(policy.NetworkCapability.Cookies);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_cookies_true_and_unknown_keys_are_refused()
+    {
+        var truePath = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": true } }""");
+        var unknown = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": { "unexpected": 1 } } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(truePath, "/tmp", out _, out var trueReason));
+            Assert.Contains("network.cookies: true", trueReason);
+            Assert.False(ScriptsPolicy.TryLoad(unknown, "/tmp", out _, out var unknownReason));
+            Assert.Contains("unknown key", unknownReason);
+        }
+        finally
+        {
+            DeletePolicy(truePath);
+            DeletePolicy(unknown);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "maximum": 0 }""")]
+    [InlineData("""{ "maximum": 1025 }""")]
+    [InlineData("""{ "maximum_bytes": 1023 }""")]
+    [InlineData("""{ "maximum_bytes": 1048577 }""")]
+    public void Network_cookies_out_of_range_are_refused(string cookies)
+    {
+        var path = WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [], "cookies": {{cookies}} } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("cookies", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_revocation_crls_survive_the_inherited_policy_transport()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-crl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        using var authority = CreateAuthority();
+        var now = DateTimeOffset.UtcNow;
+        var builder = new CertificateRevocationListBuilder();
+        var crl = builder.Build(
+            authority,
+            1,
+            now.AddDays(1),
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1,
+            now.AddHours(-1));
+        var crlPath = Path.Combine(directory, "ca.crl");
+        File.WriteAllText(crlPath, PemEncoding.WriteString("X509 CRL", crl));
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 1,
+              "filesystem": { "read": ["{{directory}}"] },
+              "network": {
+                "allow": [{ "host": "127.0.0.1", "port": 443 }],
+                "tls": {
+                  "revocation": "offline",
+                  "crl": ["{{directory}}/ca.crl"],
+                  "revocation_required": true
+                }
+              }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            var transported = ScriptsPolicy.FromTransport(policy.ToTransportBytes(0), out var childReason);
+            Assert.NotNull(transported);
+            Assert.Equal(CrlRevocationMode.Offline, transported.NetworkCapability.RevocationMode);
+            Assert.True(transported.NetworkCapability.RevocationRequired);
+            Assert.Single(transported.NetworkCapability.Crls);
+            Assert.Equal(crl, transported.NetworkCapability.Crls[0].RawData);
+            Assert.Equal(string.Empty, childReason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Network_malformed_or_oversized_crls_are_refused()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-crl-bad-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var malformed = Path.Combine(directory, "bad.crl");
+        File.WriteAllText(malformed, "not a crl");
+        var oversized = Path.Combine(directory, "big.crl");
+        using (var stream = File.Create(oversized))
+        {
+            stream.SetLength(16 * 1024 * 1024 + 1);
+        }
+
+        var malformedPolicy = WritePolicy($$"""
+            {
+              "schema_version": 1,
+              "filesystem": { "read": ["{{directory}}"] },
+              "network": { "allow": [], "tls": { "revocation": "offline", "crl": ["{{malformed}}"] } }
+            }
+            """);
+        var oversizedPolicy = WritePolicy($$"""
+            {
+              "schema_version": 1,
+              "filesystem": { "read": ["{{directory}}"] },
+              "network": { "allow": [], "tls": { "revocation": "offline", "crl": ["{{oversized}}"] } }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(malformedPolicy, "/tmp", out _, out var malformedReason));
+            Assert.Contains("network.tls.crl", malformedReason);
+            Assert.False(ScriptsPolicy.TryLoad(oversizedPolicy, "/tmp", out _, out var oversizedReason));
+            Assert.Contains("exceeds", oversizedReason);
+        }
+        finally
+        {
+            DeletePolicy(malformedPolicy);
+            DeletePolicy(oversizedPolicy);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Network_crl_without_offline_revocation_is_refused()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "tls": { "crl": ["${workspace}/ca.crl"] } } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("offline", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_revocation_required_must_be_boolean()
+    {
+        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "tls": { "revocation": "offline", "revocation_required": "yes" } } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("revocation_required", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    private static X509Certificate2 CreateAuthority()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=scripts-policy-crl", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        var now = DateTimeOffset.UtcNow;
+        return request.CreateSelfSigned(now.AddDays(-1), now.AddDays(3));
+    }
+
+    [Fact]
+    public void Network_cookie_bounds_survive_the_inherited_policy_transport()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 1,
+              "network": {
+                "allow": [{ "host": "127.0.0.1", "port": 443 }],
+                "cookies": { "maximum": 4, "maximum_bytes": 2048 },
+                "decompression": { "enabled": true, "encodings": ["gzip", "br"] }
+              }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            var transported = ScriptsPolicy.FromTransport(policy.ToTransportBytes(0), out var childReason);
+            Assert.NotNull(transported);
+            Assert.Equal(4, transported.NetworkCapability.Cookies?.Maximum);
+            Assert.Equal(2048, transported.NetworkCapability.Cookies?.MaximumBytes);
+            Assert.Equal(string.Empty, childReason);
+            Assert.Equal(DecompressionMethods.GZip | DecompressionMethods.Brotli, transported.NetworkCapability.Decompression.Methods);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Network_decompression_is_on_by_default_and_parses_a_subset()
+    {
+        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
+        var subset = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "encodings": ["gzip", "br"] } } }""");
+        var disabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": false } }""");
+        var objectDisabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": false } } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
+            Assert.True(absentPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(
+                DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+                absentPolicy.NetworkCapability.Decompression.Methods);
+
+            Assert.True(ScriptsPolicy.TryLoad(subset, "/tmp", out var subsetPolicy, out var subsetReason), subsetReason);
+            Assert.True(subsetPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Contains("gzip", subsetPolicy.NetworkCapability.Decompression.Encodings);
+            Assert.Contains("br", subsetPolicy.NetworkCapability.Decompression.Encodings);
+            Assert.DoesNotContain("deflate", subsetPolicy.NetworkCapability.Decompression.Encodings);
+
+            Assert.True(ScriptsPolicy.TryLoad(disabled, "/tmp", out var disabledPolicy, out var disabledReason), disabledReason);
+            Assert.False(disabledPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(DecompressionMethods.None, disabledPolicy.NetworkCapability.Decompression.Methods);
+
+            Assert.True(ScriptsPolicy.TryLoad(objectDisabled, "/tmp", out var objectDisabledPolicy, out var objectDisabledReason), objectDisabledReason);
+            Assert.False(objectDisabledPolicy.NetworkCapability.Decompression.IsEnabled);
+            Assert.Equal(DecompressionMethods.None, objectDisabledPolicy.NetworkCapability.Decompression.Methods);
+        }
+        finally
+        {
+            DeletePolicy(absent);
+            DeletePolicy(subset);
+            DeletePolicy(disabled);
+            DeletePolicy(objectDisabled);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": "gzip" } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": ["zstd"] } } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": [] } } }""")]
+    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "unexpected": 1 } } }""")]
+    public void Network_decompression_refuses_an_unknown_encoding_or_shape(string policy)
+    {
+        var path = WritePolicy(policy);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("decompression", reason);
         }
         finally
         {

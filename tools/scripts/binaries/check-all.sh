@@ -75,7 +75,7 @@ fi
 # separate parent and --close keeps the descriptor out of the gate's children,
 # so a dotnet node-reuse server cannot inherit the lock and outlive the run.
 # `gate` calls this script, so it inherits the same lock.
-gate_lock_directory="${SCRIPTS_GATE_LOCK_DIRECTORY:-/tmp/opencode}"
+gate_lock_directory="${SCRIPTS_GATE_LOCK_DIRECTORY:-${TMPDIR:-/tmp}/scripts-gate}"
 if ! mkdir -p "$gate_lock_directory" 2>/dev/null; then
   gate_lock_directory="${TMPDIR:-/tmp}"
 fi

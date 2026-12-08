@@ -353,6 +353,9 @@ public static class DescribeDocument
                 CollectErrorTypeNames(result.Success, names);
                 CollectErrorTypeNames(result.Failure, names);
                 break;
+            case OptionType option:
+                CollectErrorTypeNames(option.Element, names);
+                break;
             case FunctionType function:
                 foreach (var parameter in function.Parameters)
                 {

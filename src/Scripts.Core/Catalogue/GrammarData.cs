@@ -30,20 +30,23 @@ recordField     = NAME , ':' , type ;
 enumDeclaration = [ visibility ] , 'enum' , NAME , '{' , [ NAME , { ',' , NAME } , [ ',' ] ] , '}' ;
 parameters     = parameter , { ',' , parameter } , [ ',' ] ;   parameter = NAME , ':' , type ;
 
-expressionStatement = callChain , [ '?' ]  |  matchExpression ;      (* §5.7: call (optionally followed by ONE '?') or match *)
+expressionStatement = callChain , [ '?' ]  |  callChain , 'or' , 'exit' , '(' , expression , [ ',' , expression ] , ')'
+                    |  matchExpression ;                            (* §5.7: call, call 'or exit', or match *)
 callChain      = postfix ;                                              (* must end with a call *)
 
 matchExpression= 'match' , expression , '{' , { NL } , matchArm , { matchArm } , '}' ;
 matchArm       = pattern , '=>' , ( expression | block ) , ( NL | ',' | lookahead('}') ) ;
 pattern        = literalPattern , { '|' , literalPattern }              (* alternatives: literals and '_' only *)
                | '_' | NAME                                              (* NAME = binding (catch-all) *)
-               | 'ok' , '(' , ( '_' | NAME ) , ')' | 'error' , '(' , ( '_' | NAME ) , ')' ;
+               | 'ok' , '(' , ( '_' | NAME ) , ')' | 'error' , '(' , ( '_' | NAME ) , ')'
+               | 'some' , '(' , ( '_' | NAME ) , ')' | 'none' ;
 literalPattern = [ '-' ] , INTEGER | STRING_PLAIN | 'true' | 'false' | '_' ;
 
 type           = NAME , [ '<' , type , { ',' , type } , '>' ]
                | 'function' , '(' , [ type , { ',' , type } ] , ')' , '->' , type ;
 
-expression     = lambda | logicalOr ;
+expression     = lambda | orExit ;
+orExit         = logicalOr , [ 'or' , 'exit' , '(' , expression , [ ',' , expression ] , ')' ] ;
 lambda         = ( NAME | '_' | '(' , [ lambdaParam , { ',' , lambdaParam } ] , ')' ) , '=>' , ( expression | block ) ;
 lambdaParam    = ( NAME | '_' ) , [ ':' , type ] ;                       (* annotation allowed only in parenthesized form *)
 logicalOr      = logicalAnd , { 'or' , logicalAnd } ;
@@ -60,7 +63,8 @@ namedArguments = NAME , '=' , expression , { ',' , NAME , '=' , expression } , [
 positionalArguments = expression , { ',' , expression } , [ ',' ] ;
 primary        = INTEGER | FLOAT | 'true' | 'false' | STRING | RAW_STRING | RAW_MULTILINE_STRING | PATH_LITERAL | NAME
                | '(' , expression , ')' | listLiteral | mapLiteral
-               | 'ok' , '(' , [ expression ] , ')' | errorConstructor | matchExpression ;
+               | 'ok' , '(' , [ expression ] , ')' | 'some' , '(' , expression , ')' | 'none'
+               | errorConstructor | matchExpression ;
 errorConstructor = 'error' , '(' , expression , ')' | 'error' , '(' , expression , ',' , expression , ',' , expression , ')' ;
 listLiteral    = '[' , [ expression , { ',' , expression } , [ ',' ] ] , ']' ;
 mapLiteral     = '{' , [ mapEntry , { ',' , mapEntry } , [ ',' ] ] , '}' ;

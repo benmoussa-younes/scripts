@@ -22,6 +22,7 @@ internal static class TypeRelations
             (MapType expectedMap, MapType actualMap) => IsCompatible(expectedMap.Key, actualMap.Key) && IsCompatible(expectedMap.Value, actualMap.Value),
             (ResultType expectedResult, ResultType actualResult) =>
                 IsCompatible(expectedResult.Success, actualResult.Success) && IsCompatible(expectedResult.Failure, actualResult.Failure),
+            (OptionType expectedOption, OptionType actualOption) => IsCompatible(expectedOption.Element, actualOption.Element),
             (FunctionType expectedFunction, FunctionType actualFunction) => AreFunctionsCompatible(expectedFunction, actualFunction),
             _ => expected.Equals(actual),
         };
@@ -36,6 +37,7 @@ internal static class TypeRelations
             ListType list => ContainsTypeVariable(list.Element),
             MapType map => ContainsTypeVariable(map.Key) || ContainsTypeVariable(map.Value),
             ResultType result => ContainsTypeVariable(result.Success) || ContainsTypeVariable(result.Failure),
+            OptionType option => ContainsTypeVariable(option.Element),
             FunctionType function => function.Parameters.Any(ContainsTypeVariable) || ContainsTypeVariable(function.Return),
             _ => false,
         };
@@ -54,6 +56,7 @@ internal static class TypeRelations
             ListType list => HasForbiddenUnit(list.Element, unitAllowed: false),
             MapType map => HasForbiddenUnit(map.Key, unitAllowed: false) || HasForbiddenUnit(map.Value, unitAllowed: false),
             ResultType result => HasForbiddenUnit(result.Success, unitAllowed: true) || HasForbiddenUnit(result.Failure, unitAllowed: false),
+            OptionType option => HasForbiddenUnit(option.Element, unitAllowed: false),
             FunctionType function => function.Parameters.Any(parameter => HasForbiddenUnit(parameter, unitAllowed: false))
                 || HasForbiddenUnit(function.Return, unitAllowed: true),
             _ => false,
@@ -81,6 +84,7 @@ internal static class TypeRelations
             ListType list => ContainsNonJsonType(list.Element, userRecordFields, depth + 1),
             MapType map => ContainsNonJsonType(map.Key, userRecordFields, depth + 1) || ContainsNonJsonType(map.Value, userRecordFields, depth + 1),
             ResultType result => ContainsNonJsonType(result.Success, userRecordFields, depth + 1) || ContainsNonJsonType(result.Failure, userRecordFields, depth + 1),
+            OptionType option => ContainsNonJsonType(option.Element, userRecordFields, depth + 1),
             NamedType named => RecordFieldsContainNonJson(named.Name, userRecordFields, depth + 1),
             RecordType record => RecordFieldsContainNonJson(record.Name, userRecordFields, depth + 1),
             _ => false,
@@ -99,13 +103,13 @@ internal static class TypeRelations
             && fields.Any(field => ContainsNonJsonType(field, userRecordFields, depth + 1));
     }
 
-    /// <summary>Lists, maps and results hide a failure that must be handled; function types do not.</summary>
-    public static bool ContainsResult(ScriptType type) =>
+    /// <summary>Lists, maps, results and options hide an absence or failure that must be handled; function types do not.</summary>
+    public static bool ContainsFallible(ScriptType type) =>
         type switch
         {
-            ResultType => true,
-            ListType list => ContainsResult(list.Element),
-            MapType map => ContainsResult(map.Value),
+            ResultType or OptionType => true,
+            ListType list => ContainsFallible(list.Element),
+            MapType map => ContainsFallible(map.Value),
             _ => false,
         };
 
@@ -114,6 +118,7 @@ internal static class TypeRelations
         {
             PrimitiveType { Name: "string" or "integer" or "float" or "boolean" or "path" } or NamedType { Name: "bytes" } => true,
             ListType list => IsEquatable(list.Element),
+            OptionType option => IsEquatable(option.Element),
             MapType map => IsEquatable(map.Key) && IsEquatable(map.Value),
             RecordType or EnumType => true,
             ErrorType => true,
@@ -130,7 +135,7 @@ internal static class TypeRelations
         type is PrimitiveType { Name: "string" or "integer" or "float" or "boolean" or "path" } or EnumType or ErrorType;
 
     public static bool IsMatchable(ScriptType type) =>
-        type is PrimitiveType { Name: "string" or "integer" or "boolean" } or ResultType or EnumType or RecordType or ErrorType;
+        type is PrimitiveType { Name: "string" or "integer" or "boolean" } or ResultType or OptionType or EnumType or RecordType or ErrorType;
 
     /// <summary>Receiver kind used by <see cref="StdlibCatalog.FindMethod"/>, or null when the type has no methods.</summary>
     public static string? ReceiverKindOf(ScriptType type) =>
@@ -143,6 +148,7 @@ internal static class TypeRelations
             ListType => "list",
             MapType => "map",
             ResultType => "result",
+            OptionType => "option",
             NamedType { Name: "process_result" } => "process_result",
             NamedType { Name: "pipeline_result" } => "pipeline_result",
             NamedType { Name: "run_request" } => "run_request",
@@ -162,6 +168,7 @@ internal static class TypeRelations
             ListType list => new ListType(ReplaceTypeVariablesWithError(list.Element)),
             MapType map => new MapType(ReplaceTypeVariablesWithError(map.Key), ReplaceTypeVariablesWithError(map.Value)),
             ResultType result => new ResultType(ReplaceTypeVariablesWithError(result.Success), ReplaceTypeVariablesWithError(result.Failure)),
+            OptionType option => new OptionType(ReplaceTypeVariablesWithError(option.Element)),
             FunctionType function => new FunctionType([.. function.Parameters.Select(ReplaceTypeVariablesWithError)], ReplaceTypeVariablesWithError(function.Return)),
             _ => type,
         };

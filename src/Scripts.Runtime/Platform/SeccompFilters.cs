@@ -23,6 +23,7 @@ internal static class SeccompFilters
     private const ushort BitwiseAndConstant = 0x54;
     private const ushort ReturnConstant = 0x06;
 
+    private const uint SyscallClone = 56;
     private const uint SyscallSocket = 41;
     private const uint SyscallConnect = 42;
     private const uint SyscallAccept = 43;
@@ -40,6 +41,19 @@ internal static class SeccompFilters
 
     private const uint ArchitectureOffset = 4;
     private const uint SyscallNumberOffset = 0;
+    private const uint Argument0Offset = 16;
+
+    /// <summary>
+    /// The namespace flags of clone(2). clone3 is answered with ENOSYS, so glibc
+    /// falls back to clone(2); a raw clone(2) with any of these flags must be
+    /// denied because it can create a user namespace and escape the rlimits.
+    /// CLONE_NEWTIME is 0x80, CLONE_NEWNS 0x00020000, CLONE_NEWCGROUP
+    /// 0x02000000, CLONE_NEWUTS 0x04000000, CLONE_NEWIPC 0x08000000,
+    /// CLONE_NEWUSER 0x10000000, CLONE_NEWPID 0x20000000 and CLONE_NEWNET
+    /// 0x40000000.
+    /// </summary>
+    private const uint CloneNamespaceMask = 0x7E020080;
+
     private const uint SocketDomainOffset = 16;
     private const uint SocketTypeOffset = 24;
     private const uint SocketProtocolOffset = 32;
@@ -51,6 +65,7 @@ internal static class SeccompFilters
     /// </summary>
     private static readonly (uint Syscall, uint Action)[] HardeningSyscalls =
     [
+        (112, DenyAccess),
         (101, DenyAccess),
         (155, DenyAccess),
         (161, DenyAccess),
@@ -98,6 +113,7 @@ internal static class SeccompFilters
         var builder = new ProgramBuilder();
         AddArchitectureGuard(builder);
         AddSyscallNumberGuard(builder);
+        AddCloneNamespaceGuard(builder);
         foreach (var (syscall, action) in HardeningSyscalls)
         {
             builder.Add(JumpEqualConstant, syscall, jumpTrue: 0, jumpFalse: 1);
@@ -106,6 +122,21 @@ internal static class SeccompFilters
 
         builder.Add(ReturnConstant, Allow);
         return builder.Build();
+    }
+
+    /// <summary>
+    /// Denies clone(2) when argument 0 carries any namespace flag. A clone
+    /// without namespace flags (a thread) stays allowed; the syscall-number
+    /// guard above already rejected x32 and other architectures.
+    /// </summary>
+    private static void AddCloneNamespaceGuard(ProgramBuilder builder)
+    {
+        var start = builder.Count;
+        builder.AddJump(JumpEqualConstant, SyscallClone, trueTarget: start + 1, falseTarget: start + 5);
+        builder.Add(LoadWordAbsolute, Argument0Offset);
+        builder.Add(BitwiseAndConstant, CloneNamespaceMask);
+        builder.AddJump(JumpEqualConstant, 0, trueTarget: start + 5, falseTarget: start + 4);
+        builder.Add(ReturnConstant, DenyAccess);
     }
 
     public static IReadOnlyList<FilterInstruction> DeniedNetwork()
@@ -172,6 +203,8 @@ internal static class SeccompFilters
     {
         private readonly List<FilterInstruction> instructions = [];
         private readonly List<(int Index, int TrueTarget, int FalseTarget)> jumps = [];
+
+        public int Count => instructions.Count;
 
         public int Add(ushort code, uint constant, byte jumpTrue = 0, byte jumpFalse = 0)
         {
