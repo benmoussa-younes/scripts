@@ -82,6 +82,14 @@ function run_route(name: string, base: path, options: map<string, string>) -> li
     return ["no route for `{name}`"]
 }
 
+function first_line(text: string) -> string {
+    let lines = text.lines()
+    if lines.length() == 0 {
+        return ""
+    }
+    return lines[0]
+}
+
 function append_log(target: path, text: string) -> unit {
     match filesystem.append_file(text, target) {
         ok(_) => {
@@ -275,7 +283,7 @@ for name in checks {
     executed.append(name)
     report_check(log_target, name, problems)
     if problems.length() > 0 and first_problem == "" {
-        first_problem = "{name}: {problems[0]}"
+        first_problem = "{name}: {first_line(problems[0])}"
     }
 }
 
@@ -285,7 +293,7 @@ if command == "all" or command == "static" or command == "self" {
     let self_problems = gate_self.check(base, options, mandatory, executed, require_all)
     report_check(log_target, "self", self_problems)
     if self_problems.length() > 0 and first_problem == "" {
-        first_problem = "self: {self_problems[0]}"
+        first_problem = "self: {first_line(self_problems[0])}"
     }
 }
 
@@ -293,7 +301,7 @@ if bench_flag and command == "all" {
     let bench_problems = gate_bench.check(base, options)
     report_check(log_target, "bench", bench_problems)
     if bench_problems.length() > 0 and first_problem == "" {
-        first_problem = "bench: {bench_problems[0]}"
+        first_problem = "bench: {first_line(bench_problems[0])}"
     }
 }
 

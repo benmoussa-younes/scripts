@@ -52,6 +52,21 @@ public function tool_environment() -> map<string, string> {
     }
 }
 
+function tail(output: string, count: integer) -> string {
+    let lines = output.lines()
+    let mutable start = lines.length() - count
+    if start < 0 {
+        start = 0
+    }
+    let mutable selected: list<string> = []
+    let mutable index = start
+    while index < lines.length() {
+        selected.append(lines[index])
+        index += 1
+    }
+    return selected.join("\n")
+}
+
 function failure_hint(output: string) -> string {
     let mutable test_line = ""
     let mutable hint = ""
@@ -64,9 +79,9 @@ function failure_hint(output: string) -> string {
         }
     }
     if test_line != "" {
-        return "{test_line} {hint}"
+        return "{test_line} {hint}\n{tail(output, 12)}"
     }
-    return hint
+    return tail(output, 12)
 }
 
 function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
