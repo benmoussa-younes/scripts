@@ -108,7 +108,7 @@ internal static class ProcessLaunchGuard
         return index < parts.Length && string.Equals(Path.GetFileName(parts[index]), "scripts", StringComparison.Ordinal);
     }
 
-    private static bool IsHardLinkToRefusedProgram(NativeFileStatus status)
+    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status)
     {
         if (Environment.ProcessPath is { Length: > 0 } running
             && TryGetStatus(running, out var self)

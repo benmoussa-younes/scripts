@@ -117,7 +117,11 @@ internal static class JsonFunctions
 
     // --- encode ---
 
-    private static Value Encode(RuntimeContext context, Value[] arguments)
+    private static Value Encode(RuntimeContext context, Value[] arguments) => EncodeCore(arguments, pretty: false);
+
+    private static Value EncodePretty(RuntimeContext context, Value[] arguments) => EncodeCore(arguments, pretty: true);
+
+    private static Value EncodeCore(Value[] arguments, bool pretty)
     {
         if (!TryToNode(arguments[0], out var node))
         {
@@ -137,28 +141,13 @@ internal static class JsonFunctions
 
         // encode is a producer of text like format/join/replace: the 2^28 limit applies here too (P2).
         var text = Encoding.UTF8.GetString(result.Value);
+        if (pretty)
+        {
+            text = PrettyJson(text);
+        }
+
         SizeLimits.EnsureStringLength(text.Length);
         return ResultValue.Ok(new StringValue(text));
-    }
-
-    private static Value EncodePretty(RuntimeContext context, Value[] arguments)
-    {
-        if (!TryToNode(arguments[0], out var node))
-        {
-            return Error("not_encodable", string.Empty, "this value has no JSON form");
-        }
-
-        var result = JsonDataWriter.WriteNodeToUtf8Bytes(
-            node!, JsonNumberFormat.From(FloatFormatter.Render), JsonEscaping.Utf8Raw);
-        if (!result.IsSuccess)
-        {
-            return EncodeFailure(result.Error);
-        }
-
-        var compact = Encoding.UTF8.GetString(result.Value);
-        var pretty = PrettyJson(compact);
-        SizeLimits.EnsureStringLength(pretty.Length);
-        return ResultValue.Ok(new StringValue(pretty));
     }
 
     /// <summary>

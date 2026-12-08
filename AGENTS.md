@@ -5,22 +5,29 @@ one native executable (Native AOT, .NET 10). A `.scs` file is loaded, statically
 checked and interpreted; there is no build step for the script, and data is
 never re-parsed as code.
 
+Profile: csharp-app
+
 ## Build and test
 
 ```sh
 git clone --branch "$(cat CORE_VERSION)" --depth 1 \
   https://github.com/benmoussa-younes/core.git build-dependencies/core
-dotnet build Scripts.slnx -c Release
-reuse lint
-tools/scripts/binaries/gate            # check-all: build, AOT app, helpers, packaging, shellcheck, AOT tests, licences
-tools/scripts/binaries/gate-static     # the lighter gate: build, fast AOT tests, tree hygiene
+tools/scripts/binaries/gate.scs all     # the mandatory csharp-app checks
+tools/scripts/binaries/gate.scs static  # tree, secrets, format, analyzers, reuse, shellcheck, self
+tools/scripts/binaries/gate.scs bench   # the interpreter benchmark (mandatory for a release)
+tools/scripts/binaries/gate.scs self    # the profile contract
 ```
 
-Tests run only as Native AOT executables (`tools/scripts/binaries/aot-tests.sh`,
-six projects); there is no `dotnet test`/VSTest path. `check-all --no-build`
-skips the build step. The gate prints one `VERDICT` line and does not change
-tracked files. `reuse lint` scans the whole tree; the undecodable-name fixture is
-generated at test time.
+The gate is the only entry point: `all` (default), `static`, `bench`,
+`profile`, `self`, `help`, `--no-build`, `--bench`, `--log PATH`, `--list`.
+It parses once, routes to `tools/scripts/modules/gate-*.scs`, writes one
+`PASS`/`FAIL` line per check and prints one `VERDICT` line. The log is
+`$TMPDIR/opencode/scripts/logs/gate.log` unless `--log` names another path.
+Tests run only as Native AOT executables
+(`tools/scripts/binaries/aot-tests.sh`, six projects); there is no
+`dotnet test`/VSTest path. CI installs the pinned released `scripts` binary
+(`v0.5.1` with its SHA-256) and runs `gate.scs all`; `reuse lint` scans the
+whole tree and the undecodable-name fixture is generated at test time.
 
 ## Conventions
 
@@ -53,7 +60,8 @@ generated at test time.
 - One branch per task, `work/<slug>`; one concern per commit; English,
   imperative subject; the body says why.
 - Commits and tags are GPG-signed. A change lands on `main` only when
-  `tools/scripts/binaries/gate` prints `VERDICT: PASS`; a release is the maintainer's decision.
+  `tools/scripts/binaries/gate.scs all` prints `VERDICT: PASS`; a release is
+  the maintainer's decision.
 
 ## Security
 

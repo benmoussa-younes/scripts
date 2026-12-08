@@ -1,20 +1,22 @@
 # Capability policy
 
 `scripts run --profile policy.json script.scs` runs a script under an explicit
-capability policy. A policy is a JSON object with `schema_version: 1`. The run
+capability policy. A policy is a JSON object with `schema_version: 2`. The run
 fails closed with `SCRIPTS-RUNTIME-0023` when the policy is invalid or the
 kernel cannot enforce it.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "filesystem": {
     "read": ["${workspace}"],
     "write": ["${workspace}/out"],
     "execute": ["/usr/bin/echo"]
   },
   "process": {
-    "allow": ["/usr/bin/echo"]
+    "allow": [
+      { "path": "/usr/bin/echo", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+    ]
   },
   "environment": {
     "allow": ["PATH", "HOME", "LANG"]
@@ -38,20 +40,35 @@ directory when the script is read from standard input.
   not contain a symbolic link. `filesystem.execute` names executable files,
   not directories; the ELF interpreter of each file is granted automatically.
   The runtime also grants read to the baseline it needs for the loader and
-  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime`,
-  `/etc/passwd`, `/etc/group`, `/etc/nsswitch.conf`, `/etc/ssl/certs`,
-  `/etc/ssl/openssl.cnf` and `/dev/urandom`. The `read` roots add to that set;
-  they cannot remove it.
-- `process.allow` names exact canonical executable paths. It must be the same
-  set as `filesystem.execute`: every allowlist entry must appear in the execute
-  list, and every execute entry must appear in the allowlist. A path granted
-  for execution but absent from the runnable set would let an allowed program
-  execute it (for example `find -exec`); the policy is refused. A symbolic
-  link is resolved before the allowlist check. An execute path inside a
-  `filesystem.write` root refuses the policy: the script could overwrite the
-  allowed program and run the new content under the same path. A multi-hardlink
-  allowed program is refused at launch when the policy has a write root, for
-  the same reason.
+  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime` and
+  `/dev/urandom`. When `network` is enabled it also grants `/etc/ssl/certs`
+  and `/etc/ssl/openssl.cnf` for the system trust store. The `read` roots add
+  to that set; they cannot remove it. The user and group databases are not
+  baseline: without `/etc/passwd` in a `filesystem.read` root,
+  `system.user_name` falls back to the numeric uid; name-to-id lookups
+  (`system.user_id`, `system.group_id`) fail closed and need `/etc/passwd`,
+  `/etc/group` and `/etc/nsswitch.conf` in `filesystem.read` when names must
+  resolve.
+- `process.allow` names exact canonical executable paths and pins their
+  content. An entry is `{ "path": "<canonical path>", "sha256": "<64 lowercase
+  hex characters>" }`; a string entry, a missing pin or a malformed digest
+  refuses the policy with `SCRIPTS-RUNTIME-0023`. At policy load the path is
+  resolved, must be a regular executable file of at most 256 MiB, and is
+  hashed; a mismatch refuses the policy. The pin is checked at load and again
+  in the namespace launcher, immediately before it applies the sandbox: the
+  launcher is outside the parent's Landlock and adds the execute rule by path,
+  so a file replaced after load would otherwise be granted. An execute path
+  inside a `filesystem.write` root is refused, so the script cannot swap the
+  content under the pin. A symbolic link is resolved before the check. A
+  copied launcher is allowed only when its exact content is pinned; a
+  path-only allow is refused. The allowlist must be the
+  same set as `filesystem.execute`: every allowlist entry must appear in the
+  execute list, and every execute entry must appear in the allowlist. A path
+  granted for execution but absent from the runnable set would let an allowed
+  program execute it (for example `find -exec`); the policy is refused. A
+  multi-hardlink allowed program is refused at launch when the policy has a
+  write root, for the same reason. The example above shows a zero digest as a
+  placeholder; compute the real digest with `sha256sum <path>`.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
   symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
@@ -161,11 +178,13 @@ port (Landlock ABI 4 or later; an older kernel fails closed with
 `SCRIPTS-RUNTIME-0023`). Seccomp always denies the namespace, mount, tracing,
 keyring and io_uring syscalls; when the policy allows network it permits only
 `AF_INET`/`AF_INET6` stream sockets with the TCP protocol. rlimits bound
-resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
-and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
-cover a custom CA path. The trust store is process-wide: the variable is read
-at process start and is honored even when it is not in `environment.allow`, so
-keep the launcher environment trusted. Certificate revocation is checked only
+resource use. When the policy enables `network`, the TLS trust store is read
+from `/etc/ssl/certs` (public data) and `/etc/ssl/openssl.cnf`. A custom CA is
+named by `SSL_CERT_FILE` or `SSL_CERT_DIR`; the variable must be listed in
+`environment.allow` and the CA path must be inside the policy's `read` roots.
+A policy that does not allow the variable clears it once after policy load,
+before the sandbox and the first handshake, so the launcher's test CA is never
+trusted implicitly. Certificate revocation is checked only
 when the policy sets `tls.revocation: "offline"`: the signed CRLs are read and
 parsed at policy load, and a revoked leaf or intermediate is `tls_failed`.
 There is no OCSP and no online fetch. The process allowlist is checked at each

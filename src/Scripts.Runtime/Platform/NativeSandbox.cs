@@ -53,12 +53,13 @@ internal static partial class NativeSandbox
         "/lib64",
         "/etc/ld.so.cache",
         "/etc/localtime",
-        "/etc/passwd",
-        "/etc/group",
-        "/etc/nsswitch.conf",
+        "/dev/urandom",
+    ];
+
+    private static readonly string[] NetworkBaselineReadPaths =
+    [
         "/etc/ssl/certs",
         "/etc/ssl/openssl.cnf",
-        "/dev/urandom",
     ];
 
     [StructLayout(LayoutKind.Sequential)]
@@ -236,6 +237,17 @@ internal static partial class NativeSandbox
                 if (PathExists(path) && !TryAddPathRule(rulesetFileDescriptor, path, AccessReadFile | AccessReadDirectory, handled, out reason))
                 {
                     return false;
+                }
+            }
+
+            if (policy.Network)
+            {
+                foreach (var path in NetworkBaselineReadPaths)
+                {
+                    if (PathExists(path) && !TryAddPathRule(rulesetFileDescriptor, path, AccessReadFile | AccessReadDirectory, handled, out reason))
+                    {
+                        return false;
+                    }
                 }
             }
 

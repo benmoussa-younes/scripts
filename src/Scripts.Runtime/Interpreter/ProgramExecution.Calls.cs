@@ -27,10 +27,10 @@ internal sealed partial class ProgramExecution
             case MemberAccessExpression member:
                 return CallMember(call, member, scope);
             default:
-            {
-                var callee = Evaluate(call.Callee, scope) as FunctionValue ?? throw InternalError("call of a value that is not a function");
-                return InvokeFunction(callee, EvaluateUserArguments(null, null, call.Arguments, NamesFor(callee, call.Arguments), scope));
-            }
+                {
+                    var callee = Evaluate(call.Callee, scope) as FunctionValue ?? throw InternalError("call of a value that is not a function");
+                    return InvokeFunction(callee, EvaluateUserArguments(null, null, call.Arguments, NamesFor(callee, call.Arguments), scope));
+                }
         }
     }
 

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-aot — publish the one binary and run it on a standard-input script.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let mutable problems: list<string> = []
+    if options["no_build"] != "1" or not repo.exists(base, "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts") {
+        problems = repo.dotnet_problems(
+            base,
+            "aot publish",
+            ["publish", "src/Scripts.App/Scripts.App.csproj", "-c", "Release", "-r", "linux-x64", "-m:1"],
+            repo.tool_environment())
+        if problems.length() > 0 {
+            return problems
+        }
+    }
+
+    let binary = (base / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts").to_string()
+    problems = repo.self_test_problems(base, "aot self-test", binary, repo.tool_environment())
+    return problems
+}

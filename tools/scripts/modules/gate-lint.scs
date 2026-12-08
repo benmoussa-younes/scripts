@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-lint — the analyzer surface: a build with warnings promoted to errors.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    if options["no_build"] == "1" {
+        return []
+    }
+    return repo.dotnet_problems(
+        base,
+        "analyzers",
+        ["build", "Scripts.slnx", "-c", "Release", "-m:1", "--no-restore", "-warnaserror"],
+        repo.tool_environment())
+}

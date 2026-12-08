@@ -165,6 +165,9 @@ internal static partial class Libc
     [LibraryImport(Library, EntryPoint = "unlink", SetLastError = true)]
     public static partial int Unlink(ReadOnlySpan<byte> path);
 
+    [LibraryImport(Library, EntryPoint = "unsetenv", SetLastError = true)]
+    public static partial int UnsetEnvironmentVariable(ReadOnlySpan<byte> name);
+
     [LibraryImport(Library, EntryPoint = "rename", SetLastError = true)]
     public static partial int Rename(ReadOnlySpan<byte> sourcePath, ReadOnlySpan<byte> destinationPath);
 

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-integration — the full Native AOT suite, including EndToEnd and Corpus.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    return repo.aot_all_problems(base, "integration", repo.tool_environment())
+}

@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# contract — the csharp-app profile's mandatory checks and their route files.
+
+public function profile(base: path) -> string {
+    match filesystem.read_file(base / "AGENTS.md") {
+        ok(content) => {
+            for line in content.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed.starts_with("Profile:") {
+                    return trimmed.strip_prefix("Profile:").trim_whitespace()
+                }
+            }
+            return ""
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+public function checks(profile_name: string) -> list<string> {
+    if profile_name == "csharp-app" {
+        return [
+            "tree",
+            "secrets",
+            "build",
+            "format",
+            "analyzers",
+            "tests",
+            "aot",
+            "integration",
+            "packaging",
+            "sbom",
+            "core",
+            "reuse",
+            "shellcheck",
+            "self",
+        ]
+    }
+    return []
+}
+
+public function static_checks() -> list<string> {
+    return ["tree", "secrets", "format", "analyzers", "reuse", "shellcheck", "self"]
+}
+
+public function route(name: string) -> string {
+    if name == "tree" {
+        return "gate-tree.scs"
+    }
+    if name == "secrets" {
+        return "gate-secrets.scs"
+    }
+    if name == "build" {
+        return "gate-build.scs"
+    }
+    if name == "format" {
+        return "gate-format.scs"
+    }
+    if name == "analyzers" {
+        return "gate-lint.scs"
+    }
+    if name == "tests" {
+        return "gate-tests.scs"
+    }
+    if name == "integration" {
+        return "gate-integration.scs"
+    }
+    if name == "aot" {
+        return "gate-aot.scs"
+    }
+    if name == "packaging" {
+        return "gate-packaging.scs"
+    }
+    if name == "sbom" {
+        return "gate-sbom.scs"
+    }
+    if name == "core" {
+        return "gate-core.scs"
+    }
+    if name == "reuse" {
+        return "gate-licence.scs"
+    }
+    if name == "shellcheck" {
+        return "gate-shellcheck.scs"
+    }
+    if name == "self" {
+        return "gate-self.scs"
+    }
+    if name == "bench" {
+        return "gate-bench.scs"
+    }
+    if name == "profile" {
+        return "gate-profile.scs"
+    }
+    return ""
+}

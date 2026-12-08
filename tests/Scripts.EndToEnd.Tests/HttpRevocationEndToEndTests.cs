@@ -1,3 +1,4 @@
+using System.Net;
 using static Scripts.EndToEnd.Tests.HttpTestFiles;
 
 namespace Scripts.EndToEnd.Tests;
@@ -32,6 +33,48 @@ public sealed class HttpRevocationEndToEndTests
         }
         finally
         {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void A_revoked_intermediate_is_tls_failed()
+    {
+        var workspace = CreateWorkspace();
+        var chain = LocalCertificateAuthority.CreateServerCertificateWithRevokedIntermediate(workspace);
+        try
+        {
+            using var server = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Text(200, "unexpected"),
+                chain.Leaf,
+                intermediates: chain.Intermediates);
+            var policy = WritePolicy(
+                workspace,
+                Allow("127.0.0.1", server.Port),
+                revocation: "offline",
+                crls: [chain.CrlPath]);
+            var script = Write(workspace, "revoked-intermediate.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/") {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = RunProfile(workspace, policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("tls_failed\n", result.StandardOutput);
+            Assert.Empty(server.Requests);
+        }
+        finally
+        {
+            chain.Leaf.Dispose();
+            foreach (var intermediate in chain.Intermediates)
+            {
+                intermediate.Dispose();
+            }
+
             DeleteWorkspace(workspace);
         }
     }

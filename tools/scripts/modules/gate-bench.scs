@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-bench — the interpreter's mandatory pinned-workload benchmark.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let mutable arguments: list<string> = []
+    if options["no_build"] == "1" {
+        arguments.append("--no-build")
+    }
+    return repo.bench_problems(base, "bench", arguments, repo.tool_environment())
+}

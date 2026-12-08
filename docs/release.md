@@ -102,7 +102,7 @@ version or date. It does not commit: review the diff, run the gate, commit.
 
 ```sh
 scripts run tools/release.scs next 0.3.4
-tools/scripts/binaries/gate
+tools/scripts/binaries/gate.scs all
 git diff --check
 ```
 
@@ -125,33 +125,32 @@ owner then decides whether to delete the tag and re-tag the corrected commit.
 
 ## Gate lock
 
-`tools/scripts/binaries/check-all.sh` (and therefore `gate`) and
-`gate-static` take an advisory `flock` on
+`tools/scripts/binaries/gate.scs` takes an advisory file lock on
 `${TMPDIR:-/tmp}/scripts-gate/scripts-gate.lock` for the whole run. A second
-.NET gate prints
+gate prints
 
 ```text
-gate: another .NET gate holds ${TMPDIR:-/tmp}/scripts-gate/scripts-gate.lock; waiting...
+gate: another gate holds ...; waiting
 ```
 
-and waits. Set `SCRIPTS_GATE_LOCK` to use another file or
-`SCRIPTS_GATE_LOCK_DIRECTORY` to use another directory. The release tests
-(`tools/scripts/binaries/test-release.scs`) run as part of the gate's script
-helpers step.
+and waits. Set `SCRIPTS_GATE_LOCK_DIRECTORY` to use another directory. The log
+is `$TMPDIR/opencode/scripts/logs/gate.log` unless `--log` names another path.
 
 ## The gate
 
 ```sh
-tools/scripts/binaries/gate
+tools/scripts/binaries/gate.scs all
 ```
 
-The gate ends with exactly one `VERDICT` line and does not change tracked
-files. A red gate stops the release: fix the finding, commit, and run
-`prepare` again.
+The gate is the only entry point (`all`, `static`, `bench`, `profile`, `self`,
+`help`, `--no-build`, `--bench`, `--log`, `--list`). It ends with exactly one
+`VERDICT` line and does not change tracked files. A red gate stops the release:
+fix the finding, commit, and run `prepare` again.
 
-`gate --bench` adds the benchmark gate: the eleven pinned workloads are measured
-against `dd2a56f` (the 0.4.0 head before the performance work). A workload
-fails when it is more than 5 % and more than 2 ms slower. The 2 ms floor
-absorbs the measured AOT binary growth of a release that adds a subsystem;
+`gate.scs bench` (or `all --bench`) runs the benchmark gate: the eleven pinned
+workloads are measured against `dd2a56f` (the 0.4.0 head before the performance
+work). A workload fails when it is more than 5 % and more than 2 ms slower. The
+2 ms floor absorbs the measured AOT binary growth of a release that adds a
+subsystem;
 0.6.0's HTTP stack added about 4.7 MB and 1.1-1.3 ms of startup, and the
 interpreter workloads stayed at or below the baseline.

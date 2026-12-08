@@ -48,6 +48,8 @@ public sealed class MatchTests
         Checking.AssertMarked("‸match \"a\" {\n    \"a\" => io.write_standard_output_line(\"a\")\n}", "SCRIPTS-TYPE-0026");
         Checking.AssertMarked("‸match \"1\".parse_integer() {\n    ok(_) => io.write_standard_output_line(\"a\")\n}", "SCRIPTS-TYPE-0026");
         Checking.AssertMarked("‸match \"1\".parse_integer() {\n    error(_) => io.write_standard_output_line(\"a\")\n}", "SCRIPTS-TYPE-0026");
+        Checking.AssertMarked("let value: option<integer> = some(1)\n‸match value {\n    some(number) => io.write_standard_output_line(\"{number}\")\n}", "SCRIPTS-TYPE-0026");
+        Checking.AssertMarked("let value: option<integer> = none\n‸match value {\n    none => io.write_standard_output_line(\"none\")\n}", "SCRIPTS-TYPE-0026");
     }
 
     [Fact]
@@ -136,6 +138,7 @@ public sealed class MatchTests
         Checking.AssertMarked("let flag = true\nmatch flag {\n    true => io.write_standard_output_line(\"t\")\n    ‸true => io.write_standard_output_line(\"x\")\n    false => io.write_standard_output_line(\"f\")\n}", "SCRIPTS-TYPE-0027");
         Checking.AssertMarked("match \"1\".parse_integer() {\n    ok(_) => io.write_standard_output_line(\"a\")\n    ‸ok(_) => io.write_standard_output_line(\"b\")\n    error(_) => io.write_standard_output_line(\"c\")\n}", "SCRIPTS-TYPE-0027");
         Checking.AssertMarked("match \"1\".parse_integer() {\n    ok(_) => io.write_standard_output_line(\"a\")\n    error(_) => io.write_standard_output_line(\"c\")\n    ‸other => io.write_standard_output_line(\"{other.is_ok()}\")\n}", "SCRIPTS-TYPE-0027");
+        Checking.AssertMarked("let value: option<integer> = some(1)\nmatch value {\n    some(number) => io.write_standard_output_line(\"{number}\")\n    _ => io.write_standard_output_line(\"other\")\n    ‸none => io.write_standard_output_line(\"none\")\n}", "SCRIPTS-TYPE-0027");
     }
 
     [Fact]

@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-self — the profile contract: route presence and the executed-check count.
+
+import "./repo.scs" as repo
+import "./contract.scs" as contract
+
+public function check(
+    base: path,
+    options: map<string, string>,
+    expected: list<string>,
+    executed: list<string>,
+    require_all: boolean) -> list<string> {
+    let mutable problems: list<string> = []
+    let profile_name = contract.profile(base)
+    if profile_name != "csharp-app" {
+        problems.append("AGENTS.md does not declare `Profile: csharp-app`")
+    }
+    for name in expected {
+        let route = contract.route(name)
+        if route == "" {
+            problems.append("no route for `{name}`")
+        } else if not repo.exists(base, "tools/scripts/modules/{route}") {
+            problems.append("missing route file `{route}` for `{name}`")
+        }
+    }
+    if require_all {
+        for name in expected {
+            if not executed.contains(name) {
+                problems.append("mandatory check `{name}` did not run")
+            }
+        }
+    }
+    return problems
+}

@@ -23,6 +23,12 @@ internal static class PolicyTransport
         fileDescriptor = -1;
         reason = string.Empty;
         var payload = policy.ToTransportBytes(runScriptDepth);
+        if (payload.Length > ScriptsPolicy.MaximumPolicyBytes)
+        {
+            reason = $"the inherited policy exceeds {ScriptsPolicy.MaximumPolicyBytes} bytes";
+            return false;
+        }
+
         var digest = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
         var header = Encoding.ASCII.GetBytes(HeaderName + " " + digest + "\n");
         var name = NativeText.ToNullTerminated("scripts-policy");
@@ -69,6 +75,12 @@ internal static class PolicyTransport
         {
             using var stream = new FileStream(new SafeFileHandle((nint)fileDescriptor, ownsHandle: true), FileAccess.Read, 4096);
             stream.Seek(0, SeekOrigin.Begin);
+            if (stream.Length > ScriptsPolicy.MaximumPolicyBytes + 1024)
+            {
+                reason = $"the inherited policy exceeds {ScriptsPolicy.MaximumPolicyBytes} bytes";
+                return false;
+            }
+
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
             var data = buffer.ToArray();
@@ -87,6 +99,12 @@ internal static class PolicyTransport
             }
 
             var payload = data.AsSpan(newline + 1);
+            if (payload.Length > ScriptsPolicy.MaximumPolicyBytes)
+            {
+                reason = $"the inherited policy exceeds {ScriptsPolicy.MaximumPolicyBytes} bytes";
+                return false;
+            }
+
             var digest = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
             if (!string.Equals(header[1], digest, StringComparison.Ordinal))
             {

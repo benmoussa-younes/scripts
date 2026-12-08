@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using static Scripts.EndToEnd.Tests.HttpTestFiles;
 
@@ -674,14 +675,15 @@ public sealed class RunScriptEndToEndTests
         }
 
         var programList = programs.Count == 0 ? string.Empty : string.Join(", ", programs.Select(program => $"\"{program}\""));
+        var pinnedList = string.Join(", ", programs.Select(program => $"{{ \"path\": \"{program}\", \"sha256\": \"{Sha256(program)}\" }}"));
         var execute = programs.Count == 0 ? string.Empty : ",\n    \"execute\": [" + programList + "]";
-        var process = programs.Count == 0 ? string.Empty : ",\n  \"process\": { \"allow\": [" + programList + "] }";
+        var process = programs.Count == 0 ? string.Empty : ",\n  \"process\": { \"allow\": [" + pinnedList + "] }";
         var network = networkAllow is null ? "false" : "{\n    \"allow\": [" + networkAllow + "]\n  }";
         var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
         var limitsLine = ",\n  \"limits\": { \"captured_output_bytes\": " + capturedOutputBytes + " }";
         var policy = $$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "read": ["${workspace}"]{{execute}} }{{process}},
               "environment": { "allow": ["PATH", "HOME", "LANG", "SSL_CERT_FILE"] },
               "network": {{network}}{{auditLine}}{{limitsLine}}
@@ -690,4 +692,9 @@ public sealed class RunScriptEndToEndTests
         return Write(workspace, "policy.json", policy);
     }
 
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
 }

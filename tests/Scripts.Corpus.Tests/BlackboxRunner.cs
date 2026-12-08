@@ -52,7 +52,7 @@ internal static class BlackboxRunner
 
     private static readonly Lazy<string> Snapshot = new(CreateSnapshot, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>The configured binary (the AOT one under check-all step 5).</summary>
+    /// <summary>The configured binary (the AOT one the gate publishes).</summary>
     public static string SourceBinary => CorpusPaths.BinaryPath();
 
     /// <summary>A private snapshot of <see cref="SourceBinary"/>; the build output may be

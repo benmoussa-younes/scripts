@@ -39,7 +39,14 @@ and count pins move in the same commit.
 `process.allow` and `filesystem.execute` must be the same set. An execute path
 outside the allowlist would let an allowed program run a program the policy
 never enumerated — `find -exec /usr/bin/id`, `sed -e 'e id'` — so the policy is
-refused. The tests exercise both escapes under Landlock.
+refused. The tests exercise both escapes under Landlock. Each allowlist entry
+also carries the SHA-256 of the exact file (policy schema 2): the policy is
+verified at load, and an execute path inside a write root is refused, so the
+script cannot replace the pinned content. The namespace launcher re-verifies
+the launched program immediately before it applies the sandbox, because the
+launcher is outside the parent's Landlock and adds the execute rule by path;
+this closes the replace-after-load window (#83). A copied launcher is allowed
+only when its exact content is pinned; a path-only allow is refused.
 
 ### D3. The runtime guard is the policy boundary
 

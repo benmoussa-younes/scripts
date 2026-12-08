@@ -57,7 +57,7 @@ A run without a profile has no network. With `--profile`, the policy's
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "network": {
     "allow": [{ "host": "api.example.com", "port": 443 }],
     "tls": { "minimum_version": "1.2" },
@@ -101,6 +101,12 @@ A run without a profile has no network. With `--profile`, the policy's
   request is not sent. There is no OCSP and no online fetch: a CRL is a policy
   input, not a second network path. `tls.crl` and `revocation_required`
   require `tls.revocation: "offline"`, otherwise the policy is refused.
+- The trust store is explicit. With `network` enabled, the system store is
+  read from `/etc/ssl/certs` and `/etc/ssl/openssl.cnf`. A custom CA is named
+  by `SSL_CERT_FILE` or `SSL_CERT_DIR`; the policy must list the variable in
+  `environment.allow` and the CA path in `filesystem.read`. A policy that does
+  not allow the variable clears it after policy load and before the first
+  handshake, so the launcher environment cannot inject a trust anchor.
 
 ## Cookies
 
