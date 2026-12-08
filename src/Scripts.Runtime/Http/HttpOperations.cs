@@ -37,6 +37,12 @@ internal static class HttpOperations
             throw HttpFailureException.InvalidRequest($"the request body exceeds {RequestBodyLimitBytes} bytes");
         }
 
+        if (!HttpHeaderValidation.IsValidCount(request.Headers.Count))
+        {
+            throw HttpFailureException.InvalidRequest(
+                $"the request has more than {HttpHeaderValidation.MaximumRequestHeaderCount} headers");
+        }
+
         if (!HttpHeaderValidation.IsToken(request.Method))
         {
             throw HttpFailureException.InvalidRequest("the method is not a valid HTTP token");

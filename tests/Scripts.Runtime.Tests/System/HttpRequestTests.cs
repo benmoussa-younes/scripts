@@ -90,6 +90,28 @@ public sealed class HttpRequestTests
     }
 
     [Fact]
+    public void Header_count_and_value_caps_are_enforced()
+    {
+        Assert.True(HttpHeaderValidation.IsValidCount(0));
+        Assert.True(HttpHeaderValidation.IsValidCount(HttpHeaderValidation.MaximumRequestHeaderCount));
+        Assert.False(HttpHeaderValidation.IsValidCount(HttpHeaderValidation.MaximumRequestHeaderCount + 1));
+        Assert.False(HttpHeaderValidation.IsValidCount(-1));
+
+        Assert.True(HttpHeaderValidation.IsValidValue(new string('a', HttpHeaderValidation.MaximumHeaderValueLength)));
+        Assert.False(HttpHeaderValidation.IsValidValue(new string('a', HttpHeaderValidation.MaximumHeaderValueLength + 1)));
+    }
+
+    [Fact]
+    public void A_url_longer_than_the_cap_is_refused_without_echoing_it()
+    {
+        var text = "https://example.com/" + new string('a', HttpUrl.MaximumUrlLength);
+
+        Assert.False(HttpUrl.TryParse(text, out _, out var reason));
+        Assert.Contains("URL", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('a', 32), reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_http_request_flattens_its_headers_and_body()
     {
         var secret = new SecretValue("raw_key", [1, 2, 3]);

@@ -9,6 +9,8 @@ namespace Scripts.Runtime.Http;
 /// </summary>
 internal sealed record HttpUrl(Uri Uri, string Host, int Port, bool IsSecure, string Text)
 {
+    public const int MaximumUrlLength = 16 * 1024;
+
     public static bool TryParse(string text, out HttpUrl url, out string reason)
     {
         url = null!;
@@ -16,6 +18,12 @@ internal sealed record HttpUrl(Uri Uri, string Host, int Port, bool IsSecure, st
         if (text.Length == 0 || text.Contains('\0'))
         {
             reason = "the URL is empty or contains NUL";
+            return false;
+        }
+
+        if (text.Length > MaximumUrlLength)
+        {
+            reason = $"the URL exceeds {MaximumUrlLength} characters";
             return false;
         }
 

@@ -34,6 +34,9 @@ internal sealed record HttpRequestData(
 /// <summary>The HTTP token and header-value checks applied before a request is built.</summary>
 internal static class HttpHeaderValidation
 {
+    public const int MaximumRequestHeaderCount = 100;
+    public const int MaximumHeaderValueLength = 8192;
+
     private const string TokenPunctuation = "!#$%&'*+-.^_`|~";
 
     private static readonly HashSet<string> Forbidden = new(StringComparer.OrdinalIgnoreCase)
@@ -51,8 +54,11 @@ internal static class HttpHeaderValidation
         text.Length is > 0 and <= 256
         && text.All(character => char.IsAsciiLetterOrDigit(character) || TokenPunctuation.Contains(character, StringComparison.Ordinal));
 
+    public static bool IsValidCount(int count) => count is >= 0 and <= MaximumRequestHeaderCount;
+
     public static bool IsValidValue(string text) =>
-        text.All(character => character == '\t' || (character >= 0x20 && character <= 0x7e));
+        text.Length <= MaximumHeaderValueLength
+        && text.All(character => character == '\t' || (character >= 0x20 && character <= 0x7e));
 
     /// <summary>Framing and the Host header stay under the client's control; a script cannot set them.</summary>
     public static bool IsForbidden(string name) => Forbidden.Contains(name);
