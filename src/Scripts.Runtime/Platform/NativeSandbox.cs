@@ -126,30 +126,6 @@ internal static partial class NativeSandbox
     [LibraryImport("libc", EntryPoint = "close")]
     private static partial int Close(int fileDescriptor);
 
-    public static bool Apply(
-        ScriptsPolicy policy,
-        bool createRunCgroup,
-        out string reason,
-        out RunCgroup? runCgroup)
-    {
-        reason = string.Empty;
-        runCgroup = null;
-        if (!RunCgroup.TryCreate(policy, createRunCgroup, out runCgroup, out reason))
-        {
-            return false;
-        }
-
-        var hasCgroupPids = runCgroup is not null || !createRunCgroup;
-        if (!ApplyKernel(policy, hasCgroupPids, out reason))
-        {
-            runCgroup?.Dispose();
-            runCgroup = null;
-            return false;
-        }
-
-        return true;
-    }
-
     /// <summary>
     /// Applies Landlock, the hardening and network seccomp filters and the rlimits to the calling
     /// thread. The top-level run creates the cgroup and the broker thread first; the namespace

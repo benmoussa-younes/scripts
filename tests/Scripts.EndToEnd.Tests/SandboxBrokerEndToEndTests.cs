@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Scripts.EndToEnd.Tests;
 
@@ -11,8 +12,6 @@ namespace Scripts.EndToEnd.Tests;
 [Collection(InheritDescendantsEndToEndTests.CollectionName)]
 public sealed class SandboxBrokerEndToEndTests
 {
-    private const string HelperName = "f17-helper";
-
     private const string HelperSource = """
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -83,7 +82,8 @@ int main(int argc, char **argv)
         {
             var binaryDirectory = Directory.CreateDirectory(Path.Combine(workspace, "bin")).FullName;
             var runDirectory = Directory.CreateDirectory(Path.Combine(workspace, "run")).FullName;
-            var helper = Path.Combine(binaryDirectory, HelperName);
+            var helperName = "f17h" + Random.Shared.Next(0, 0x1000000).ToString("x6", CultureInfo.InvariantCulture);
+            var helper = Path.Combine(binaryDirectory, helperName);
             var source = Path.Combine(binaryDirectory, "helper.c");
             File.WriteAllText(source, HelperSource);
             Compile(compiler, source, helper);
@@ -105,13 +105,13 @@ int main(int argc, char **argv)
 
             Assert.True(WaitUntil(() => File.Exists(marker), TimeSpan.FromSeconds(10)), "the helper never wrote its marker");
             Assert.True(
-                Process.GetProcessesByName(HelperName).Length >= 2,
+                Process.GetProcessesByName(helperName).Length >= 2,
                 "the helper's setpgid descendant was not alive during the call");
 
             var result = call.GetAwaiter().GetResult();
             Assert.True(result.ExitCode is 0 or 253, $"unexpected exit {result.ExitCode}: {result.StandardError}");
             Assert.True(
-                WaitUntil(() => Process.GetProcessesByName(HelperName).Length == 0, TimeSpan.FromSeconds(10)),
+                WaitUntil(() => Process.GetProcessesByName(helperName).Length == 0, TimeSpan.FromSeconds(10)),
                 "the helper's setpgid descendant survived the direct child");
         }
         finally

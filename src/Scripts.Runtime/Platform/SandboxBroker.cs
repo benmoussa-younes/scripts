@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Scripts.Core;
 using Scripts.Runtime.Processes;
 
@@ -48,7 +49,7 @@ internal sealed class SandboxBroker : IDisposable
         catch (Exception exception) when (exception is ThreadStateException or OutOfMemoryException)
         {
             Libc.Close(policyFileDescriptor);
-            reason = $"cannot start the sandbox broker (${exception.Message})";
+            reason = $"cannot start the sandbox broker ({exception.Message})";
             return false;
         }
     }
@@ -229,16 +230,47 @@ internal sealed class SandboxBroker : IDisposable
     private static void Monitor(ChildProcess child)
     {
         // The unshare helper is the direct child; its child is the namespace init and the target is the
-        // init's child. Record the descendants before the helper exits, then kill any survivor. The
-        // helper's --kill-child is the primary path; this is the SIGKILL/crash safety net.
-        var descendants = ProcessTree.DescendantsDeepestFirst(child.ProcessIdentifier);
-        child.ExitSignal.Wait();
-        foreach (var processIdentifier in descendants)
+        // init's child. Record the descendant pids with their start times before the helper exits, then
+        // kill only a pid that still names the same process. The helper's --kill-child is the primary
+        // path; this is the SIGKILL/crash safety net.
+        var descendants = new List<(int ProcessIdentifier, long StartTime)>();
+        foreach (var processIdentifier in ProcessTree.DescendantsDeepestFirst(child.ProcessIdentifier))
         {
-            if (Libc.Kill(processIdentifier, 0) == 0)
+            if (TryReadStartTime(processIdentifier, out var startTime))
+            {
+                descendants.Add((processIdentifier, startTime));
+            }
+        }
+
+        child.ExitSignal.Wait();
+        foreach (var (processIdentifier, startTime) in descendants)
+        {
+            if (TryReadStartTime(processIdentifier, out var currentStartTime) && currentStartTime == startTime)
             {
                 Libc.Kill(processIdentifier, Libc.SignalKill);
             }
+        }
+    }
+
+    private static bool TryReadStartTime(int processIdentifier, out long startTime)
+    {
+        startTime = 0;
+        try
+        {
+            var status = File.ReadAllText($"/proc/{processIdentifier}/stat");
+            var close = status.LastIndexOf(')');
+            if (close < 0)
+            {
+                return false;
+            }
+
+            var fields = status[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return fields.Length > 19
+                && long.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out startTime);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
         }
     }
 

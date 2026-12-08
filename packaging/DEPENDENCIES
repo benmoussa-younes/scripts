@@ -1,3 +1,4 @@
 # name	version	licence	source
 libsodium23	1.0.18-1+deb13u1	ISC	https://github.com/jedisct1/libsodium
 libssl3t64	3.5.10-1~deb13u1	Apache-2.0	https://www.openssl.org
+util-linux	2.41.5	GPL-2.0-or-later	https://github.com/util-linux/util-linux

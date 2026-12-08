@@ -65,7 +65,7 @@ cert. The AOT xUnit suites (`HttpPolicyEndToEndTests`, `HttpTlsEndToEndTests`,
 | F14 | **A writable executable path bypassed `process.allow`.** A policy whose `filesystem.execute` path was inside a `filesystem.write` root let a script overwrite the allowed binary and run arbitrary code under the path. CWE-732/CWE-269. | Writable-exec probe; unit `Policy_with_an_execute_path_inside_a_write_root_is_refused` | **Fixed**: an execute path under a write root refuses the policy; a multi-hardlink allowed program is refused at launch when a write root exists |
 | F15 | **Argon2id PHC parameters were unbounded.** A stored hash with `m=262144` allocated 256 MiB on verify; `argon2id_hash` allowed 1 GiB and 1,000,000 iterations. CWE-400/CWE-770. | Argon2 RSS probe; corpus `native.scs` oversized hash/PHC cases | **Fixed**: hash and verify share a 64 MiB, 10-iteration cap; verify also bounds the PHC parallelism at 4 lanes, and an oversized PHC is `invalid_format` |
 | F16 | **A 307/308 redirect across an allowed port forwarded the request body.** A POST body with a credential reached a second allowed port when the host was unchanged. CWE-201/CWE-522. | Two-port 307 probe; e2e `A_body_bearing_redirect_across_ports_is_refused` | **Fixed**: a body-bearing redirect that changes origin is `redirect_refused`; a body drop also drops content headers |
-| F17 | **`run_inherit` descendants can outlive the direct child.** The captured-child process group is not used by `run_inherit`, and `/proc` is denied under Landlock. | setsid probe under a policy; `StdlibNotes` process note | **Accepted boundary**: `setsid` is denied by seccomp; `setpgid` stays available because `posix_spawn` uses it, and a captured child can use it to leave the group. A cgroup/PID namespace is the robust 0.7 fix |
+| F17 | **`run_inherit` descendants can outlive the direct child.** The captured-child process group is not used by `run_inherit`, and `/proc` is denied under Landlock. | `SandboxBrokerEndToEndTests` (normal and `--json-out`); ADR 0010 | **Fixed**: the trusted broker thread starts before Landlock/seccomp and runs each policy child in a per-child user + PID namespace; a `setpgid`/double-fork descendant dies when namespace PID 1 exits |
 | F18 | **No aggregate memory or wall-clock limit.** Per-process rlimits do not compose; a sleep loop uses no CPU and a large list has no policy memory bound. CWE-400/CWE-770. | memory/sleep probes; `docs/policy.md` limits note | **Accepted owner boundary**: run untrusted scripts under a cgroup/container memory and wall-clock limit |
 | F19 | **`clone(CLONE_NEWUSER)` is not filtered.** The hardening filter covers `unshare`/`setns`; a clone-flag check is missing. | clone probe; `HardeningSyscalls` | **Accepted boundary for 0.6.0**; a full rlimit bypass needs write access to `/proc/self/uid_map`, and 0.7 adds the flag check |
 
@@ -254,11 +254,10 @@ OWASP codes are Top 10 2021 (`A01`–`A10`) and API Top 10 2023 (`API1`–`API10
    net. This document is committed immediately after that code head and changes
    no code.
 4. The Podman harness is a build-host test tool, not part of the shipped tree.
-5. The hardening filter denies `setsid`, but a descendant that
-   outlives the direct child under `run_inherit` is not reached when `/proc` is
-   denied; `setpgid` remains available for `posix_spawn`, and a captured child
-   can use it to leave the group, so a session is not the only escape. A cgroup or PID namespace is the robust fix and is 0.7
-   work; the current boundary is named in the process notes.
+5. F17 is fixed by the broker thread and the per-child user + PID namespace
+   (ADR 0010); `SandboxBrokerEndToEndTests` is the safe regression. A host
+   without unprivileged user namespaces or util-linux `unshare` fails a policy
+   child launch closed.
 6. The policy has no aggregate memory or wall-clock limit; the per-process and
    per-stream rlimits do not compose. Run an untrusted script under a
    cgroup/container memory and wall-clock boundary.

@@ -96,7 +96,8 @@ scripts ${release_version} — Scripts (single native binary, no .NET runtime)
   install -m 755 scripts /usr/local/bin/scripts
   scripts --version
 
-Requires Linux x86_64, glibc >= 2.34; links only against libc and libm.
+Requires Linux x86_64, glibc >= 2.34, and util-linux unshare for policy child
+launches; links only against libc and libm.
 Licences: GPL-3.0-or-later (scripts), LGPL-3.0-or-later (the pinned Core library),
 MIT (.NET 10 runtime components; see LICENSE.DOTNET and THIRD-PARTY-DOTNET.txt).
 The complete corresponding source is in scripts_${release_version}_src.tar.gz.

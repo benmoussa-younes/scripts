@@ -25,3 +25,13 @@ FilesAnalyzed: false
 PackageLicenseConcluded: Apache-2.0
 PackageLicenseDeclared: Apache-2.0
 PackageCopyrightText: NOASSERTION
+
+PackageName: util-linux
+SPDXID: SPDXRef-Package-util-linux
+PackageVersion: 2.41.5
+PackageSupplier: Organization: util-linux
+PackageDownloadLocation: https://github.com/util-linux/util-linux
+FilesAnalyzed: false
+PackageLicenseConcluded: GPL-2.0-or-later
+PackageLicenseDeclared: GPL-2.0-or-later
+PackageCopyrightText: NOASSERTION

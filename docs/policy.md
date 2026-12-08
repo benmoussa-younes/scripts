@@ -150,7 +150,10 @@ directory when the script is read from standard input.
   SIGTERM (exit 143) followed by a cgroup kill after two seconds. A policy
   that sets either aggregate limit is refused when the cgroup cannot be
   created; a host without delegated cgroups keeps the per-process rlimits and
-  the per-uid `RLIMIT_NPROC` caveat.
+  the per-uid `RLIMIT_NPROC` caveat. Under a policy each live child also has a
+  namespace trampoline and launcher process, so `limits.processes` and
+  `pids.max` count three pids per captured child; the effective child count is
+  about a third of the limit.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
 execution restrictions, and — for a network policy — TCP connect rules by
