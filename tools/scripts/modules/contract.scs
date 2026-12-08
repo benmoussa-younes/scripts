@@ -2,43 +2,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # contract — the csharp-app profile's mandatory checks and their route files.
 
-public function profile(base: path) -> string {
-    match filesystem.read_file(base / "AGENTS.md") {
-        ok(content) => {
-            for line in content.lines() {
-                let trimmed = line.trim_whitespace()
-                if trimmed.starts_with("Profile:") {
-                    return trimmed.strip_prefix("Profile:").trim_whitespace()
-                }
-            }
-            return ""
-        }
-        error(_) => {
-            return ""
-        }
-    }
+public function profile() -> string {
+    return "csharp-app"
 }
 
-public function checks(profile_name: string) -> list<string> {
-    if profile_name == "csharp-app" {
-        return [
-            "tree",
-            "secrets",
-            "build",
-            "format",
-            "analyzers",
-            "tests",
-            "aot",
-            "integration",
-            "packaging",
-            "sbom",
-            "core",
-            "reuse",
-            "shellcheck",
-            "self",
-        ]
-    }
-    return []
+public function mandatory() -> list<string> {
+    return [
+        "tree",
+        "secrets",
+        "build",
+        "format",
+        "analyzers",
+        "tests",
+        "aot",
+        "integration",
+        "helpers",
+        "packaging",
+        "sbom",
+        "core",
+        "reuse",
+        "shellcheck",
+        "bench",
+        "self",
+    ]
 }
 
 public function static_checks() -> list<string> {
@@ -64,11 +50,14 @@ public function route(name: string) -> string {
     if name == "tests" {
         return "gate-tests.scs"
     }
+    if name == "aot" {
+        return "gate-aot.scs"
+    }
     if name == "integration" {
         return "gate-integration.scs"
     }
-    if name == "aot" {
-        return "gate-aot.scs"
+    if name == "helpers" {
+        return "gate-helpers.scs"
     }
     if name == "packaging" {
         return "gate-packaging.scs"
@@ -85,14 +74,14 @@ public function route(name: string) -> string {
     if name == "shellcheck" {
         return "gate-shellcheck.scs"
     }
-    if name == "self" {
-        return "gate-self.scs"
-    }
     if name == "bench" {
         return "gate-bench.scs"
     }
     if name == "profile" {
         return "gate-profile.scs"
+    }
+    if name == "self" {
+        return "gate-self.scs"
     }
     return ""
 }

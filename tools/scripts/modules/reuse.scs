@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# reuse — the licence command shared by the licence route.
+
+import "./repo.scs" as repo
+
+public function reuse_problems(
+    base: path,
+    label: string,
+    arguments: list<string>,
+    overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("reuse", arguments).with_working_directory(base).with_environment(overrides)))
+}

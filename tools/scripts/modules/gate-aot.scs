@@ -3,11 +3,12 @@
 # gate-aot — publish the one binary and run it on a standard-input script.
 
 import "./repo.scs" as repo
+import "./dotnet.scs" as dotnet
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let mutable problems: list<string> = []
     if options["no_build"] != "1" or not repo.exists(base, "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts") {
-        problems = repo.dotnet_problems(
+        problems = dotnet.dotnet_problems(
             base,
             "aot publish",
             ["publish", "src/Scripts.App/Scripts.App.csproj", "-c", "Release", "-r", "linux-x64", "-m:1"],
@@ -18,6 +19,6 @@ public function check(base: path, options: map<string, string>) -> list<string> 
     }
 
     let binary = (base / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts").to_string()
-    problems = repo.self_test_problems(base, "aot self-test", binary, repo.tool_environment())
+    problems = dotnet.self_test_problems(base, "aot self-test", binary, repo.tool_environment())
     return problems
 }

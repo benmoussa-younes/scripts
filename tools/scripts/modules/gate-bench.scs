@@ -3,11 +3,12 @@
 # gate-bench — the interpreter's mandatory pinned-workload benchmark.
 
 import "./repo.scs" as repo
+import "./bench.scs" as bench
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let mutable arguments: list<string> = []
     if options["no_build"] == "1" {
         arguments.append("--no-build")
     }
-    return repo.bench_problems(base, "bench", arguments, repo.tool_environment())
+    return bench.bench_problems(base, "bench", arguments, repo.tool_environment())
 }

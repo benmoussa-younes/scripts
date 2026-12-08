@@ -3,7 +3,8 @@
 # gate-licence — `reuse lint` over the tracked tree.
 
 import "./repo.scs" as repo
+import "./reuse.scs" as reuse
 
 public function check(base: path, options: map<string, string>) -> list<string> {
-    return repo.reuse_problems(base, "reuse", ["lint"], repo.tool_environment())
+    return reuse.reuse_problems(base, "reuse", ["lint"], repo.tool_environment())
 }

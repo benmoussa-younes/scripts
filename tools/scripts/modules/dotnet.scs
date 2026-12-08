@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# dotnet — the .NET and Native AOT commands shared by the build, test and AOT routes.
+
+import "./repo.scs" as repo
+
+public function dotnet_problems(
+    base: path,
+    label: string,
+    arguments: list<string>,
+    overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("dotnet", arguments).with_working_directory(base).with_environment(overrides)))
+}
+
+public function aot_fast_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-tests.sh", ["--fast"]).with_working_directory(base).with_environment(overrides)))
+}
+
+public function aot_all_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-tests.sh", ["--all"]).with_working_directory(base).with_environment(overrides)))
+}
+
+public function self_test_problems(base: path, label: string, binary: string, overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-self-test.sh", [binary]).with_working_directory(base).with_environment(overrides)))
+}

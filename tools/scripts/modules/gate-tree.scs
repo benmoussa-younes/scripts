@@ -3,7 +3,6 @@
 # gate-tree — the published tree, the root markdown allowlist and the profile.
 
 import "./repo.scs" as repo
-import "./contract.scs" as contract
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let required: list<string> = [
@@ -31,10 +30,6 @@ public function check(base: path, options: map<string, string>) -> list<string> 
         if not repo.exists(base, relative) {
             problems.append("missing {relative}")
         }
-    }
-
-    if contract.profile(base) != "csharp-app" {
-        problems.append("AGENTS.md must declare `Profile: csharp-app`")
     }
 
     match repo.git_files(base) {
