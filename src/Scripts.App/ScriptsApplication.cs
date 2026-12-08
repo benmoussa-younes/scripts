@@ -798,7 +798,29 @@ public static class ScriptsApplication
         }
 
         var runtimeErrors = result.Outcome.Failure is null ? new List<Diagnostic>() : [result.Outcome.Failure];
-        var resultJson = result.Outcome.Result is { } value ? ResultJson.Render(value) : null;
+        string? resultJson = null;
+        if (result.Outcome.Result is { } value)
+        {
+            try
+            {
+                resultJson = ResultJson.Render(value);
+            }
+            catch (ResultJsonException failure)
+            {
+                var diagnostic = Diagnostics.Create(
+                    ErrorCodes.Runtime0024, null, default, ("type", failure.TypeName));
+                var failedDocument = DiagnosticReporter.RenderRunJsonDocument(
+                    ExitCodes.RuntimeFailure,
+                    RunTermination.RuntimeError,
+                    result.Captured.ReadStandardOutput(),
+                    result.Captured.ReadStandardError(),
+                    null,
+                    [.. runtimeErrors, diagnostic],
+                    check.Warnings);
+                return WriteStandardOutput(failedDocument + "\n") ? ExitCodes.RuntimeFailure : FailedOutputExitCode;
+            }
+        }
+
         var exitCode = result.Outcome.ExitCode;
         var document = DiagnosticReporter.RenderRunJsonDocument(
             exitCode,

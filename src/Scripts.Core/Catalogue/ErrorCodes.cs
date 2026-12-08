@@ -175,6 +175,7 @@ public static class ErrorCodes
     public const string Runtime0021 = "SCRIPTS-RUNTIME-0021";
     public const string Runtime0022 = "SCRIPTS-RUNTIME-0022";
     public const string Runtime0023 = "SCRIPTS-RUNTIME-0023";
+    public const string Runtime0024 = "SCRIPTS-RUNTIME-0024";
     public const string Cli0001 = "SCRIPTS-CLI-0001";
     public const string Cli0002 = "SCRIPTS-CLI-0002";
     public const string Cli0003 = "SCRIPTS-CLI-0003";
