@@ -38,10 +38,15 @@ directory when the script is read from standard input.
   not contain a symbolic link. `filesystem.execute` names executable files,
   not directories; the ELF interpreter of each file is granted automatically.
   The runtime also grants read to the baseline it needs for the loader and
-  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime`,
-  `/etc/passwd`, `/etc/group`, `/etc/nsswitch.conf`, `/etc/ssl/certs`,
-  `/etc/ssl/openssl.cnf` and `/dev/urandom`. The `read` roots add to that set;
-  they cannot remove it.
+  libc: `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache`, `/etc/localtime` and
+  `/dev/urandom`. When `network` is enabled it also grants `/etc/ssl/certs`
+  and `/etc/ssl/openssl.cnf` for the system trust store. The `read` roots add
+  to that set; they cannot remove it. The user and group databases are not
+  baseline: without `/etc/passwd` in a `filesystem.read` root,
+  `system.user_name` falls back to the numeric uid; name-to-id lookups
+  (`system.user_id`, `system.group_id`) fail closed and need `/etc/passwd`,
+  `/etc/group` and `/etc/nsswitch.conf` in `filesystem.read` when names must
+  resolve.
 - `process.allow` names exact canonical executable paths. It must be the same
   set as `filesystem.execute`: every allowlist entry must appear in the execute
   list, and every execute entry must appear in the allowlist. A path granted

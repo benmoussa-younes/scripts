@@ -61,8 +61,15 @@ public sealed class PolicyEndToEndTests
         return path;
     }
 
-    private static string WritePolicy(string workspace, string? execute = null, string? audit = null)
+    private static string WritePolicy(
+        string workspace,
+        string? execute = null,
+        string? audit = null,
+        IReadOnlyList<string>? extraReads = null)
     {
+        var readPaths = new List<string> { "${workspace}" };
+        readPaths.AddRange(extraReads ?? []);
+        var readArray = string.Join(", ", readPaths.Select(path => "\"" + path + "\""));
         var executeLine = execute is null ? string.Empty : ",\n    \"execute\": [\"" + execute + "\"]";
         var processLine = execute is null ? string.Empty : ",\n  \"process\": { \"allow\": [\"" + execute + "\"] }";
         var auditLine = audit is null ? string.Empty : $",\n  \"audit\": \"{audit}\"";
@@ -70,7 +77,7 @@ public sealed class PolicyEndToEndTests
             {
               "schema_version": 1,
               "filesystem": {
-                "read": ["${workspace}"],
+                "read": [{{readArray}}],
                 "write": ["${workspace}/out"]{{executeLine}}
               }{{processLine}},
               "environment": { "allow": ["PATH", "HOME", "LANG"] },
@@ -244,6 +251,84 @@ public sealed class PolicyEndToEndTests
             Assert.Contains("chmod:permission_denied", result.StandardOutput);
             Assert.Contains("status:permission_denied", result.StandardOutput);
             Assert.False(File.Exists("/tmp/scripts-policy-escape.txt"));
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_denies_the_user_and_group_databases_by_default()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace);
+            var script = Write(workspace, "user-database.scs", """
+                match filesystem.read_file(p"/etc/passwd") {
+                    ok(_) => io.write_standard_output_line("passwd:read")
+                    error(e) => io.write_standard_output_line("passwd:{e.kind}")
+                }
+                match filesystem.read_file(p"/etc/group") {
+                    ok(_) => io.write_standard_output_line("group:read")
+                    error(e) => io.write_standard_output_line("group:{e.kind}")
+                }
+                match filesystem.read_file(p"/etc/nsswitch.conf") {
+                    ok(_) => io.write_standard_output_line("nsswitch:read")
+                    error(e) => io.write_standard_output_line("nsswitch:{e.kind}")
+                }
+                io.write_standard_output_line(system.user_name())
+                io.write_standard_output_line("{system.effective_user_id()}")
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("passwd:permission_denied", result.StandardOutput);
+            Assert.Contains("group:permission_denied", result.StandardOutput);
+            Assert.Contains("nsswitch:permission_denied", result.StandardOutput);
+            var lines = result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(lines[^2], lines[^1]);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_allows_the_user_and_group_databases_when_declared()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, extraReads: ["/etc/passwd", "/etc/group", "/etc/nsswitch.conf"]);
+            var script = Write(workspace, "user-database-allowed.scs", """
+                match filesystem.read_file(p"/etc/passwd") {
+                    ok(_) => io.write_standard_output_line("passwd:read")
+                    error(e) => io.write_standard_output_line("passwd:{e.kind}")
+                }
+                match system.user_id("root") {
+                    ok(id) => io.write_standard_output_line("user:{id}")
+                    error(e) => io.write_standard_output_line("user:{e.kind}")
+                }
+                match system.group_id("root") {
+                    ok(id) => io.write_standard_output_line("group:{id}")
+                    error(e) => io.write_standard_output_line("group:{e.kind}")
+                }
+                """);
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("passwd:read", result.StandardOutput);
+            Assert.Contains("user:0", result.StandardOutput);
+            Assert.Contains("group:0", result.StandardOutput);
         }
         finally
         {
