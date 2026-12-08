@@ -53,12 +53,18 @@ public function tool_environment() -> map<string, string> {
 }
 
 function failure_hint(output: string) -> string {
+    let mutable test_line = ""
     let mutable hint = ""
     for line in output.lines() {
         let trimmed = line.trim_whitespace()
-        if trimmed.contains("failed ") or trimmed.contains("FAIL") or trimmed.contains("Assert.") or trimmed.contains("error[") {
+        if trimmed.starts_with("failed ") {
+            test_line = trimmed
+        } else if trimmed.contains("Assert.") or trimmed.contains("error[") or trimmed.contains("FAIL") {
             hint = trimmed
         }
+    }
+    if test_line != "" {
+        return "{test_line} {hint}"
     }
     return hint
 }
