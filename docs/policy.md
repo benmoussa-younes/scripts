@@ -133,9 +133,17 @@ directory when the script is read from standard input.
   child that exceeds it is killed and the call returns `too_large`; the
   `run_inherit` form streams instead of capturing. `processes` must be at
   least 1024 and `open_files` at least 64 because the runtime itself needs
-  threads and descriptors. These are per-process and per-stream bounds; the
-  policy has no aggregate memory or wall-clock limit, so run an untrusted
-  script under a cgroup/container boundary for those.
+  threads and descriptors.
+- `limits.memory_bytes` (at least 64 MiB) and `limits.wall_seconds` (at most
+  86400) bound the **whole run**: the interpreter and every child share one
+  delegated cgroup v2 run cgroup with `memory.max`, `memory.swap.max=0` and
+  `pids.max`; the process count is therefore per-cgroup, not per-uid. A
+  trusted janitor outside the sandbox kills the remaining tree and removes
+  the cgroup when the interpreter exits, and a `wall_seconds` expiry is a
+  SIGTERM (exit 143) followed by a cgroup kill after two seconds. A policy
+  that sets either aggregate limit is refused when the cgroup cannot be
+  created; a host without delegated cgroups keeps the per-process rlimits and
+  the per-uid `RLIMIT_NPROC` caveat.
 
 The policy is enforced by the kernel. Landlock provides filesystem and
 execution restrictions, and — for a network policy — TCP connect rules by

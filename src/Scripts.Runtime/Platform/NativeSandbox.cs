@@ -126,14 +126,32 @@ internal static partial class NativeSandbox
     [LibraryImport("libc", EntryPoint = "close")]
     private static partial int Close(int fileDescriptor);
 
-    public static bool Apply(ScriptsPolicy policy, out string reason)
+    public static bool Apply(
+        ScriptsPolicy policy,
+        bool createRunCgroup,
+        out string reason,
+        out RunCgroup? runCgroup)
     {
         reason = string.Empty;
-        return TryApplyLandlock(policy, out reason)
-            && TryApplyFilter(SeccompFilters.Hardening(), out reason)
-            && TryProbeHardening(out reason)
-            && TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
-            && TryApplyLimits(policy.Limits, out reason);
+        runCgroup = null;
+        if (!RunCgroup.TryCreate(policy, createRunCgroup, out runCgroup, out reason))
+        {
+            return false;
+        }
+
+        var hasCgroupPids = runCgroup is not null || !createRunCgroup;
+        if (!TryApplyLandlock(policy, out reason)
+            || !TryApplyFilter(SeccompFilters.Hardening(), out reason)
+            || !TryProbeHardening(out reason)
+            || !TryApplyFilter(policy.Network ? SeccompFilters.AllowedNetwork() : SeccompFilters.DeniedNetwork(), out reason)
+            || !TryApplyLimits(policy.Limits, hasCgroupPids, out reason))
+        {
+            runCgroup?.Dispose();
+            runCgroup = null;
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -154,13 +172,13 @@ internal static partial class NativeSandbox
         return true;
     }
 
-    private static bool TryApplyLimits(PolicyLimits limits, out string reason)
+    private static bool TryApplyLimits(PolicyLimits limits, bool hasCgroupPids, out string reason)
     {
         reason = string.Empty;
         if (!TrySetLimit(ResourceCpu, limits.CpuSeconds, out reason)
             || !TrySetLimit(ResourceFileSize, limits.FileSizeBytes, out reason)
             || !TrySetLimit(ResourceOpenFiles, limits.OpenFiles, out reason)
-            || !TrySetLimit(ResourceProcesses, limits.Processes, out reason)
+            || (!hasCgroupPids && !TrySetLimit(ResourceProcesses, limits.Processes, out reason))
             || !TrySetLimit(ResourceCore, 0, out reason))
         {
             return false;

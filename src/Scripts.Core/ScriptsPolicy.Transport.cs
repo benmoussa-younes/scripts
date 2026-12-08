@@ -65,6 +65,8 @@ public sealed partial class ScriptsPolicy
         writer.WriteProperty("open_files", Limits.OpenFiles);
         writer.WriteProperty("processes", Limits.Processes);
         writer.WriteProperty("captured_output_bytes", Limits.CapturedOutputBytes);
+        writer.WriteProperty("memory_bytes", Limits.MemoryBytes);
+        writer.WriteProperty("wall_seconds", Limits.WallSeconds);
         writer.EndObject();
 
         writer.EndObject();
@@ -148,12 +150,20 @@ public sealed partial class ScriptsPolicy
                 var capturedOutput = limits.TryGetProperty("captured_output_bytes", out var captured)
                     ? captured.GetInt64()
                     : PolicyLimits.Default.CapturedOutputBytes;
+                var memoryBytes = limits.TryGetProperty("memory_bytes", out var memory)
+                    ? memory.GetInt64()
+                    : PolicyLimits.Default.MemoryBytes;
+                var wallSeconds = limits.TryGetProperty("wall_seconds", out var wall)
+                    ? wall.GetInt64()
+                    : PolicyLimits.Default.WallSeconds;
                 policy.Limits = new PolicyLimits(
                     limits.GetProperty("cpu_seconds").GetInt64(),
                     limits.GetProperty("file_size_bytes").GetInt64(),
                     limits.GetProperty("open_files").GetInt64(),
                     limits.GetProperty("processes").GetInt64(),
-                    capturedOutput);
+                    capturedOutput,
+                    memoryBytes,
+                    wallSeconds);
             }
 
             return policy;

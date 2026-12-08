@@ -5,9 +5,16 @@ using System.Text.Json;
 
 namespace Scripts.Core;
 
-public sealed record PolicyLimits(long CpuSeconds, long FileSizeBytes, long OpenFiles, long Processes, long CapturedOutputBytes)
+public sealed record PolicyLimits(
+    long CpuSeconds,
+    long FileSizeBytes,
+    long OpenFiles,
+    long Processes,
+    long CapturedOutputBytes,
+    long MemoryBytes = 0,
+    long WallSeconds = 0)
 {
-    public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096, 8 * 1024 * 1024);
+    public static readonly PolicyLimits Default = new(10, 16 * 1024 * 1024, 256, 4096, 8 * 1024 * 1024, 0, 0);
 }
 
 public sealed partial class ScriptsPolicy
@@ -21,7 +28,7 @@ public sealed partial class ScriptsPolicy
     private static readonly string[] FilesystemKeys = ["read", "write", "execute"];
     private static readonly string[] ProcessKeys = ["allow"];
     private static readonly string[] EnvironmentKeys = ["allow"];
-    private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes", "captured_output_bytes"];
+    private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes", "captured_output_bytes", "memory_bytes", "wall_seconds"];
 
     private readonly HashSet<string> readPaths = new(StringComparer.Ordinal);
     private readonly HashSet<string> writePaths = new(StringComparer.Ordinal);
@@ -401,6 +408,8 @@ public sealed partial class ScriptsPolicy
         var openFiles = current.OpenFiles;
         var processCount = current.Processes;
         var capturedOutput = current.CapturedOutputBytes;
+        var memoryBytes = current.MemoryBytes;
+        var wallSeconds = current.WallSeconds;
         if (limits.TryGetProperty("cpu_seconds", out var cpu) && !TryReadPositive(cpu, "limits.cpu_seconds", out cpuSeconds, out reason))
         {
             return false;
@@ -423,6 +432,34 @@ public sealed partial class ScriptsPolicy
 
         if (limits.TryGetProperty("captured_output_bytes", out var captured) && !TryReadPositive(captured, "limits.captured_output_bytes", out capturedOutput, out reason))
         {
+            return false;
+        }
+
+        if (limits.TryGetProperty("memory_bytes", out var memory) && !TryReadPositive(memory, "limits.memory_bytes", out memoryBytes, out reason))
+        {
+            return false;
+        }
+
+        if (limits.TryGetProperty("wall_seconds", out var wall) && !TryReadPositive(wall, "limits.wall_seconds", out wallSeconds, out reason))
+        {
+            return false;
+        }
+
+        if (memoryBytes is > 0 and < 64 * 1024 * 1024)
+        {
+            reason = "`limits.memory_bytes` must be at least 67108864";
+            return false;
+        }
+
+        if (memoryBytes > (1L << 40))
+        {
+            reason = "`limits.memory_bytes` must not exceed 1099511627776";
+            return false;
+        }
+
+        if (wallSeconds > 86400)
+        {
+            reason = "`limits.wall_seconds` must not exceed 86400";
             return false;
         }
 
@@ -450,7 +487,7 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        Limits = new PolicyLimits(cpuSeconds, fileSize, openFiles, processCount, capturedOutput);
+        Limits = new PolicyLimits(cpuSeconds, fileSize, openFiles, processCount, capturedOutput, memoryBytes, wallSeconds);
         return true;
     }
 

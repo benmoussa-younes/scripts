@@ -168,6 +168,44 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Aggregate_limits_are_read_and_bounded()
+    {
+        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 67108864, "wall_seconds": 10 } }""");
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
+            Assert.Equal(67108864, policy.Limits.MemoryBytes);
+            Assert.Equal(10, policy.Limits.WallSeconds);
+        }
+        finally
+        {
+            DeletePolicy(valid);
+        }
+
+        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 33554432 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
+            Assert.Contains("67108864", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooSmall);
+        }
+
+        var tooLong = WritePolicy("""{ "schema_version": 1, "limits": { "wall_seconds": 86401 } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(tooLong, "/tmp", out _, out var reason));
+            Assert.Contains("86400", reason);
+        }
+        finally
+        {
+            DeletePolicy(tooLong);
+        }
+    }
+
+    [Fact]
     public void A_captured_output_limit_is_read_and_bounded()
     {
         var valid = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4096 } }""");

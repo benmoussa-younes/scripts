@@ -51,6 +51,11 @@ public static class ScriptsApplication
 
     private static int Dispatch(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count > 0 && arguments[0] == "--internal-cgroup-janitor")
+        {
+            return CgroupJanitor.Run(arguments);
+        }
+
         // The argument vector is decoded to UTF-16 by the runtime; a scripts option is always ASCII, so this is safe.
         var parseResult = CommandLineParser.Parse(arguments);
         if (parseResult is CommandLineRejected rejected)
@@ -684,12 +689,14 @@ public static class ScriptsApplication
         }
 
         using var auditScope = audit;
-        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        IDisposable? runCgroup = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
+        using var runCgroupScope = runCgroup;
         var result = RunOnLargeStack(() =>
         {
             var context = RuntimeContext.CreateForConsole(command.ScriptArguments);
@@ -762,12 +769,14 @@ public static class ScriptsApplication
         }
 
         using var auditScope = audit;
-        if (policy is not null && !Sandbox.Apply(policy, out var sandboxReason))
+        IDisposable? runCgroup = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup))
         {
             audit?.Record("sandbox", "refused", sandboxReason);
             return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: true, errorsJson: false);
         }
 
+        using var runCgroupScope = runCgroup;
         (ExecutionOutcome Outcome, CapturedOutput Captured) result;
         try
         {
