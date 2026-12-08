@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# repo — root, file access and the literal-program command helpers.
+
+public function root_from(script: path) -> path {
+    return script.parent().parent().parent().parent()
+}
+
+public function read_text(base: path, relative: string) -> string {
+    match filesystem.read_file(base / relative) {
+        ok(content) => {
+            return content
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+public function exists(base: path, relative: string) -> boolean {
+    match filesystem.get_path_status(base / relative) {
+        ok(_) => {
+            return true
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function tool_environment() -> map<string, string> {
+    let path_value = match environment.get_variable("PATH") {
+        ok(value) => value
+        error(_) => "/usr/local/bin:/usr/bin:/bin"
+    }
+    let home_value = match environment.get_variable("HOME") {
+        ok(value) => value
+        error(_) => "/tmp"
+    }
+    let temp_value = match environment.get_variable("TMPDIR") {
+        ok(value) => value
+        error(_) => "/tmp"
+    }
+    return {
+        "PATH": path_value,
+        "HOME": home_value,
+        "TMPDIR": temp_value,
+        "DOTNET_CLI_UI_LANGUAGE": "en",
+        "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
+        "DOTNET_NOLOGO": "1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    }
+}
+
+function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
+    match outcome {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return []
+            }
+            let detail = completed.standard_error.trim_whitespace()
+            if detail == "" {
+                let output = completed.standard_output.trim_whitespace()
+                if output == "" {
+                    return ["{label}: exit {completed.exit_code}"]
+                }
+                let lines = output.lines()
+                return ["{label}: exit {completed.exit_code}: {lines[lines.length() - 1]}"]
+            }
+            return ["{label}: exit {completed.exit_code}: {detail.lines()[0]}"]
+        }
+        error(failure) => {
+            return ["{label}: {failure.kind}: {failure.message}"]
+        }
+    }
+}
+
+public function mkdir(base: path, directory: string) -> boolean {
+    match process.run(process.request("mkdir", ["-p", directory]).with_working_directory(base)) {
+        ok(completed) => {
+            return completed.exit_code == 0
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function git(base: path, arguments: list<string>, overrides: map<string, string>) -> result<process_result, error> {
+    return process.run(process.request("git", arguments).with_working_directory(base).with_environment(overrides))
+}
+
+public function git_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, git(base, arguments, overrides))
+}
+
+public function dotnet_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("dotnet", arguments).with_working_directory(base).with_environment(overrides)))
+}
+
+public function shellcheck_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("shellcheck", arguments).with_working_directory(base).with_environment(overrides)))
+}
+
+public function reuse_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("reuse", arguments).with_working_directory(base).with_environment(overrides)))
+}
+
+public function aot_fast_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-tests.sh", ["--fast"]).with_working_directory(base).with_environment(overrides)))
+}
+
+public function aot_all_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-tests.sh", ["--all"]).with_working_directory(base).with_environment(overrides)))
+}
+
+public function bench_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("tools/scripts/binaries/bench", arguments).with_working_directory(base).with_environment(overrides)))
+}
+
+public function self_test_problems(base: path, label: string, binary: string, overrides: map<string, string>) -> list<string> {
+    return problems_from(label, process.run(
+        process.request("tools/scripts/binaries/aot-self-test.sh", [binary]).with_working_directory(base).with_environment(overrides)))
+}
+
+public function git_files(base: path) -> result<list<string>, string> {
+    match git(base, ["ls-files", "--cached", "--others", "--exclude-standard"], {}) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error("git ls-files exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+            }
+            return ok(completed.standard_output.lines())
+        }
+        error(failure) => {
+            return error("git ls-files: {failure.kind}: {failure.message}")
+        }
+    }
+}

@@ -41,6 +41,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Install the pinned scripts interpreter
+        run: |
+          curl -fsSLO https://github.com/benmoussa-younes/scripts/releases/download/v0.5.1/scripts_0.5.1_linux-x64.tar.gz
+          echo "75ce266909ab294860944398d313da55672736217b8376fab35bbcc85c7f3d67  scripts_0.5.1_linux-x64.tar.gz" | sha256sum -c -
+          tar -xzf scripts_0.5.1_linux-x64.tar.gz
+          sudo install -m 0755 scripts-0.5.1/scripts /usr/local/bin/scripts
+
       - name: Core dependency
         run: |
           pin="$(cat CORE_VERSION)"
@@ -57,8 +64,8 @@ jobs:
           pipx install reuse==5.0.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Gate (build, AOT app, helpers, packaging, shellcheck, AOT tests, licences)
-        run: bash tools/scripts/binaries/check-all.sh
+      - name: Gate (csharp-app mandatory checks)
+        run: tools/scripts/binaries/gate.scs all
 
       - name: Verify tag matches the version
         run: |

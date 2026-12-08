@@ -3,7 +3,7 @@
 #
 # Usage: aot-tests.sh [--all|--fast]
 #   --all  (default) Syntax, Checker, Cli, EndToEnd, Runtime, Corpus.
-#   --fast Syntax, Checker and Cli only: the worker gate (no app spawn).
+#   --fast Syntax, Checker and Cli only: the static gate (no app spawn).
 #
 # Every project is published with `dotnet publish -r linux-x64` (PublishAot is
 # set in tests/Directory.Build.props) and the produced executable is run

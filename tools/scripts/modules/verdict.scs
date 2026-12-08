@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# verdict — the one verdict line and its exit code.
+
+public function line(success: boolean, detail: string, log_path: string) -> string {
+    if success {
+        return "VERDICT: PASS"
+    }
+    return "VERDICT: FAIL {detail} (log: {log_path})"
+}
+
+public function code(success: boolean) -> integer {
+    if success {
+        return 0
+    }
+    return 1
+}

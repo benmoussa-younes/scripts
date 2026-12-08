@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-licence — `reuse lint` over the tracked tree.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    return repo.reuse_problems(base, "reuse", ["lint"], repo.tool_environment())
+}

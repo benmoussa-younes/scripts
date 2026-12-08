@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-sbom — the SPDX dependency document is current.
+
+import "./repo.scs" as repo
+import "./sbom.scs" as sbom
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    let manifest = repo.read_text(base, "packaging/DEPENDENCIES")
+    let rendered = match sbom.render(manifest) {
+        ok(text) => text
+        error(reason) => {
+            return ["sbom: {reason}"]
+        }
+    }
+    let current = repo.read_text(base, "packaging/scripts-dependencies.spdx")
+    if current != rendered {
+        return ["sbom: packaging/scripts-dependencies.spdx is stale; run scripts run tools/sbom.scs"]
+    }
+    return []
+}

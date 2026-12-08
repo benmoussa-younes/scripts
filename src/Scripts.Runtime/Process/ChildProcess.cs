@@ -109,7 +109,8 @@ internal sealed class ChildProcess : IDisposable
 
             pumpsCompleted.Set();
             TryRelease();
-        }) { IsBackground = true, Name = "scripts-pumps-completed" }.Start();
+        })
+        { IsBackground = true, Name = "scripts-pumps-completed" }.Start();
     }
 
     /// <summary>
@@ -164,7 +165,8 @@ internal sealed class ChildProcess : IDisposable
             }
 
             CloseStandardInput();
-        }) { IsBackground = true, Name = "scripts-stdin-writer" }.Start();
+        })
+        { IsBackground = true, Name = "scripts-stdin-writer" }.Start();
 
     /// <summary>
     /// Waits for the child and for EOF on both captured streams, under the same deadline (DESIGN §6): the captured

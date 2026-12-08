@@ -22,7 +22,8 @@ public sealed class ParallelEndToEndTests
 
     [Fact]
     public void Exec_all_abort_kills_in_flight_children_and_leaves_no_orphan()
-    {        var directory = ScriptsProcess.NewTemporaryDirectory();
+    {
+        var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
             var marker = $"scripts-parallel-{Guid.NewGuid():N}";

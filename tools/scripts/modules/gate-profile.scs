@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-profile — profiling is advisory: a capture needs an operator and a host.
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    io.write_standard_output_line("profile: advisory; no capture configured")
+    return []
+}

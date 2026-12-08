@@ -43,7 +43,6 @@ or the standard-library catalogue.
 - v0.5.1: the same verification → OK; tag `v0.5.1`, built from `f315681`; the
   `.deb` depends on `libsodium23` and `libssl3t64`; two same-toolchain builds
   are byte-identical.
-- v0.6.0: `tools/scripts/binaries/gate` → `check-all: PASS (7/7)`,
-  `VERDICT: PASS`; the `.deb` depends on `libsodium23` and `libssl3 |
-  libssl3t64`, installs and runs on bookworm and trixie; the owner moves the
-  `v0.6.0` tag after the final review.
+- v0.6.0: `tools/scripts/binaries/gate.scs all` → `VERDICT: PASS`; the `.deb`
+  depends on `libsodium23` and `libssl3 | libssl3t64`, installs and runs on
+  bookworm and trixie; the owner signs the release tag after the final review.

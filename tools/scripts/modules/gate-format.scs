@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-format — `dotnet format --verify-no-changes`.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    return repo.dotnet_problems(
+        base,
+        "format",
+        ["format", "Scripts.slnx", "--verify-no-changes", "--no-restore", "--verbosity", "quiet"],
+        repo.tool_environment())
+}

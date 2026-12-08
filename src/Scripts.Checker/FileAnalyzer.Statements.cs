@@ -471,7 +471,7 @@ internal sealed partial class FileAnalyzer
         var actualType = TypeOf(returnStatement.Value, expectedType);
         if (TypeRelations.IsUnit(actualType))
         {
-        Report(ErrorCodes.Type0034, returnStatement.Value.Span, ("context", ""));
+            Report(ErrorCodes.Type0034, returnStatement.Value.Span, ("context", ""));
         }
         else if (!TypeRelations.IsCompatible(expectedType, actualType))
         {
@@ -496,7 +496,7 @@ internal sealed partial class FileAnalyzer
         }
         else if (TypeRelations.IsUnit(actualType))
         {
-        Report(ErrorCodes.Type0034, returnStatement.Value.Span, ("context", ""));
+            Report(ErrorCodes.Type0034, returnStatement.Value.Span, ("context", ""));
         }
     }
 

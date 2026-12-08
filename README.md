@@ -189,17 +189,19 @@ then build and gate:
 ```sh
 git clone --branch "$(cat CORE_VERSION)" --depth 1 \
   https://github.com/benmoussa-younes/core.git build-dependencies/core
-dotnet build Scripts.slnx -c Release
-bash tools/scripts/binaries/gate
+tools/scripts/binaries/gate.scs all
 ```
 
 Tests run only as Native AOT executables, published by
-`tools/scripts/binaries/aot-tests.sh`; there is no `dotnet test` path. The gate
-runs `check-all` with the build (7 steps: build, AOT app, helpers, packaging
-metadata, shellcheck, AOT tests, licences); `check-all --no-build` runs the 6
-remaining steps (the AOT publishes still compile). It prints one `VERDICT` line
-and does not change tracked files. `gate-static` is the lighter gate. `reuse`
-5.0.2 is needed for the licence step, and `shellcheck` for the shell step.
+`tools/scripts/binaries/aot-tests.sh`; there is no `dotnet test` path. The
+gate is `.scs` and runs the `csharp-app` mandatory checks: tree, secrets, build,
+format, analyzers, unit tests, integration tests, AOT publish and self-test,
+packaging, SBOM, Core pin, reuse, shellcheck and self. `gate.scs static` is the
+fast subset and `gate.scs bench` is the mandatory interpreter benchmark. It
+prints one `VERDICT` line and does not change tracked files. `reuse` 5.0.2 is
+needed for the licence step, and `shellcheck` for the shell step; the gate
+itself runs on a released `scripts` binary, so CI installs the pinned `v0.5.1`
+asset with its SHA-256.
 
 `reuse lint` scans the whole tree; the undecodable-name fixture used by the
 filesystem corpus is generated at test time.

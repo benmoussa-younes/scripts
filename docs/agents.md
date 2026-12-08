@@ -99,7 +99,7 @@ human warning block while the JSON documents keep it. `--errors-json --compact`
 keeps only `code`, `severity`, `message`, `file`, `line`, `column` and
 `suggestion` per diagnostic; the full document stays the default.
 
-For performance regressions, run `tools/scripts/binaries/gate --bench`
+For performance regressions, run `tools/scripts/binaries/gate.scs bench`
 (baseline `dd2a56f`, eleven workloads, 5% tolerance).
 
 ## Current limits

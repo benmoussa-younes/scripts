@@ -103,6 +103,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `http` namespace is reserved.
 - The HTTP client is HTTPS-only; there is no proxy, HTTP/2 or `CONNECT`
   tunnel.
+- The gate is `tools/scripts/binaries/gate.scs`, the only entry point, with the
+  `csharp-app` profile: tree, secrets, build, format, analyzers, unit and
+  integration tests, AOT publish/self-test, packaging, SBOM, Core pin, reuse,
+  shellcheck and self. The shell `gate`, `gate-static` and `check-all.sh` entry
+  points are removed; CI installs the pinned `v0.5.1` interpreter with its
+  SHA-256 and runs `gate.scs all`. `gate.scs bench` is the mandatory release
+  benchmark.
 - Policy child launches use the util-linux `unshare` helper to create the
   per-child user + PID namespace. A host without it fails a policy launch
   closed; the `.deb` depends on `util-linux`.

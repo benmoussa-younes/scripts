@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-tests — the fast Native AOT suites (Syntax, Checker, Cli).
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    return repo.aot_fast_problems(base, "tests", repo.tool_environment())
+}

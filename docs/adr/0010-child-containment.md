@@ -76,7 +76,7 @@ descriptor passing, no broker proxy and no second copy of the output.
 Under `--json-out`, `run_inherit` pumps the same captured pipes; the namespace
 still dies with the direct child. A `run_script` child is PID 2 of the parent
 namespace and starts its own broker thread before applying its own policy; its
-children get a nested namespace. The 290-test EndToEnd suite and the nested
+children get a nested namespace. The 292-test EndToEnd suite and the nested
 `run_script` probe cover both.
 
 ### D6. The deployment requires `util-linux`
