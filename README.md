@@ -45,8 +45,10 @@ Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
 Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian
 `libsodium23`); the .NET cryptography uses the system OpenSSL
 (`libcrypto.so.3`; Debian bookworm `libssl3`, trixie `libssl3t64`); no .NET
-runtime is needed at run time. Building from source needs the .NET SDK
-10.0.404 (see `global.json`), clang and zlib1g-dev.
+runtime is needed at run time. Policy child launches also require `util-linux`
+(`unshare`) and unprivileged user namespaces; a host without them fails a
+policy launch closed. Building from source needs the .NET SDK 10.0.404 (see
+`global.json`), clang and zlib1g-dev.
 
 ## Install
 

@@ -11,7 +11,7 @@ or the standard-library catalogue.
 | v0.3.3 | the 0.3 language and library baseline | 1 | n/a | Linux x86-64, glibc 2.34 |
 | v0.4.0 | capability profiles, effect manifests, compact `describe`, brief diagnostics, records/enums/destructuring, `bytes` | 1 | 1 | Linux x86-64, glibc 2.34 |
 | v0.5.1 | `crypto` + `secret`, `cli`, `temporary_directory`, compact errors, dependency SBOM | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3t64` |
-| v0.6.0 | `http` (HTTPS with a TLS 1.2 floor, 1.3 opt-in) + the `network` policy object, offline CRLs, cookie jar, automatic decompression; the process restriction (breaking) and `process.run_script`; `option<T>` / `or exit`; root-relative imports (breaking) | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3` or `libssl3t64` |
+| v0.6.0 | `http` (HTTPS with a TLS 1.2 floor, 1.3 opt-in) + the `network` policy object, offline CRLs, cookie jar, automatic decompression; the process restriction (breaking), `process.run_script` and per-child PID namespaces; `option<T>` / `or exit`; root-relative imports (breaking) | 1 | 1 | Linux x86-64, glibc 2.34, `libsodium23`, `libssl3` or `libssl3t64`, `util-linux` |
 
 ## Source compatibility
 

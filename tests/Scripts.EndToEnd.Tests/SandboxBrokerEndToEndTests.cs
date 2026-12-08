@@ -36,6 +36,9 @@ int main(int argc, char **argv)
         {
             _exit(4);
         }
+        close(0);
+        close(1);
+        close(2);
         signal(SIGTERM, SIG_IGN);
         signal(SIGINT, SIG_IGN);
         signal(SIGHUP, SIG_IGN);
