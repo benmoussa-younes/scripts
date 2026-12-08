@@ -52,6 +52,17 @@ public function tool_environment() -> map<string, string> {
     }
 }
 
+function failure_hint(output: string) -> string {
+    let mutable hint = ""
+    for line in output.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed.contains("failed ") or trimmed.contains("FAIL") or trimmed.contains("Assert.") or trimmed.contains("error[") {
+            hint = trimmed
+        }
+    }
+    return hint
+}
+
 function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
     match outcome {
         ok(completed) => {
@@ -64,8 +75,16 @@ function problems_from(label: string, outcome: result<process_result, error>) ->
                 if output == "" {
                     return ["{label}: exit {completed.exit_code}"]
                 }
+                let hint = failure_hint(output)
+                if hint != "" {
+                    return ["{label}: exit {completed.exit_code}: {hint}"]
+                }
                 let lines = output.lines()
                 return ["{label}: exit {completed.exit_code}: {lines[lines.length() - 1]}"]
+            }
+            let hint = failure_hint(detail)
+            if hint != "" {
+                return ["{label}: exit {completed.exit_code}: {hint}"]
             }
             return ["{label}: exit {completed.exit_code}: {detail.lines()[0]}"]
         }
