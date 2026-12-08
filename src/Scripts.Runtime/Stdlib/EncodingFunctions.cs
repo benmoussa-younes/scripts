@@ -5,7 +5,8 @@ namespace Scripts.Runtime;
 
 /// <summary>
 /// Intrinsic namespace `encoding` (DESIGN §1.5): base64, hexadecimal and RFC 3986 percent encodings. A string is UTF-8
-/// text and bytes are never values, so an encode takes the UTF-8 bytes and a decode returns a string only for strict UTF-8.
+/// text; a `bytes` value is a separate byte sequence, so an encode takes the UTF-8 bytes and a decode returns a string
+/// only for strict UTF-8.
 /// </summary>
 internal static class EncodingFunctions
 {

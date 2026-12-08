@@ -1498,7 +1498,7 @@ public static class StdlibCatalogData
             "computes the SHA-256 digest of the file's **bytes**, streamed (no size cap, no UTF-8 decoding), and returns it as **lowercase hexadecimal** (64 characters)",
             ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["filesystem_read"], false, false, false, false,
             "computes the SHA-256 of the bytes of {file_path}",
-            "computes the SHA-256 digest of the file's **bytes**, streamed (no size cap, no UTF-8 decoding), and returns it as **lowercase hexadecimal** (64 characters). This is the only in-language content identity: a `string` is UTF-8 text and bytes are never values, so a file that is not text is compared by digest, not by reading it. Links followed; a directory → `is_a_directory`; a non-regular file (FIFO, device, socket) → `other`; an empty path → `not_found`. Two files are byte-identical iff their digests are equal."),
+            "computes the SHA-256 digest of the file's **bytes**, streamed (no size cap, no UTF-8 decoding), and returns it as **lowercase hexadecimal** (64 characters). This is the stable content identity of a file: `filesystem.read_bytes` returns the bytes, but the digest is bounded, streamed and comparable across runs, so a file that is not text can be compared without loading it. Links followed; a directory → `is_a_directory`; a non-regular file (FIFO, device, socket) → `other`; an empty path → `not_found`. Two files are byte-identical iff their digests are equal."),
         new(
             "filesystem.walk_directory", StdlibKind.ModuleFunction, null, "filesystem", "walk_directory",
             [new("root_path", "path")], "result<walk_report, error>", "filesystem.walk_directory(root_path: path) -> result<walk_report, error>", "let root_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nfilesystem.write_file_overwrite(\"\", root_directory / \"b.txt\")?\nfilesystem.make_directory(root_directory / \"a\")?\nlet report = filesystem.walk_directory(root_directory)?\nfor entry in report.entries {\n    io.write_standard_output_line(\"{entry.path.base_name()} {entry.kind}\")\n}\nio.write_standard_output_line(\"skipped {report.skipped_paths.length()}\")\nfilesystem.remove_directory_tree(root_directory)?", "a directory\nb.txt file\nskipped 0",
@@ -1652,7 +1652,7 @@ public static class StdlibCatalogData
             "encodes the UTF-8 bytes of `text` as **standard base64** (alphabet `A-Z a-z 0-9 + /`, `=` padding)",
             [], ["none"], false, false, false, true,
             "encodes {text} as standard base64",
-            "encodes the UTF-8 bytes of `text` as **standard base64** (alphabet `A-Z a-z 0-9 + /`, `=` padding); the result is a multiple of 4 characters padded with `=`, and an empty text gives the empty string. This is a text encoding: bytes are never values."),
+            "encodes the UTF-8 bytes of `text` as **standard base64** (alphabet `A-Z a-z 0-9 + /`, `=` padding); the result is a multiple of 4 characters padded with `=`, and an empty text gives the empty string. This is a text encoding: a `bytes` value is a separate byte sequence and is not implicitly converted."),
         new(
             "encoding.base64_decode", StdlibKind.ModuleFunction, null, "encoding", "base64_decode",
             [new("text", "string")], "result<string, error>", "encoding.base64_decode(text: string) -> result<string, error>", "io.write_standard_output_line(encoding.base64_decode(\"aGVsbG8=\")?)", "hello",
@@ -1666,7 +1666,7 @@ public static class StdlibCatalogData
             "encodes the UTF-8 bytes of `text` as **lowercase hexadecimal** (two digits per byte)",
             [], ["none"], false, false, false, true,
             "encodes {text} as lowercase hexadecimal",
-            "encodes the UTF-8 bytes of `text` as **lowercase hexadecimal** (two digits per byte); an empty text gives the empty string. This is a text encoding: bytes are never values."),
+            "encodes the UTF-8 bytes of `text` as **lowercase hexadecimal** (two digits per byte); an empty text gives the empty string. This is a text encoding: a `bytes` value is a separate byte sequence and is not implicitly converted."),
         new(
             "encoding.hex_decode", StdlibKind.ModuleFunction, null, "encoding", "hex_decode",
             [new("text", "string")], "result<string, error>", "encoding.hex_decode(text: string) -> result<string, error>", "io.write_standard_output_line(encoding.hex_decode(\"41\")?)", "A",
