@@ -111,15 +111,21 @@ public sealed class PolicyEndToEndTests
             var policy = WritePolicy(workspace, execute: tool);
             var ready = Path.Combine(workspace, "out", "ready");
             var replaced = Path.Combine(workspace, "out", "replaced");
+            var replacement = new[] { "/usr/bin/printf", "/usr/bin/yes", "/usr/bin/true" }
+                .First(candidate => !File.ReadAllBytes(tool).SequenceEqual(File.ReadAllBytes(candidate)));
             var script = Write(workspace, "toctou.scs", $$"""
                 filesystem.write_file_overwrite("", p"{{ready}}")?
                 let mutable waited = 0
-                while waited < 200 {
+                while waited < 2400 {
                     if filesystem.path_exists(p"{{replaced}}") {
                         break
                     }
                     time.sleep_milliseconds(25)?
                     waited += 1
+                }
+                if not filesystem.path_exists(p"{{replaced}}") {
+                    io.write_standard_output_line("not-replaced")
+                    process.exit_with_code(9)
                 }
                 match process.run(process.request("{{tool}}", ["replaced-content"])) {
                     ok(outcome) => io.write_standard_output_line("ran:{outcome.standard_output}")
@@ -131,7 +137,7 @@ public sealed class PolicyEndToEndTests
             Assert.True(WaitUntil(() => File.Exists(ready), TimeSpan.FromSeconds(10)), "the script never reached the launch point");
 
             var staging = tool + ".new";
-            File.Copy("/usr/bin/printf", staging);
+            File.Copy(replacement, staging);
             File.Move(staging, tool, overwrite: true);
             File.WriteAllText(replaced, string.Empty);
 
