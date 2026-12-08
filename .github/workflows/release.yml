@@ -43,6 +43,9 @@ jobs:
 
       - name: Install the pinned scripts interpreter
         run: |
+          bootstrap="${RUNNER_TEMP}/scripts-bootstrap"
+          mkdir -p "${bootstrap}"
+          cd "${bootstrap}"
           curl -fsSLO https://github.com/benmoussa-younes/scripts/releases/download/v0.5.1/scripts_0.5.1_linux-x64.tar.gz
           echo "75ce266909ab294860944398d313da55672736217b8376fab35bbcc85c7f3d67  scripts_0.5.1_linux-x64.tar.gz" | sha256sum -c -
           tar -xzf scripts_0.5.1_linux-x64.tar.gz
