@@ -15,6 +15,7 @@ internal sealed class ChildProcess : IDisposable
     private readonly Stream? standardError;
     private readonly ManualResetEventSlim exited = new(false);
     private readonly ManualResetEventSlim pumpsCompleted = new(false);
+    private readonly object exitGate = new();
     private readonly List<OutputPump> pumps = [];
     private OutputPump? standardOutputPump;
     private readonly object disposalGate = new();
@@ -240,7 +241,20 @@ internal sealed class ChildProcess : IDisposable
     /// Sends SIGTERM to the child or to the descendants that outlived it; returns 0 when nothing remains or the errno
     /// of the underlying call. The direct child having exited does not mean the subtree is gone (audit F4).
     /// </summary>
-    public int RequestTermination() => HasRemainingTree() ? SignalTermination(Libc.SignalTerminate) : 0;
+    public int RequestTermination()
+    {
+        lock (exitGate)
+        {
+            // A finished handle is a no-op: reaping has released the pid, and killpg on a reused group could
+            // signal an unrelated process. A live child or a zombie still reserves its pid/group id.
+            if (exited.IsSet)
+            {
+                return 0;
+            }
+
+            return HasRemainingTree() ? SignalTerminationCore(Libc.SignalTerminate) : 0;
+        }
+    }
 
     /// <summary>SIGTERM to the subtree, then SIGKILL after the grace period if anything still belongs to it.</summary>
     public void Terminate()
@@ -250,7 +264,7 @@ internal sealed class ChildProcess : IDisposable
             return;
         }
 
-        SignalTermination(Libc.SignalTerminate);
+        SignalTerminationTree(Libc.SignalTerminate);
         var deadline = DateTime.UtcNow + ProcessTimings.KillGracePeriod;
         while (DateTime.UtcNow < deadline && HasRemainingTree())
         {
@@ -268,6 +282,33 @@ internal sealed class ChildProcess : IDisposable
     /// walk and the direct child are used. The own group of scripts is never targeted.
     /// </summary>
     public int SignalTermination(int signalNumber)
+    {
+        lock (exitGate)
+        {
+            // The waiter never reaps outside this gate, so the child is either still live or a zombie whose pid and
+            // process-group id cannot be reused while this decision runs. A finished handle is a no-op.
+            if (exited.IsSet)
+            {
+                return 0;
+            }
+
+            return SignalTerminationCore(signalNumber);
+        }
+    }
+
+    /// <summary>
+    /// Signals the subtree even when the direct child has exited: a timeout or shutdown still owns the
+    /// descendants left in its process group. The waiter never reaps outside the same gate.
+    /// </summary>
+    private int SignalTerminationTree(int signalNumber)
+    {
+        lock (exitGate)
+        {
+            return SignalTerminationCore(signalNumber);
+        }
+    }
+
+    private int SignalTerminationCore(int signalNumber)
     {
         // Walk first, while the parent chain is still intact: a descendant that called setsid has left the group
         // but is still reachable through /proc (DESIGN §6). The group signal then covers the members that have
@@ -301,7 +342,7 @@ internal sealed class ChildProcess : IDisposable
     {
         if (HasRemainingTree())
         {
-            SignalTermination(Libc.SignalKill);
+            SignalTerminationTree(Libc.SignalKill);
         }
     }
 
@@ -428,18 +469,29 @@ internal sealed class ChildProcess : IDisposable
 
     private void WaitForExit()
     {
-        var errno = PosixSpawn.TryWait(ProcessIdentifier, out var code);
-        if (errno == 0)
+        // waitid(WNOWAIT) blocks without reaping; the pid and process-group id stay reserved until the exit gate
+        // below reaps the zombie. A terminate signal that wins the gate therefore cannot hit a reused group.
+        var errno = PosixSpawn.WaitForExitState(ProcessIdentifier);
+        lock (exitGate)
         {
-            exitCode = code;
-        }
-        else
-        {
-            waitError = errno;
+            if (errno == 0)
+            {
+                errno = PosixSpawn.ReapExited(ProcessIdentifier, out var code);
+                if (errno == 0)
+                {
+                    exitCode = code;
+                }
+            }
+
+            if (errno != 0)
+            {
+                waitError = errno;
+            }
+
+            exited.Set();
         }
 
         table.Unregister(this);
-        exited.Set();
         TryRelease();
     }
 

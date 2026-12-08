@@ -39,10 +39,19 @@ internal sealed class SpawnedChild(int processIdentifier, StreamWriter? standard
 /// exit status (P8d). The child is placed in its own group by <c>POSIX_SPAWN_SETPGROUP</c> before <c>exec</c>, so
 /// <c>killpg</c> reaches the whole subtree atomically (the parent-side <c>setpgid</c> raced the child's exec).
 /// </summary>
-internal static unsafe class PosixSpawn
+internal static unsafe partial class PosixSpawn
 {
     /// <summary>The lowest descriptor a child end is moved to, so a file action never clobbers another action's fd.</summary>
     private const int MinimumChildDescriptor = 10;
+
+    private const int WaitIdentifierProcess = 1;
+    private const int WaitExited = 4;
+    private const int WaitNoWait = 0x01000000;
+
+    [StructLayout(LayoutKind.Sequential, Size = 128)]
+    private struct ProcessState
+    {
+    }
 
     /// <summary>
     /// Starts the child. Returns 0 on success (with <paramref name="child"/> owning the parent ends) or the errno of
@@ -356,6 +365,57 @@ internal static unsafe class PosixSpawn
             return errno;
         }
     }
+
+    /// <summary>
+    /// Blocks until <paramref name="processIdentifier"/> exits without reaping it. The child stays a zombie, so its
+    /// pid and process-group id cannot be reused while a signal path is deciding what to signal. The caller then
+    /// takes the exit lock, calls <see cref="ReapExited"/> and publishes the exit.
+    /// </summary>
+    public static int WaitForExitState(int processIdentifier)
+    {
+        while (true)
+        {
+            var result = WaitForProcessState(WaitIdentifierProcess, processIdentifier, out _, WaitExited | WaitNoWait);
+            if (result == 0)
+            {
+                return 0;
+            }
+
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == Errno.Interrupted)
+            {
+                continue;
+            }
+
+            return errno;
+        }
+    }
+
+    /// <summary>Reaps a child already reported by <see cref="WaitForExitState"/>; the zombie makes this non-blocking.</summary>
+    public static int ReapExited(int processIdentifier, out int exitCode)
+    {
+        exitCode = -1;
+        while (true)
+        {
+            var result = Libc.WaitForProcess(processIdentifier, out var status, 0);
+            if (result == processIdentifier)
+            {
+                exitCode = DecodeWaitStatus(status);
+                return 0;
+            }
+
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == Errno.Interrupted)
+            {
+                continue;
+            }
+
+            return errno;
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "waitid", SetLastError = true)]
+    private static partial int WaitForProcessState(int identifierType, int identifier, out ProcessState state, int options);
 
     /// <summary>waitpid status: WIFEXITED → the exit code; WIFSIGNALED → 128 + the signal (bash convention).</summary>
     internal static int DecodeWaitStatus(int status)
