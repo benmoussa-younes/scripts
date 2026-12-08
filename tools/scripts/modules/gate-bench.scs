@@ -5,7 +5,7 @@
 import "./repo.scs" as repo
 
 public function check(base: path, options: map<string, string>) -> list<string> {
-    let mutable arguments = ["tools/scripts/binaries/bench"]
+    let mutable arguments: list<string> = []
     if options["no_build"] == "1" {
         arguments.append("--no-build")
     }
