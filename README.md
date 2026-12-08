@@ -195,10 +195,12 @@ tools/scripts/binaries/gate.scs all
 Tests run only as Native AOT executables, published by
 `tools/scripts/binaries/aot-tests.sh`; there is no `dotnet test` path. The
 gate is `.scs` and runs the `csharp-app` mandatory checks: tree, secrets, build,
-format, analyzers, unit tests, integration tests, AOT publish and self-test,
-packaging, SBOM, Core pin, reuse, shellcheck and self. `gate.scs static` is the
-fast subset and `gate.scs bench` is the mandatory interpreter benchmark. It
-prints one `VERDICT` line and does not change tracked files. `reuse` 5.0.2 is
+format, analyzers, unit tests, integration tests, helpers, AOT publish and
+self-test, packaging, SBOM, Core pin, reuse, shellcheck, bench and self.
+`gate.scs static` is the fast subset; `gate.scs --list` prints the contract and
+`gate.scs <check>` runs one check. `all` and `self` skip `bench` unless
+`--bench`; `gate.scs bench` is the mandatory interpreter benchmark. It prints
+one `VERDICT` line and does not change tracked files. `reuse` 5.0.2 is
 needed for the licence step, and `shellcheck` for the shell step; the gate
 itself runs on a released `scripts` binary, so CI installs the pinned `v0.5.1`
 asset with its SHA-256.

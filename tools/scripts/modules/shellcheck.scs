@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck — the shell linter shared by the shellcheck route.
+
+import "./repo.scs" as repo
+
+public function shellcheck_problems(
+    base: path,
+    label: string,
+    arguments: list<string>,
+    overrides: map<string, string>) -> list<string> {
+    return repo.problems_from(label, process.run(
+        process.request("shellcheck", arguments).with_working_directory(base).with_environment(overrides)))
+}

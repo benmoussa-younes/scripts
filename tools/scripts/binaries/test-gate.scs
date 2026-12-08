@@ -1,0 +1,100 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# test-gate — parser smoke test for tools/scripts/binaries/gate.scs.
+#
+# Run from anywhere: scripts run tools/scripts/binaries/test-gate.scs
+# It runs only the guard, --list/--help and the cheap tree route; it never runs
+# the full gate.
+
+import "../modules/contract.scs" as contract
+import "../modules/repo.scs" as repo
+
+let root = repo.root_from(process.script_path())
+
+function run_gate(base: path, arguments: list<string>) -> process_result {
+    match process.run(
+        process.request("tools/scripts/binaries/gate.scs", arguments).with_working_directory(base).with_timeout(65000)) {
+        ok(completed) => {
+            return completed
+        }
+        error(failure) => {
+            io.write_standard_error_line("test-gate: cannot run the gate: {failure.kind}: {failure.message}")
+            process.exit_with_code(1)
+        }
+    }
+}
+
+function expect(label: string, condition: boolean, detail: string) -> boolean {
+    if condition {
+        io.write_standard_output_line("ok   {label}")
+        return true
+    }
+    io.write_standard_error_line("FAIL {label}: {detail}")
+    return false
+}
+
+let mutable success = true
+let help = run_gate(root, ["--help"])
+if not expect("--help exits 0", help.exit_code == 0, "exit {help.exit_code}") {
+    success = false
+}
+if not expect("--help names the usage", (help.standard_output + help.standard_error).contains("usage: gate.scs"), "no usage line") {
+    success = false
+}
+
+let list = run_gate(root, ["--list"])
+let expected_list = contract.mandatory().join(" ")
+if not expect("--list exits 0", list.exit_code == 0, "exit {list.exit_code}") {
+    success = false
+}
+if not expect("--list prints the contract", list.standard_output.trim_whitespace() == expected_list, list.standard_output.trim_whitespace()) {
+    success = false
+}
+if not expect("--list includes bench", list.standard_output.split(" ").contains("bench"), "bench absent") {
+    success = false
+}
+
+let unknown_option = run_gate(root, ["--bogus"])
+let unknown_text = unknown_option.standard_output + unknown_option.standard_error
+if not expect("unknown option exits 2", unknown_option.exit_code == 2, "exit {unknown_option.exit_code}") {
+    success = false
+}
+if not expect("unknown option is quoted", unknown_text.contains("\"--bogus\""), unknown_text.trim_whitespace()) {
+    success = false
+}
+
+let unknown_command = run_gate(root, ["nope"])
+if not expect("unknown subcommand exits 2", unknown_command.exit_code == 2, "exit {unknown_command.exit_code}") {
+    success = false
+}
+
+let two_commands = run_gate(root, ["tree", "tests"])
+if not expect("two subcommands exit 2", two_commands.exit_code == 2, "exit {two_commands.exit_code}") {
+    success = false
+}
+
+let missing_log = run_gate(root, ["--log"])
+if not expect("--log without a path exits 2", missing_log.exit_code == 2, "exit {missing_log.exit_code}") {
+    success = false
+}
+
+let log_directory = filesystem.make_temporary_directory("scripts-gate-test-")?
+let log_path = log_directory / "gate.log"
+let tree = run_gate(root, ["tree", "--log", log_path.to_string()])
+if not expect("one check runs alone", tree.exit_code == 0, "exit {tree.exit_code}: {(tree.standard_output + tree.standard_error).trim_whitespace()}") {
+    success = false
+}
+match filesystem.remove_directory_tree(log_directory) {
+    ok(_) => {
+    }
+    error(_) => {
+    }
+}
+
+if success {
+    io.write_standard_output_line("VERDICT: PASS")
+    process.exit_with_code(0)
+}
+io.write_standard_output_line("VERDICT: FAIL")
+process.exit_with_code(1)

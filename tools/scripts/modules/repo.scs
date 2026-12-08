@@ -52,7 +52,7 @@ public function tool_environment() -> map<string, string> {
     }
 }
 
-function tail(output: string, count: integer) -> string {
+public function tail(output: string, count: integer) -> string {
     let lines = output.lines()
     let mutable start = lines.length() - count
     if start < 0 {
@@ -67,7 +67,7 @@ function tail(output: string, count: integer) -> string {
     return selected.join("\n")
 }
 
-function failure_hint(output: string) -> string {
+public function failure_hint(output: string) -> string {
     let mutable test_line = ""
     let mutable hint = ""
     for line in output.lines() {
@@ -84,7 +84,7 @@ function failure_hint(output: string) -> string {
     return tail(output, 12)
 }
 
-function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
+public function problems_from(label: string, outcome: result<process_result, error>) -> list<string> {
     match outcome {
         ok(completed) => {
             if completed.exit_code == 0 {
@@ -134,39 +134,25 @@ public function git_problems(base: path, label: string, arguments: list<string>,
     return problems_from(label, git(base, arguments, overrides))
 }
 
-public function dotnet_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("dotnet", arguments).with_working_directory(base).with_environment(overrides)))
+public function log_path(root: path, override: string) -> path {
+    let trimmed = override.trim_whitespace()
+    if trimmed != "" {
+        return trimmed.to_path()
+    }
+    let requested = match environment.get_variable("TMPDIR") {
+        ok(value) => value
+        error(_) => "/tmp"
+    }
+    let mutable temp = requested
+    if temp.trim_whitespace() == "" {
+        temp = "/tmp"
+    }
+    return temp.to_path() / "opencode" / root.base_name() / "logs" / "gate.log"
 }
 
-public function shellcheck_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
+public function script_helpers_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
     return problems_from(label, process.run(
-        process.request("shellcheck", arguments).with_working_directory(base).with_environment(overrides)))
-}
-
-public function reuse_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("reuse", arguments).with_working_directory(base).with_environment(overrides)))
-}
-
-public function aot_fast_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/aot-tests.sh", ["--fast"]).with_working_directory(base).with_environment(overrides)))
-}
-
-public function aot_all_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/aot-tests.sh", ["--all"]).with_working_directory(base).with_environment(overrides)))
-}
-
-public function bench_problems(base: path, label: string, arguments: list<string>, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/bench", arguments).with_working_directory(base).with_environment(overrides)))
-}
-
-public function self_test_problems(base: path, label: string, binary: string, overrides: map<string, string>) -> list<string> {
-    return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/aot-self-test.sh", [binary]).with_working_directory(base).with_environment(overrides)))
+        process.request("tools/scripts/binaries/script-helpers.sh", []).with_working_directory(base).with_environment(overrides)))
 }
 
 public function git_files(base: path) -> result<list<string>, string> {

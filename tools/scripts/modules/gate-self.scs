@@ -5,18 +5,34 @@
 import "./repo.scs" as repo
 import "./contract.scs" as contract
 
-public function check(
-    base: path,
-    options: map<string, string>,
-    expected: list<string>,
-    executed: list<string>,
-    require_all: boolean) -> list<string> {
+public function check(base: path, expected: list<string>, executed: list<string>) -> list<string> {
     let mutable problems: list<string> = []
-    let profile_name = contract.profile(base)
-    if profile_name != "csharp-app" {
-        problems.append("AGENTS.md does not declare `Profile: csharp-app`")
+    let agents = repo.read_text(base, "AGENTS.md")
+    let mutable profile_ok = false
+    let mutable bench_ok = false
+    for line in agents.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed.starts_with("Gate profile:") {
+            let value = trimmed.strip_prefix("Gate profile:").trim_whitespace()
+            let parts = value.split("+")
+            if parts.length() > 0 and parts[0].trim_whitespace() == contract.profile() {
+                profile_ok = true
+            }
+            for part in parts {
+                if part.trim_whitespace() == "bench" {
+                    bench_ok = true
+                }
+            }
+        }
     }
-    for name in expected {
+    if not profile_ok {
+        problems.append("AGENTS.md does not declare `Gate profile: {contract.profile()} + bench`")
+    }
+    if not bench_ok {
+        problems.append("AGENTS.md does not declare the mandatory `bench`")
+    }
+
+    for name in contract.mandatory() {
         let route = contract.route(name)
         if route == "" {
             problems.append("no route for `{name}`")
@@ -24,12 +40,40 @@ public function check(
             problems.append("missing route file `{route}` for `{name}`")
         }
     }
-    if require_all {
-        for name in expected {
-            if not executed.contains(name) {
-                problems.append("mandatory check `{name}` did not run")
-            }
+
+    let mandatory = contract.mandatory()
+    let mutable seen: list<string> = []
+    let mutable duplicated: list<string> = []
+    for name in executed {
+        if seen.contains(name) {
+            duplicated.append(name)
+        } else {
+            seen.append(name)
         }
+    }
+    let mutable absent: list<string> = []
+    for name in expected {
+        if not seen.contains(name) {
+            absent.append(name)
+        }
+    }
+    let mutable unknown: list<string> = []
+    for name in seen {
+        if not mandatory.contains(name) {
+            unknown.append(name)
+        }
+    }
+    if absent.length() > 0 {
+        problems.append("checks did not run: {absent.join(", ")}")
+    }
+    if unknown.length() > 0 {
+        problems.append("checks outside the contract: {unknown.join(", ")}")
+    }
+    if duplicated.length() > 0 {
+        problems.append("duplicate check verdicts: {duplicated.join(", ")}")
+    }
+    if seen.length() != expected.length() {
+        problems.append("executed count {seen.length()}, expected {expected.length()}")
     }
     return problems
 }

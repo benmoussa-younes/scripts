@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # gate.scs — the only verification entry point of the Scripts repository.
 #
-#   tools/scripts/binaries/gate.scs [all|static|bench|profile|self|help]
-#       [--no-build] [--bench] [--log PATH] [--list]
+#   tools/scripts/binaries/gate.scs [all|static|self|bench|profile|<check>]
+#       [--no-build] [--bench] [--log PATH] [--list] [--help]
 #
 # It parses once, runs the route modules and prints one verdict line. The log
 # is $TMPDIR/opencode/scripts/logs/gate.log unless --log names another path.
@@ -20,6 +20,7 @@ import "../modules/gate-lint.scs" as gate_lint
 import "../modules/gate-tests.scs" as gate_tests
 import "../modules/gate-integration.scs" as gate_integration
 import "../modules/gate-aot.scs" as gate_aot
+import "../modules/gate-helpers.scs" as gate_helpers
 import "../modules/gate-packaging.scs" as gate_packaging
 import "../modules/gate-sbom.scs" as gate_sbom
 import "../modules/gate-core.scs" as gate_core
@@ -29,8 +30,27 @@ import "../modules/gate-self.scs" as gate_self
 import "../modules/gate-bench.scs" as gate_bench
 import "../modules/gate-profile.scs" as gate_profile
 
-function usage() -> unit {
-    io.write_standard_error_line("usage: gate.scs [all|static|bench|profile|self|help] [--no-build] [--bench] [--log PATH] [--list]")
+function usage() -> string {
+    return "usage: gate.scs [all|static|self|bench|profile|<check>] [--no-build] [--bench] [--log PATH] [--list]"
+}
+
+function print_help() -> unit {
+    io.write_standard_output_line(usage())
+    io.write_standard_output_line("  all       every mandatory check (default; bench only with --bench)")
+    io.write_standard_output_line("  static    tree, secrets, format, analyzers, reuse, shellcheck, self")
+    io.write_standard_output_line("  self      all, then prove the profile contract")
+    io.write_standard_output_line("  bench     the pinned-workload benchmark")
+    io.write_standard_output_line("  profile   advisory profiling entry")
+    io.write_standard_output_line("  <check>   run one mandatory check by name")
+    io.write_standard_output_line("  --list    print the mandatory check names")
+    io.write_standard_output_line("  --log     write the step log to PATH")
+    io.write_standard_output_line("  --no-build / --bench")
+}
+
+function refuse(message: string, argument: string) -> unit {
+    io.write_standard_error_line("gate: {message} {json.encode(json.from_string(argument)).value_or("\"?\"")}")
+    io.write_standard_error_line(usage())
+    process.exit_with_code(2)
 }
 
 function run_route(name: string, base: path, options: map<string, string>) -> list<string> {
@@ -52,11 +72,14 @@ function run_route(name: string, base: path, options: map<string, string>) -> li
     if name == "tests" {
         return gate_tests.check(base, options)
     }
+    if name == "aot" {
+        return gate_aot.check(base, options)
+    }
     if name == "integration" {
         return gate_integration.check(base, options)
     }
-    if name == "aot" {
-        return gate_aot.check(base, options)
+    if name == "helpers" {
+        return gate_helpers.check(base, options)
     }
     if name == "packaging" {
         return gate_packaging.check(base, options)
@@ -111,93 +134,92 @@ function report_check(target: path, name: string, problems: list<string>) -> uni
 }
 
 let base = repo.root_from(process.script_path())
-let arguments = process.arguments()
+let mandatory = contract.mandatory()
+let mutable valid = ["all", "static", "self", "bench", "profile", "help"]
+for name in mandatory {
+    if not valid.contains(name) {
+        valid.append(name)
+    }
+}
+
 let mutable command = "all"
-let mutable command_seen = false
+let mutable selected = false
 let mutable no_build = false
 let mutable bench_flag = false
 let mutable list_only = false
 let mutable log_argument = ""
+let mutable log_expected = false
 let mutable unknown: list<string> = []
 
-let mutable index = 0
-while index < arguments.length() {
-    let argument = arguments[index]
-    if argument == "--no-build" {
+for argument in process.arguments() {
+    if log_expected {
+        log_argument = argument
+        log_expected = false
+    } else if argument == "--log" {
+        log_expected = true
+    } else if argument == "--no-build" {
         no_build = true
     } else if argument == "--bench" {
         bench_flag = true
     } else if argument == "--list" {
         list_only = true
-    } else if argument == "--log" {
-        index += 1
-        if index < arguments.length() {
-            log_argument = arguments[index]
-        } else {
-            unknown.append("--log")
-        }
-    } else if argument == "--help" {
-        command = "help"
-        command_seen = true
+    } else if argument == "--help" or argument == "-h" or argument == "help" {
+        print_help()
+        process.exit_with_code(0)
     } else if argument.starts_with("-") {
         unknown.append(argument)
-    } else if command_seen {
-        unknown.append(argument)
+    } else if selected {
+        refuse("one subcommand only", argument)
+    } else if not valid.contains(argument) {
+        refuse("unknown subcommand", argument)
     } else {
         command = argument
-        command_seen = true
+        selected = true
     }
-    index += 1
 }
 
+if log_expected {
+    refuse("option --log needs a path", "--log")
+}
 if unknown.length() > 0 {
-    let mutable quoted: list<string> = []
-    for argument in unknown {
-        quoted.append(json.encode(json.from_string(argument)).value_or("\"?\""))
-    }
-    io.write_standard_error_line("gate: unknown argument {quoted.join(", ")}")
-    usage()
-    process.exit_with_code(2)
-}
-
-let valid_commands = ["all", "static", "bench", "profile", "self", "help"]
-if not valid_commands.contains(command) {
-    io.write_standard_error_line("gate: unknown command `{command}`")
-    usage()
-    process.exit_with_code(2)
-}
-
-let profile_name = contract.profile(base)
-let mandatory = contract.checks(profile_name)
-if command != "help" and mandatory.length() == 0 {
-    io.write_standard_error_line("gate: no contract for profile `{profile_name}`")
-    process.exit_with_code(2)
-}
-
-if command == "help" {
-    usage()
-    process.exit_with_code(0)
+    refuse("unknown option", unknown[0])
 }
 
 if list_only {
-    for name in mandatory {
-        io.write_standard_output_line(name)
-    }
+    io.write_standard_output_line(mandatory.join(" "))
     process.exit_with_code(0)
+}
+
+let full_run = command == "all" or command == "self"
+let include_bench = command == "bench" or (full_run and bench_flag)
+let mutable selected_names: list<string> = []
+if full_run {
+    for name in mandatory {
+        if name != "self" and (name != "bench" or include_bench) {
+            selected_names.append(name)
+        }
+    }
+} else if command == "static" {
+    for name in contract.static_checks() {
+        if name != "self" {
+            selected_names.append(name)
+        }
+    }
+} else if command == "bench" {
+    selected_names.append("bench")
+} else if command == "profile" {
+    selected_names.append("profile")
+} else {
+    selected_names.append(command)
 }
 
 let temp_root = match environment.get_variable("TMPDIR") {
     ok(value) => value
     error(_) => "/tmp"
 }
-let default_log = "{temp_root}/opencode/scripts/logs/gate.log"
-let log_text = match log_argument == "" {
-    true => default_log
-    false => log_argument
-}
-let log_target = log_text.to_path()
+let log_target = repo.log_path(base, log_argument)
 if not repo.mkdir(base, log_target.parent().to_string()) {
-    io.write_standard_error_line("gate: cannot create the log directory for `{log_text}`")
+    io.write_standard_error_line("gate: cannot create the log directory for `{log_target}`")
     process.exit_with_code(2)
 }
 match filesystem.write_file_overwrite("", log_target) {
@@ -260,23 +282,14 @@ let options: map<string, string> = {
     "binary": binary,
 }
 
-let mutable checks: list<string> = []
-if command == "all" {
-    checks = mandatory
-} else if command == "static" {
-    checks = contract.static_checks()
-} else if command == "bench" {
-    checks = ["bench"]
-} else if command == "profile" {
-    checks = ["profile"]
-} else if command == "self" {
-    checks = []
-}
-
 let mutable first_problem = ""
 let mutable executed: list<string> = []
-for name in checks {
-    if name == "self" {
+let mutable build_failed = false
+for name in selected_names {
+    if build_failed and (name == "tests" or name == "aot" or name == "integration" or name == "helpers") {
+        executed.append(name)
+        let skipped = ["skipped: build failed"]
+        report_check(log_target, name, skipped)
         continue
     }
     let problems = run_route(name, base, options)
@@ -285,23 +298,26 @@ for name in checks {
     if problems.length() > 0 and first_problem == "" {
         first_problem = "{name}: {first_line(problems[0])}"
     }
-}
-
-if command == "all" or command == "static" or command == "self" {
-    let require_all = command == "all"
-    executed.append("self")
-    let self_problems = gate_self.check(base, options, mandatory, executed, require_all)
-    report_check(log_target, "self", self_problems)
-    if self_problems.length() > 0 and first_problem == "" {
-        first_problem = "self: {first_line(self_problems[0])}"
+    if name == "build" and problems.length() > 0 {
+        build_failed = true
     }
 }
 
-if bench_flag and command == "all" {
-    let bench_problems = gate_bench.check(base, options)
-    report_check(log_target, "bench", bench_problems)
-    if bench_problems.length() > 0 and first_problem == "" {
-        first_problem = "bench: {first_line(bench_problems[0])}"
+if full_run or command == "static" {
+    let mutable expected: list<string> = []
+    if command == "static" {
+        expected = contract.static_checks()
+    } else {
+        for name in selected_names {
+            expected.append(name)
+        }
+        expected.append("self")
+    }
+    executed.append("self")
+    let self_problems = gate_self.check(base, expected, executed)
+    report_check(log_target, "self", self_problems)
+    if self_problems.length() > 0 and first_problem == "" {
+        first_problem = "self: {first_line(self_problems[0])}"
     }
 }
 

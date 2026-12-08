@@ -3,7 +3,8 @@
 # gate-integration — the full Native AOT suite, including EndToEnd and Corpus.
 
 import "./repo.scs" as repo
+import "./dotnet.scs" as dotnet
 
 public function check(base: path, options: map<string, string>) -> list<string> {
-    return repo.aot_all_problems(base, "integration", repo.tool_environment())
+    return dotnet.aot_all_problems(base, "integration", repo.tool_environment())
 }

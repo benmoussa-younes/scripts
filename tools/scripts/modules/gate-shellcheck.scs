@@ -3,6 +3,7 @@
 # gate-shellcheck — shellcheck on the repository's own shell tooling.
 
 import "./repo.scs" as repo
+import "./shellcheck.scs" as shellcheck
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let files: list<string> = [
@@ -12,11 +13,12 @@ public function check(base: path, options: map<string, string>) -> list<string> 
         "packaging/verify-release.sh",
         "tools/scripts/binaries/aot-tests.sh",
         "tools/scripts/binaries/aot-self-test.sh",
+        "tools/scripts/binaries/script-helpers.sh",
         "tools/scripts/binaries/version.sh",
     ]
     let mutable arguments = ["-S", "warning"]
     for file in files {
         arguments.append(file)
     }
-    return repo.shellcheck_problems(base, "shellcheck", arguments, repo.tool_environment())
+    return shellcheck.shellcheck_problems(base, "shellcheck", arguments, repo.tool_environment())
 }

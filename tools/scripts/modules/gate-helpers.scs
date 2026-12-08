@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# gate-helpers — the version and release helper regression scripts.
+
+import "./repo.scs" as repo
+
+public function check(base: path, options: map<string, string>) -> list<string> {
+    return repo.script_helpers_problems(base, "helpers", repo.tool_environment())
+}

@@ -5,7 +5,10 @@ one native executable (Native AOT, .NET 10). A `.scs` file is loaded, statically
 checked and interpreted; there is no build step for the script, and data is
 never re-parsed as code.
 
-Profile: csharp-app
+Gate profile: csharp-app + bench
+
+The `gate` skill names the profile's mandatory checks; `gate.scs bench` is the
+release benchmark.
 
 ## Build and test
 
@@ -16,12 +19,16 @@ tools/scripts/binaries/gate.scs all     # the mandatory csharp-app checks
 tools/scripts/binaries/gate.scs static  # tree, secrets, format, analyzers, reuse, shellcheck, self
 tools/scripts/binaries/gate.scs bench   # the interpreter benchmark (mandatory for a release)
 tools/scripts/binaries/gate.scs self    # the profile contract
+scripts run tools/scripts/binaries/test-gate.scs  # parser smoke test
 ```
 
-The gate is the only entry point: `all` (default), `static`, `bench`,
-`profile`, `self`, `help`, `--no-build`, `--bench`, `--log PATH`, `--list`.
-It parses once, routes to `tools/scripts/modules/gate-*.scs`, writes one
-`PASS`/`FAIL` line per check and prints one `VERDICT` line. The log is
+The gate is the only entry point: `all` (default), `static`, `self`, `bench`,
+`profile`, `help`, every mandatory check by name (`gate.scs build`, `tests`,
+`aot`, …), `--no-build`, `--bench`, `--log PATH`, `--list`. `all` and `self`
+skip `bench` unless `--bench` is given; `gate.scs bench` and
+`gate.scs self --bench` run it. It parses once, routes to
+`tools/scripts/modules/gate-*.scs`, writes one `PASS`/`FAIL` line per check and
+prints one `VERDICT` line. The log is
 `$TMPDIR/opencode/scripts/logs/gate.log` unless `--log` names another path.
 Tests run only as Native AOT executables
 (`tools/scripts/binaries/aot-tests.sh`, six projects); there is no
