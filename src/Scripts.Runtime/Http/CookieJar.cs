@@ -184,7 +184,7 @@ internal sealed class CookieJar
             return false;
         }
 
-        var path = "/";
+        var path = DefaultPath(url);
         string? domain = null;
         var secure = false;
         var httpOnly = false;
@@ -308,6 +308,22 @@ internal sealed class CookieJar
             delete,
             byteCount);
         return true;
+    }
+
+    /// <summary>
+    /// RFC 6265 §5.1.4: an absent or invalid Path attribute defaults to the request path up to,
+    /// but not including, its rightmost slash; a path with at most one slash defaults to `/`.
+    /// </summary>
+    private static string DefaultPath(HttpUrl url)
+    {
+        var requestPath = url.Uri.AbsolutePath;
+        if (requestPath.Length == 0 || requestPath[0] != '/')
+        {
+            return "/";
+        }
+
+        var rightmostSlash = requestPath.LastIndexOf('/');
+        return rightmostSlash <= 0 ? "/" : requestPath[..rightmostSlash];
     }
 
     private static bool IsCookieValue(string text) =>

@@ -1,7 +1,8 @@
 # ADR 0008 — origin-scoped cookie jar
 
 Status: **accepted** (2026-12-07, owner decision: off by default; exact
-scheme/host/port; bounded memory-only jar)
+scheme/host/port; bounded memory-only jar; default path aligned to RFC 6265 on
+2026-12-08)
 Scope: `network.cookies`, the `CookieJar`, the `Cookie` request header and the
 HTTP audit redaction.
 
@@ -36,14 +37,16 @@ requires `Secure`, `Path=/` and no `Domain`; `__Secure-` requires `Secure`;
 `SameSite=None` without `Secure` is rejected. `HttpOnly` is parsed and kept but
 the script cannot see the jar, so it does not change sending.
 
-### D3. Parsing follows RFC 6265, with the documented default path
+### D3. Parsing follows RFC 6265, including its default path
 
-Every `Set-Cookie` field is parsed: name, value, `Path` (default `/`),
-`Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite` and `Domain`. A
-malformed field is ignored, never a request failure. Path matching is RFC 6265
-§5.1.4. `Max-Age` wins over `Expires`; `Max-Age=0` or a past `Expires` deletes
-the cookie; a session cookie lives until the process exits. The jar is memory
-only and is never written to disk.
+Every `Set-Cookie` field is parsed: name, value, `Path`, `Expires`, `Max-Age`,
+`Secure`, `HttpOnly`, `SameSite` and `Domain`. An absent or non-absolute
+`Path` takes the RFC 6265 §5.1.4 default path (the request path up to its
+rightmost slash; `/` for a path with at most one slash), not `/`. A malformed
+field is ignored, never a request failure. Path matching is RFC 6265 §5.1.4.
+`Max-Age` wins over `Expires`; `Max-Age=0` or a past `Expires` deletes the
+cookie; a session cookie lives until the process exits. The jar is memory only
+and is never written to disk.
 
 ### D4. The jar is bounded LRU
 

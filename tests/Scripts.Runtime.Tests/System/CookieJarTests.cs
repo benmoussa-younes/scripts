@@ -33,6 +33,36 @@ public sealed class CookieJarTests
     }
 
     [Fact]
+    public void An_absent_path_uses_the_rfc_default_path()
+    {
+        var setUrl = new HttpUrl(new Uri("https://127.0.0.1:443/deep/set"), "127.0.0.1", 443, true, "https://127.0.0.1:443/deep/set");
+        var samePath = new HttpUrl(new Uri("https://127.0.0.1:443/deep/other"), "127.0.0.1", 443, true, "https://127.0.0.1:443/deep/other");
+        var otherPath = new HttpUrl(new Uri("https://127.0.0.1:443/other"), "127.0.0.1", 443, true, "https://127.0.0.1:443/other");
+        var jar = new CookieJar(new CookieSettings(8, 4096));
+
+        jar.Store(setUrl, "session=alpha");
+
+        Assert.True(jar.TryBuildHeader(samePath, out var header));
+        Assert.Equal("session=alpha", header);
+        Assert.False(jar.TryBuildHeader(otherPath, out _));
+    }
+
+    [Fact]
+    public void An_invalid_path_attribute_uses_the_rfc_default_path()
+    {
+        var setUrl = new HttpUrl(new Uri("https://127.0.0.1:443/deep/set"), "127.0.0.1", 443, true, "https://127.0.0.1:443/deep/set");
+        var samePath = new HttpUrl(new Uri("https://127.0.0.1:443/deep/other"), "127.0.0.1", 443, true, "https://127.0.0.1:443/deep/other");
+        var otherPath = new HttpUrl(new Uri("https://127.0.0.1:443/other"), "127.0.0.1", 443, true, "https://127.0.0.1:443/other");
+        var jar = new CookieJar(new CookieSettings(8, 4096));
+
+        jar.Store(setUrl, "session=alpha; Path=not-absolute");
+
+        Assert.True(jar.TryBuildHeader(samePath, out var header));
+        Assert.Equal("session=alpha", header);
+        Assert.False(jar.TryBuildHeader(otherPath, out _));
+    }
+
+    [Fact]
     public void The_context_creates_one_jar_for_concurrent_first_use()
     {
         var context = new RuntimeContext();
