@@ -594,7 +594,7 @@ public sealed class HttpCookieEndToEndTests
         {
             var policy = Write(workspace, "policy.json", $$"""
                 {
-                  "schema_version": 1,
+                  "schema_version": 2,
                   "filesystem": { "read": ["${workspace}"], "write": [], "execute": [] },
                   "process": { "allow": [] },
                   "environment": { "allow": ["PATH", "HOME", "LANG", "SSL_CERT_FILE"] },

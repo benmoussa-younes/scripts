@@ -57,7 +57,7 @@ A run without a profile has no network. With `--profile`, the policy's
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "network": {
     "allow": [{ "host": "api.example.com", "port": 443 }],
     "tls": { "minimum_version": "1.2" },

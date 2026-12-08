@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 
 namespace Scripts.EndToEnd.Tests;
 
@@ -125,19 +126,21 @@ int main(int argc, char **argv)
 
     private static string WritePolicy(string workspace, string helper, string runDirectory)
     {
+        using var stream = File.OpenRead(helper);
+        var sha256 = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
         var policy = Path.Combine(workspace, "policy.json");
         File.WriteAllText(
             policy,
             $$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": {
                 "read": ["{{workspace}}"],
                 "write": ["{{runDirectory}}"],
                 "execute": ["{{helper}}"]
               },
               "process": {
-                "allow": ["{{helper}}"]
+                "allow": [{ "path": "{{helper}}", "sha256": "{{sha256}}" }]
               },
               "environment": {
                 "allow": ["PATH", "HOME", "LANG"]

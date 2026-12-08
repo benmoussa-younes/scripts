@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ok` with the status in the response; 301, 302, 303, 307 and 308 with a
   `Location` are the redirects. A run without a profile, or a host and port
   outside the policy, is `network_denied` before any socket is opened.
-- The `network` policy object (schema 1): an exact host/port allowlist, DNS
+- The `network` policy object: an exact host/port allowlist, DNS
   pinned at policy load with non-public address refusal, a TLS 1.2 floor with
   1.3 opt-in, connect and total timeouts, a response body bound, redirects with
   cross-host off by default, and no proxy. Landlock TCP port rules (ABI 4) and
@@ -72,6 +72,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `process.allow` and `filesystem.execute` must be the same set;
   an execute path outside the runnable set refuses the policy, closing
   `find -exec` and `sed -e` escapes.
+- **Breaking:** the capability policy schema is 2. Every `process.allow`
+  entry is `{ "path": "<canonical path>", "sha256": "<64 hex>" }`; the path
+  must be a regular executable of at most 256 MiB and the digest is verified
+  once at load. A string entry, a missing pin or a mismatch refuses the policy
+  with `SCRIPTS-RUNTIME-0023`. Migration: run `sha256sum <path>` for every
+  allowed program and replace each string with the pinned object. The pin is
+  a trust anchor chosen by the policy owner; a copied launcher is allowed only
+  when its exact content is pinned.
+- The TLS trust store is explicit: `SSL_CERT_FILE` and `SSL_CERT_DIR` are
+  cleared unless `environment.allow` names them, and a custom CA path must be
+  in `filesystem.read`. `/etc/passwd`, `/etc/group` and `/etc/nsswitch.conf`
+  are no longer baseline reads; `system.user_name` falls back to the numeric
+  uid when the database is not declared, and name-to-id lookups need the
+  database files in `filesystem.read`. The system trust store
+  (`/etc/ssl/certs`, `/etc/ssl/openssl.cnf`) is a baseline read only when the
+  policy enables `network`.
 - **Breaking:** `some` and `none` are reserved identifiers; a script that used
   them as variable or function names must rename them. `option<T>` is the new
   optional value type and `or exit` is its terminal empty-match form.
@@ -107,7 +123,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is refused: the script could replace the allowed program with another
   executable under the same path. A multi-hardlink allowed program is refused
   at launch when the policy has a write root, because a writable alias could
-  replace its content.
+  replace its content. The namespace launcher re-verifies the launched
+  program's content pin before it applies the sandbox, so a file replaced
+  after policy load cannot run under the old rule (#83).
 - Argon2id hash and verify are capped at 64 MiB and 10 iterations; verify also
   bounds the PHC parallelism at 4 lanes. A larger stored value is
   `invalid_format` instead of an unbounded allocation.

@@ -111,7 +111,7 @@ internal static class HttpTestFiles
             : string.Empty;
         var policy = $$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "read": ["${workspace}"] }{{environmentLine}},
               "network": {
                 "allow": [{{allow}}],

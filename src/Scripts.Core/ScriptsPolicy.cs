@@ -21,19 +21,27 @@ public sealed partial class ScriptsPolicy
 {
     public const int MaximumRunScriptDepth = 8;
 
+    private const long MaximumPinnedProgramBytes = 256L * 1024 * 1024;
+
+    internal const long MaximumPolicyBytes = 1024 * 1024;
+
+    private const int MaximumPolicyDepth = 64;
+    private const int MaximumPolicyArrayEntries = 4096;
+
     public int RunScriptDepth { get; private set; }
 
     private static readonly string[] DefaultEnvironment = ["PATH", "HOME", "LANG", "LC_ALL", "TZ"];
     private static readonly string[] TopLevelKeys = ["schema_version", "filesystem", "process", "environment", "network", "limits", "audit"];
     private static readonly string[] FilesystemKeys = ["read", "write", "execute"];
     private static readonly string[] ProcessKeys = ["allow"];
+    private static readonly string[] ProcessAllowKeys = ["path", "sha256"];
     private static readonly string[] EnvironmentKeys = ["allow"];
     private static readonly string[] LimitsKeys = ["cpu_seconds", "file_size_bytes", "open_files", "processes", "captured_output_bytes", "memory_bytes", "wall_seconds"];
 
     private readonly HashSet<string> readPaths = new(StringComparer.Ordinal);
     private readonly HashSet<string> writePaths = new(StringComparer.Ordinal);
     private readonly HashSet<string> executePaths = new(StringComparer.Ordinal);
-    private readonly HashSet<string> allowedPrograms = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> allowedPrograms = new(StringComparer.Ordinal);
     private readonly HashSet<string> allowedEnvironment = new(StringComparer.Ordinal);
 
     private ScriptsPolicy(string policyPath, string workspace)
@@ -54,7 +62,7 @@ public sealed partial class ScriptsPolicy
 
     public IReadOnlyCollection<string> ExecutePaths => executePaths;
 
-    public IReadOnlyCollection<string> AllowedPrograms => allowedPrograms;
+    public IReadOnlyCollection<string> AllowedPrograms => allowedPrograms.Keys;
 
     public IReadOnlySet<string> AllowedEnvironment => allowedEnvironment;
 
@@ -76,7 +84,7 @@ public sealed partial class ScriptsPolicy
     public string? AuditPath { get; private set; }
 
     public bool AllowsProgram(string resolvedPath) =>
-        allowedPrograms.Contains(CanonicalProgramPath(resolvedPath));
+        allowedPrograms.ContainsKey(CanonicalProgramPath(resolvedPath));
 
     public bool AllowsEnvironment(string name) => allowedEnvironment.Contains(name);
 
@@ -142,7 +150,15 @@ public sealed partial class ScriptsPolicy
         string digest;
         try
         {
-            var policyBytes = File.ReadAllBytes(fullPolicyPath);
+            using var stream = new FileStream(fullPolicyPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > MaximumPolicyBytes)
+            {
+                reason = $"the policy `{fullPolicyPath}` exceeds {MaximumPolicyBytes} bytes";
+                return false;
+            }
+
+            var policyBytes = new byte[(int)stream.Length];
+            stream.ReadExactly(policyBytes);
             digest = Convert.ToHexString(SHA256.HashData(policyBytes)).ToLowerInvariant();
             text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(policyBytes);
             if (text.Length > 0 && text[0] == '\uFEFF')
@@ -163,7 +179,7 @@ public sealed partial class ScriptsPolicy
 
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = MaximumPolicyDepth });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
@@ -216,13 +232,13 @@ public sealed partial class ScriptsPolicy
             || version.ValueKind != JsonValueKind.Number
             || !version.TryGetInt32(out var number))
         {
-            reason = "`schema_version` is required and must be the integer 1";
+            reason = "`schema_version` is required and must be the integer 2";
             return false;
         }
 
-        if (number != 1)
+        if (number != 2)
         {
-            reason = $"unsupported policy schema_version `{number}`; this build accepts 1";
+            reason = $"unsupported policy schema_version `{number}`; this build accepts 2";
             return false;
         }
 
@@ -277,15 +293,76 @@ public sealed partial class ScriptsPolicy
             return true;
         }
 
-        if (!TryReadStringArray(allow, "process.allow", out var programs, out reason))
+        if (allow.ValueKind != JsonValueKind.Array)
         {
+            reason = "`process.allow` must be an array of `{ path, sha256 }` objects";
             return false;
         }
 
-        foreach (var program in programs)
+        foreach (var item in allow.EnumerateArray())
         {
-            var resolved = ResolvePath(program, policyDirectory, Workspace, followLinks: true);
-            allowedPrograms.Add(CanonicalProgramPath(resolved));
+            if (allowedPrograms.Count >= MaximumPolicyArrayEntries)
+            {
+                reason = $"`process.allow` has more than {MaximumPolicyArrayEntries} entries";
+                return false;
+            }
+
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                reason = "`process.allow` entries must be objects with `path` and `sha256`";
+                return false;
+            }
+
+            if (!TryRejectUnknown(item, ProcessAllowKeys, "process.allow entry", out reason))
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("path", out var pathElement)
+                || pathElement.ValueKind != JsonValueKind.String
+                || pathElement.GetString() is not { Length: > 0 } program)
+            {
+                reason = "`process.allow[].path` must be a non-empty string";
+                return false;
+            }
+
+            if (!item.TryGetProperty("sha256", out var hashElement)
+                || hashElement.ValueKind != JsonValueKind.String
+                || hashElement.GetString() is not { Length: > 0 } hash)
+            {
+                reason = "`process.allow[].sha256` is required and must be 64 hexadecimal characters";
+                return false;
+            }
+
+            if (!IsSha256(hash))
+            {
+                reason = $"`process.allow[].sha256` for `{program}` must be 64 hexadecimal characters";
+                return false;
+            }
+
+            string resolved;
+            try
+            {
+                resolved = ResolvePath(program, policyDirectory, Workspace, followLinks: true);
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                reason = $"`process.allow` path `{program}`: {exception.Message}";
+                return false;
+            }
+
+            if (allowedPrograms.ContainsKey(resolved))
+            {
+                reason = $"`process.allow` names `{resolved}` more than once";
+                return false;
+            }
+
+            if (!TryVerifyPinnedProgram(resolved, hash.ToLowerInvariant(), out reason))
+            {
+                return false;
+            }
+
+            allowedPrograms.Add(resolved, hash.ToLowerInvariant());
         }
 
         if (allowedPrograms.Count > 0 && executePaths.Count == 0)
@@ -294,13 +371,87 @@ public sealed partial class ScriptsPolicy
             return false;
         }
 
-        foreach (var program in allowedPrograms)
+        foreach (var program in allowedPrograms.Keys)
         {
             if (!executePaths.Contains(program))
             {
                 reason = $"`process.allow` names `{program}` but `filesystem.execute` does not grant it";
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    private static bool IsSha256(string value) =>
+        value.Length == 64 && value.All(char.IsAsciiHexDigit);
+
+    /// <summary>
+    /// Re-checks one allowed program against its pin. The namespace launcher calls this before it
+    /// applies the sandbox: the launcher is outside the parent's Landlock and adds its execute rule
+    /// by path, so a file replaced after policy load would otherwise be granted.
+    /// </summary>
+    internal bool TryVerifyPinnedProgram(string path, out string reason)
+    {
+        var canonical = CanonicalProgramPath(path);
+        if (!allowedPrograms.TryGetValue(canonical, out var expectedSha256))
+        {
+            reason = $"`process.allow` does not pin `{canonical}`";
+            return false;
+        }
+
+        return TryVerifyPinnedProgram(canonical, expectedSha256, out reason);
+    }
+
+    private static bool TryVerifyPinnedProgram(string path, string expectedSha256, out string reason)
+    {
+        reason = string.Empty;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                reason = $"`process.allow` path `{path}` is not a regular executable file";
+                return false;
+            }
+
+            var info = new FileInfo(path);
+            if (info.Length == 0)
+            {
+                reason = $"`process.allow` path `{path}` is not a regular executable file";
+                return false;
+            }
+
+            if (info.Length > MaximumPinnedProgramBytes)
+            {
+                reason = $"`process.allow` path `{path}` exceeds {MaximumPinnedProgramBytes} bytes";
+                return false;
+            }
+
+            if (!OperatingSystem.IsLinux())
+            {
+                reason = "`process.allow` pins are only supported on Linux";
+                return false;
+            }
+
+            var mode = File.GetUnixFileMode(path);
+            if ((mode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0)
+            {
+                reason = $"`process.allow` path `{path}` is not executable";
+                return false;
+            }
+
+            using var stream = File.OpenRead(path);
+            var actualSha256 = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            if (!string.Equals(actualSha256, expectedSha256, StringComparison.Ordinal))
+            {
+                reason = $"`process.allow` path `{path}` has sha256 `{actualSha256}`, not the pinned `{expectedSha256}`";
+                return false;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            reason = $"cannot verify `process.allow` path `{path}`: {exception.Message}";
+            return false;
         }
 
         return true;
@@ -315,7 +466,7 @@ public sealed partial class ScriptsPolicy
         reason = string.Empty;
         foreach (var path in executePaths)
         {
-            if (!allowedPrograms.Contains(path))
+            if (!allowedPrograms.ContainsKey(path))
             {
                 reason = $"`filesystem.execute` names `{path}` but `process.allow` does not grant it; every executable path must be runnable through the allowlist";
                 return false;
@@ -506,6 +657,12 @@ public sealed partial class ScriptsPolicy
         }
 
         AuditPath = ResolvePath(path, policyDirectory, Workspace, followLinks: true);
+        if (AllowsWritePath(AuditPath, followLinks: true))
+        {
+            reason = $"`audit` path `{AuditPath}` is inside a `filesystem.write` root; the script could forge audit records";
+            return false;
+        }
+
         return true;
     }
 
@@ -548,6 +705,12 @@ public sealed partial class ScriptsPolicy
 
         foreach (var item in element.EnumerateArray())
         {
+            if (values.Count >= MaximumPolicyArrayEntries)
+            {
+                reason = $"`{name}` has more than {MaximumPolicyArrayEntries} entries";
+                return false;
+            }
+
             if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 } value)
             {
                 reason = $"`{name}` must contain non-empty strings";

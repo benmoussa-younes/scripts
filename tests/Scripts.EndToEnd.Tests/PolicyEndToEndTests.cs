@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Scripts.Core;
 
 namespace Scripts.EndToEnd.Tests;
@@ -61,21 +62,30 @@ public sealed class PolicyEndToEndTests
         return path;
     }
 
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
     private static string WritePolicy(
         string workspace,
         string? execute = null,
         string? audit = null,
-        IReadOnlyList<string>? extraReads = null)
+        IReadOnlyList<string>? extraReads = null,
+        string? pinPath = null)
     {
         var readPaths = new List<string> { "${workspace}" };
         readPaths.AddRange(extraReads ?? []);
         var readArray = string.Join(", ", readPaths.Select(path => "\"" + path + "\""));
         var executeLine = execute is null ? string.Empty : ",\n    \"execute\": [\"" + execute + "\"]";
-        var processLine = execute is null ? string.Empty : ",\n  \"process\": { \"allow\": [\"" + execute + "\"] }";
+        var processLine = execute is null
+            ? string.Empty
+            : ",\n  \"process\": { \"allow\": [{ \"path\": \"" + execute + "\", \"sha256\": \"" + Sha256(pinPath ?? execute) + "\" }] }";
         var auditLine = audit is null ? string.Empty : $",\n  \"audit\": \"{audit}\"";
         var policy = $$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": {
                 "read": [{{readArray}}],
                 "write": ["${workspace}/out"]{{executeLine}}
@@ -86,6 +96,102 @@ public sealed class PolicyEndToEndTests
             }
             """;
         return Write(workspace, "policy.json", policy);
+    }
+
+    [Fact]
+    public async Task Policy_denies_a_replaced_executable_after_load()
+    {
+        SkipWithoutLandlock();
+
+        var workspace = CreateWorkspace();
+        try
+        {
+            var tool = Path.Combine(workspace, "tool");
+            File.Copy("/usr/bin/echo", tool);
+            var policy = WritePolicy(workspace, execute: tool);
+            var ready = Path.Combine(workspace, "out", "ready");
+            var replaced = Path.Combine(workspace, "out", "replaced");
+            var script = Write(workspace, "toctou.scs", $$"""
+                filesystem.write_file_overwrite("", p"{{ready}}")?
+                let mutable waited = 0
+                while waited < 200 {
+                    if filesystem.path_exists(p"{{replaced}}") {
+                        break
+                    }
+                    time.sleep_milliseconds(25)?
+                    waited += 1
+                }
+                match process.run(process.request("{{tool}}", ["replaced-content"])) {
+                    ok(outcome) => io.write_standard_output_line("ran:{outcome.standard_output}")
+                    error(failure) => io.write_standard_output_line("denied:{failure.kind}")
+                }
+                """);
+
+            var call = Task.Run(() => ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script));
+            Assert.True(WaitUntil(() => File.Exists(ready), TimeSpan.FromSeconds(10)), "the script never reached the launch point");
+
+            var staging = tool + ".new";
+            File.Copy("/usr/bin/printf", staging);
+            File.Move(staging, tool, overwrite: true);
+            File.WriteAllText(replaced, string.Empty);
+
+            var result = await call;
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("denied:", result.StandardOutput);
+            Assert.DoesNotContain("replaced-content", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_refuses_an_audit_file_inside_a_write_root()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WritePolicy(workspace, audit: Path.Combine(workspace, "out", "audit.jsonl"));
+            var script = Write(workspace, "hello.scs", """io.write_standard_output_line("hello")""");
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("SCRIPTS-RUNTIME-0023", result.StandardError);
+            Assert.DoesNotContain("hello", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_a_string_process_allow_entry_fails_closed()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = Write(workspace, "policy.json", """
+                {
+                  "schema_version": 2,
+                  "process": { "allow": ["/usr/bin/echo"] }
+                }
+                """);
+            var script = Write(workspace, "hello.scs", """io.write_standard_output_line("hello")""");
+
+            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(253, result.ExitCode);
+            Assert.Contains("SCRIPTS-RUNTIME-0023", result.StandardError);
+            Assert.DoesNotContain("hello", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
     }
 
     [Fact]
@@ -533,7 +639,7 @@ public sealed class PolicyEndToEndTests
         var workspace = CreateWorkspace();
         try
         {
-            var policy = WritePolicy(workspace, execute: "/proc/self/exe");
+            var policy = WritePolicy(workspace, execute: "/proc/self/exe", pinPath: ScriptsProcess.Binary);
             var script = Write(workspace, "proc.scs", """
                 let target = "/proc/self/exe"
                 let outcome = process.run(process.request(target, []))?
@@ -698,7 +804,7 @@ io.write_standard_output_line("child-ran")
         {
             var policy = Write(workspace, "network.json", """
                 {
-                  "schema_version": 1,
+                  "schema_version": 2,
                   "network": { "allow": [{ "host": "127.0.0.1", "port": 443 }] }
                 }
                 """);
@@ -722,7 +828,7 @@ io.write_standard_output_line("child-ran")
         var workspace = CreateWorkspace();
         try
         {
-            var policy = Write(workspace, "bad.json", """{ "schema_version": 1, "network": true }""");
+            var policy = Write(workspace, "bad.json", """{ "schema_version": 2, "network": true }""");
             var script = Write(workspace, "hello.scs", """io.write_standard_output_line("hello")""");
 
             var result = ScriptsProcess.Run("run", "--profile", policy, script);
@@ -738,5 +844,21 @@ io.write_standard_output_line("child-ran")
         {
             DeleteWorkspace(workspace);
         }
+    }
+
+    private static bool WaitUntil(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            Thread.Sleep(25);
+        }
+
+        return condition();
     }
 }

@@ -15,7 +15,7 @@ public sealed partial class ScriptsPolicy
     {
         var writer = new JsonWriter();
         writer.BeginObject();
-        writer.WriteProperty("schema_version", 1);
+        writer.WriteProperty("schema_version", 2);
         writer.WriteProperty("workspace", Workspace);
         writer.WriteProperty("policy_path", PolicyPath);
         writer.WriteProperty("policy_digest", PolicyDigest);
@@ -30,7 +30,17 @@ public sealed partial class ScriptsPolicy
 
         writer.WriteName("process");
         writer.BeginObject();
-        writer.WriteStringArrayProperty("allow", allowedPrograms.Order(StringComparer.Ordinal));
+        writer.WriteName("allow");
+        writer.BeginArray();
+        foreach (var program in allowedPrograms.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            writer.BeginObject();
+            writer.WriteProperty("path", program.Key);
+            writer.WriteProperty("sha256", program.Value);
+            writer.EndObject();
+        }
+
+        writer.EndArray();
         writer.EndObject();
 
         writer.WriteName("environment");
@@ -77,9 +87,15 @@ public sealed partial class ScriptsPolicy
     internal static ScriptsPolicy? FromTransport(ReadOnlySpan<byte> payload, out string reason)
     {
         reason = string.Empty;
+        if (payload.Length > MaximumPolicyBytes)
+        {
+            reason = $"the inherited policy exceeds {MaximumPolicyBytes} bytes";
+            return null;
+        }
+
         try
         {
-            using var document = JsonDocument.Parse(payload.ToArray());
+            using var document = JsonDocument.Parse(payload.ToArray(), new JsonDocumentOptions { MaxDepth = MaximumPolicyDepth });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
@@ -89,9 +105,9 @@ public sealed partial class ScriptsPolicy
 
             if (!root.TryGetProperty("schema_version", out var version)
                 || !version.TryGetInt32(out var number)
-                || number != 1)
+                || number != 2)
             {
-                reason = "the inherited policy schema_version must be 1";
+                reason = "the inherited policy schema_version must be 2";
                 return null;
             }
 
@@ -119,7 +135,7 @@ public sealed partial class ScriptsPolicy
             }
 
             if (root.TryGetProperty("process", out var process)
-                && !ReadStringSet(process, "allow", policy.allowedPrograms, out reason))
+                && !ReadPinnedPrograms(process, policy.allowedPrograms, out reason))
             {
                 return null;
             }
@@ -336,6 +352,57 @@ public sealed partial class ScriptsPolicy
         return true;
     }
 
+    private static bool ReadPinnedPrograms(JsonElement process, Dictionary<string, string> destination, out string reason)
+    {
+        reason = string.Empty;
+        if (!process.TryGetProperty("allow", out var values))
+        {
+            return true;
+        }
+
+        if (values.ValueKind != JsonValueKind.Array)
+        {
+            reason = "the inherited policy `process.allow` must be an array";
+            return false;
+        }
+
+        foreach (var item in values.EnumerateArray())
+        {
+            if (destination.Count >= MaximumPolicyArrayEntries)
+            {
+                reason = $"the inherited policy `process.allow` has more than {MaximumPolicyArrayEntries} entries";
+                return false;
+            }
+
+            if (item.ValueKind != JsonValueKind.Object
+                || !TryRejectUnknown(item, ProcessAllowKeys, "inherited process.allow entry", out reason))
+            {
+                reason = reason.Length > 0 ? reason : "the inherited policy `process.allow` entries must be objects";
+                return false;
+            }
+
+            if (!item.TryGetProperty("path", out var pathElement)
+                || pathElement.ValueKind != JsonValueKind.String
+                || pathElement.GetString() is not { Length: > 0 } program
+                || !item.TryGetProperty("sha256", out var hashElement)
+                || hashElement.ValueKind != JsonValueKind.String
+                || hashElement.GetString() is not { Length: > 0 } hash
+                || !IsSha256(hash))
+            {
+                reason = "the inherited policy `process.allow` entries must carry a path and a 64-character sha256";
+                return false;
+            }
+
+            if (!destination.TryAdd(program, hash.ToLowerInvariant()))
+            {
+                reason = $"the inherited policy names `{program}` more than once";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool ReadStringSet(JsonElement parent, string name, HashSet<string> destination, out string reason)
     {
         reason = string.Empty;
@@ -352,6 +419,12 @@ public sealed partial class ScriptsPolicy
 
         foreach (var item in values.EnumerateArray())
         {
+            if (destination.Count >= MaximumPolicyArrayEntries)
+            {
+                reason = $"the inherited policy `{name}` has more than {MaximumPolicyArrayEntries} entries";
+                return false;
+            }
+
             if (item.ValueKind != JsonValueKind.String)
             {
                 reason = $"the inherited policy `{name}` must contain strings";

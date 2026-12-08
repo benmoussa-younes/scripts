@@ -221,6 +221,12 @@ public sealed partial class ScriptsPolicy
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in allow.EnumerateArray())
         {
+            if (endpoints.Count >= MaximumPolicyArrayEntries)
+            {
+                reason = $"`network.allow` has more than {MaximumPolicyArrayEntries} entries";
+                return false;
+            }
+
             if (item.ValueKind != JsonValueKind.Object)
             {
                 reason = "`network.allow` entries must be objects";
@@ -443,6 +449,12 @@ public sealed partial class ScriptsPolicy
 
             foreach (var item in crlElement.EnumerateArray())
             {
+                if (crlPaths.Count >= MaximumPolicyArrayEntries)
+                {
+                    reason = $"`network.tls.crl` has more than {MaximumPolicyArrayEntries} entries";
+                    return false;
+                }
+
                 if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 } path)
                 {
                     reason = "`network.tls.crl` entries must be non-empty strings";
@@ -658,6 +670,12 @@ public sealed partial class ScriptsPolicy
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in encodingsElement.EnumerateArray())
             {
+                if (encodings.Count >= MaximumPolicyArrayEntries)
+                {
+                    reason = $"`network.decompression.encodings` has more than {MaximumPolicyArrayEntries} entries";
+                    return false;
+                }
+
                 if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } encoding)
                 {
                     reason = "`network.decompression.encodings` must contain only strings";

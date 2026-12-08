@@ -1,20 +1,22 @@
 # Capability policy
 
 `scripts run --profile policy.json script.scs` runs a script under an explicit
-capability policy. A policy is a JSON object with `schema_version: 1`. The run
+capability policy. A policy is a JSON object with `schema_version: 2`. The run
 fails closed with `SCRIPTS-RUNTIME-0023` when the policy is invalid or the
 kernel cannot enforce it.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "filesystem": {
     "read": ["${workspace}"],
     "write": ["${workspace}/out"],
     "execute": ["/usr/bin/echo"]
   },
   "process": {
-    "allow": ["/usr/bin/echo"]
+    "allow": [
+      { "path": "/usr/bin/echo", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+    ]
   },
   "environment": {
     "allow": ["PATH", "HOME", "LANG"]
@@ -47,16 +49,26 @@ directory when the script is read from standard input.
   (`system.user_id`, `system.group_id`) fail closed and need `/etc/passwd`,
   `/etc/group` and `/etc/nsswitch.conf` in `filesystem.read` when names must
   resolve.
-- `process.allow` names exact canonical executable paths. It must be the same
-  set as `filesystem.execute`: every allowlist entry must appear in the execute
-  list, and every execute entry must appear in the allowlist. A path granted
-  for execution but absent from the runnable set would let an allowed program
-  execute it (for example `find -exec`); the policy is refused. A symbolic
-  link is resolved before the allowlist check. An execute path inside a
-  `filesystem.write` root refuses the policy: the script could overwrite the
-  allowed program and run the new content under the same path. A multi-hardlink
-  allowed program is refused at launch when the policy has a write root, for
-  the same reason.
+- `process.allow` names exact canonical executable paths and pins their
+  content. An entry is `{ "path": "<canonical path>", "sha256": "<64 lowercase
+  hex characters>" }`; a string entry, a missing pin or a malformed digest
+  refuses the policy with `SCRIPTS-RUNTIME-0023`. At policy load the path is
+  resolved, must be a regular executable file of at most 256 MiB, and is
+  hashed; a mismatch refuses the policy. The pin is checked at load and again
+  in the namespace launcher, immediately before it applies the sandbox: the
+  launcher is outside the parent's Landlock and adds the execute rule by path,
+  so a file replaced after load would otherwise be granted. An execute path
+  inside a `filesystem.write` root is refused, so the script cannot swap the
+  content under the pin. A symbolic link is resolved before the check. A
+  copied launcher is allowed only when its exact content is pinned; a
+  path-only allow is refused. The allowlist must be the
+  same set as `filesystem.execute`: every allowlist entry must appear in the
+  execute list, and every execute entry must appear in the allowlist. A path
+  granted for execution but absent from the runnable set would let an allowed
+  program execute it (for example `find -exec`); the policy is refused. A
+  multi-hardlink allowed program is refused at launch when the policy has a
+  write root, for the same reason. The example above shows a zero digest as a
+  placeholder; compute the real digest with `sha256sum <path>`.
 - With a policy, the runtime refuses a program under `/proc`, a basename that
   is a launcher, an interpreter, the dynamic loader or libc (also when a
   symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a

@@ -20,19 +20,34 @@ public sealed class ScriptsPolicyTests
     private static void DeletePolicy(string path) =>
         Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
 
+    private static string ResolveExecutable(string path) =>
+        File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? Path.GetFullPath(path);
+
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static string PinnedEntry(string path)
+    {
+        var resolved = ResolveExecutable(path);
+        return $$"""{ "path": "{{resolved}}", "sha256": "{{Sha256(resolved)}}" }""";
+    }
+
     [Fact]
     public void Valid_policy_resolves_workspace_and_keeps_allowlists()
     {
-        var echo = File.ResolveLinkTarget("/usr/bin/echo", returnFinalTarget: true)?.FullName ?? "/usr/bin/echo";
+        var echo = ResolveExecutable("/usr/bin/echo");
         var path = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": {
                 "read": ["${workspace}"],
                 "write": ["${workspace}/out"],
                 "execute": ["{{echo}}"]
               },
-              "process": { "allow": ["{{echo}}"] },
+              "process": { "allow": [{{PinnedEntry(echo)}}] },
               "environment": { "allow": ["PATH", "HOME"] },
               "network": false,
               "limits": { "cpu_seconds": 5, "file_size_bytes": 1048576, "open_files": 256, "processes": 4096 }
@@ -66,7 +81,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Policy_with_unknown_key_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "unexpected": true }""");
+        var path = WritePolicy("""{ "schema_version": 2, "unexpected": true }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -81,7 +96,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Policy_with_network_true_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": true }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": true }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -96,7 +111,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Policy_with_process_allow_without_execute_directory_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "process": { "allow": ["/usr/bin/echo"] } }""");
+        var path = WritePolicy($$"""{ "schema_version": 2, "process": { "allow": [{{PinnedEntry("/usr/bin/echo")}}] } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -114,15 +129,15 @@ public sealed class ScriptsPolicyTests
         var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-writable-exec-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var tool = Path.Combine(directory, "tool");
-        File.WriteAllText(tool, string.Empty);
+        File.Copy("/usr/bin/echo", tool);
         var path = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": {
                 "write": ["{{directory}}"],
                 "execute": ["{{tool}}"]
               },
-              "process": { "allow": ["{{tool}}"] }
+              "process": { "allow": [{{PinnedEntry(tool)}}] }
             }
             """);
         try
@@ -140,7 +155,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Policy_with_execute_outside_process_allow_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "filesystem": { "execute": ["/usr/bin/echo"] } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "filesystem": { "execute": ["/usr/bin/echo"] } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -153,9 +168,253 @@ public sealed class ScriptsPolicyTests
     }
 
     [Fact]
+    public void Policy_with_a_string_process_allow_entry_is_refused()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["/usr/bin/echo"] },
+              "process": { "allow": ["/usr/bin/echo"] }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("objects", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_a_missing_process_allow_pin_is_refused()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["/usr/bin/echo"] },
+              "process": { "allow": [{ "path": "/usr/bin/echo" }] }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("sha256", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_a_mismatched_process_allow_pin_is_refused()
+    {
+        var path = WritePolicy("""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["/usr/bin/echo"] },
+              "process": {
+                "allow": [{ "path": "/usr/bin/echo", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }]
+              }
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("not the pinned", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_a_valid_pin_allows_the_program()
+    {
+        var echo = ResolveExecutable("/usr/bin/echo");
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["{{echo}}"] },
+              "process": { "allow": [{{PinnedEntry(echo)}}] }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.True(policy.AllowsProgram(echo));
+            Assert.Single(policy.AllowedPrograms);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_a_copied_launcher_is_allowed_only_with_its_exact_pin()
+    {
+        var source = File.Exists("/usr/bin/dash") ? "/usr/bin/dash" : "/bin/dash";
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-copied-launcher-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var tool = Path.Combine(directory, "tool");
+        File.Copy(source, tool);
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["{{tool}}"] },
+              "process": { "allow": [{{PinnedEntry(tool)}}] }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            Assert.True(policy.AllowsProgram(tool));
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Transport_carries_the_pinned_programs()
+    {
+        var echo = ResolveExecutable("/usr/bin/echo");
+        var path = WritePolicy($$"""
+            {
+              "schema_version": 2,
+              "filesystem": { "execute": ["{{echo}}"] },
+              "process": { "allow": [{{PinnedEntry(echo)}}] }
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
+            var transported = ScriptsPolicy.FromTransport(policy.ToTransportBytes(0), out var childReason);
+            Assert.NotNull(transported);
+            Assert.Equal(string.Empty, childReason);
+            Assert.True(transported.AllowsProgram(echo));
+            Assert.Single(transported.AllowedPrograms);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_audit_inside_a_write_root_is_refused()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-audit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = WritePolicy("""
+            {
+              "schema_version": 2,
+              "filesystem": { "write": ["${workspace}/out"] },
+              "audit": "${workspace}/out/audit.jsonl"
+            }
+            """);
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, directory, out _, out var reason));
+            Assert.Contains("filesystem.write", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Policy_with_audit_outside_a_write_root_loads()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-policy-audit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = WritePolicy("""
+            {
+              "schema_version": 2,
+              "filesystem": { "write": ["${workspace}/out"] },
+              "audit": "${workspace}/audit.jsonl"
+            }
+            """);
+        try
+        {
+            Assert.True(ScriptsPolicy.TryLoad(path, directory, out var policy, out var reason), reason);
+            Assert.Equal(Path.Combine(directory, "audit.jsonl"), policy.AuditPath);
+        }
+        finally
+        {
+            DeletePolicy(path);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Policy_file_over_the_size_bound_is_refused()
+    {
+        var path = WritePolicy(new string(' ', (1024 * 1024) + 1) + """{ "schema_version": 2 }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("exceeds", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_over_the_json_depth_bound_is_refused()
+    {
+        var nested = new string('[', 100) + new string(']', 100);
+        var path = WritePolicy($$"""{ "schema_version": 2, "filesystem": { "read": {{nested}} } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("depth", reason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Policy_over_the_array_entry_bound_is_refused()
+    {
+        var values = string.Join(", ", Enumerable.Repeat("\"/tmp\"", 4097));
+        var path = WritePolicy($$"""{ "schema_version": 2, "filesystem": { "read": [{{values}}] } }""");
+        try
+        {
+            Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
+            Assert.Contains("more than 4096", reason);
+        }
+        finally
+        {
+            DeletePolicy(path);
+        }
+    }
+
+    [Fact]
+    public void Inherited_policy_over_the_size_bound_is_refused()
+    {
+        var payload = new byte[(int)ScriptsPolicy.MaximumPolicyBytes + 1];
+        Assert.Null(ScriptsPolicy.FromTransport(payload, out var reason));
+        Assert.Contains("exceeds", reason);
+    }
+
+    [Fact]
     public void Policy_with_too_few_processes_is_refused_before_the_runtime_breaks()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "limits": { "processes": 64 } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "limits": { "processes": 64 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -170,7 +429,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Aggregate_limits_are_read_and_bounded()
     {
-        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 67108864, "wall_seconds": 10 } }""");
+        var valid = WritePolicy("""{ "schema_version": 2, "limits": { "memory_bytes": 67108864, "wall_seconds": 10 } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
@@ -182,7 +441,7 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(valid);
         }
 
-        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "memory_bytes": 33554432 } }""");
+        var tooSmall = WritePolicy("""{ "schema_version": 2, "limits": { "memory_bytes": 33554432 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
@@ -193,7 +452,7 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(tooSmall);
         }
 
-        var tooLong = WritePolicy("""{ "schema_version": 1, "limits": { "wall_seconds": 86401 } }""");
+        var tooLong = WritePolicy("""{ "schema_version": 2, "limits": { "wall_seconds": 86401 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(tooLong, "/tmp", out _, out var reason));
@@ -208,7 +467,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void A_captured_output_limit_is_read_and_bounded()
     {
-        var valid = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4096 } }""");
+        var valid = WritePolicy("""{ "schema_version": 2, "limits": { "captured_output_bytes": 4096 } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(valid, "/tmp", out var policy, out var reason), reason);
@@ -219,7 +478,7 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(valid);
         }
 
-        var tooSmall = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 4095 } }""");
+        var tooSmall = WritePolicy("""{ "schema_version": 2, "limits": { "captured_output_bytes": 4095 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(tooSmall, "/tmp", out _, out var reason));
@@ -230,7 +489,7 @@ public sealed class ScriptsPolicyTests
             DeletePolicy(tooSmall);
         }
 
-        var tooLarge = WritePolicy("""{ "schema_version": 1, "limits": { "captured_output_bytes": 268435457 } }""");
+        var tooLarge = WritePolicy("""{ "schema_version": 2, "limits": { "captured_output_bytes": 268435457 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(tooLarge, "/tmp", out _, out var reason));
@@ -245,7 +504,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Policy_without_environment_allow_keeps_the_minimal_default()
     {
-        var path = WritePolicy("""{ "schema_version": 1 }""");
+        var path = WritePolicy("""{ "schema_version": 2 }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
@@ -268,7 +527,7 @@ public sealed class ScriptsPolicyTests
     [InlineData("GCONV_PATH")]
     public void Policy_refuses_a_loader_environment_variable(string name)
     {
-        var path = WritePolicy($$"""{ "schema_version": 1, "environment": { "allow": ["{{name}}"] } }""");
+        var path = WritePolicy($$"""{ "schema_version": 2, "environment": { "allow": ["{{name}}"] } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -285,7 +544,7 @@ public sealed class ScriptsPolicyTests
     {
         var path = WritePolicy("""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "network": {
                 "allow": [
                   { "host": "API.Example.COM.", "port": 443 },
@@ -344,10 +603,10 @@ public sealed class ScriptsPolicyTests
     {
         var policies = new[]
         {
-            """{ "schema_version": 1, "network": false }""",
-            """{ "schema_version": 1 }""",
-            """{ "schema_version": 1, "network": {} }""",
-            """{ "schema_version": 1, "network": { "allow": [] } }""",
+            """{ "schema_version": 2, "network": false }""",
+            """{ "schema_version": 2 }""",
+            """{ "schema_version": 2, "network": {} }""",
+            """{ "schema_version": 2, "network": { "allow": [] } }""",
         };
         foreach (var text in policies)
         {
@@ -369,11 +628,11 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_allow_with_process_allow_is_refused()
     {
-        var path = WritePolicy("""
+        var path = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "execute": ["/usr/bin/echo"] },
-              "process": { "allow": ["/usr/bin/echo"] },
+              "process": { "allow": [{{PinnedEntry("/usr/bin/echo")}}] },
               "network": { "allow": [{ "host": "example.com", "port": 443 }] }
             }
             """);
@@ -391,7 +650,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_proxy_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "proxy": "http://127.0.0.1:3128" } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "proxy": "http://127.0.0.1:3128" } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -414,7 +673,7 @@ public sealed class ScriptsPolicyTests
             """[{ "host": "example.com" }]""",
         })
         {
-            var path = WritePolicy($$"""{ "schema_version": 1, "network": { "allow": {{allow}} } }""");
+            var path = WritePolicy($$"""{ "schema_version": 2, "network": { "allow": {{allow}} } }""");
             try
             {
                 Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out _), allow);
@@ -429,7 +688,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_tls_below_12_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "tls": { "minimum_version": "1.1" } } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "tls": { "minimum_version": "1.1" } } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -444,8 +703,8 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_zero_redirects_is_allowed_and_timeouts_must_be_positive()
     {
-        var zero = WritePolicy("""{ "schema_version": 1, "network": { "redirects": { "maximum": 0 } } }""");
-        var timeout = WritePolicy("""{ "schema_version": 1, "network": { "timeouts": { "connect_ms": 0 } } }""");
+        var zero = WritePolicy("""{ "schema_version": 2, "network": { "redirects": { "maximum": 0 } } }""");
+        var timeout = WritePolicy("""{ "schema_version": 2, "network": { "timeouts": { "connect_ms": 0 } } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(zero, "/tmp", out var policy, out var reason), reason);
@@ -463,7 +722,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_body_limit_above_the_bytes_maximum_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "body_limit_bytes": 268435457 } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "body_limit_bytes": 268435457 } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -478,7 +737,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_unknown_key_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "unexpected": true } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "unexpected": true } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -493,8 +752,8 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_cookies_default_to_the_documented_bounds_and_are_off_when_absent()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": {} } }""");
-        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "cookies": {} } }""");
+        var absent = WritePolicy("""{ "schema_version": 2, "network": { "allow": [] } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
@@ -515,7 +774,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_cookies_false_disables_the_jar()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": false } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "cookies": false } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(path, "/tmp", out var policy, out var reason), reason);
@@ -530,8 +789,8 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_cookies_true_and_unknown_keys_are_refused()
     {
-        var truePath = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": true } }""");
-        var unknown = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "cookies": { "unexpected": 1 } } }""");
+        var truePath = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "cookies": true } }""");
+        var unknown = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "cookies": { "unexpected": 1 } } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(truePath, "/tmp", out _, out var trueReason));
@@ -553,7 +812,7 @@ public sealed class ScriptsPolicyTests
     [InlineData("""{ "maximum_bytes": 1048577 }""")]
     public void Network_cookies_out_of_range_are_refused(string cookies)
     {
-        var path = WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [], "cookies": {{cookies}} } }""");
+        var path = WritePolicy($$"""{ "schema_version": 2, "network": { "allow": [], "cookies": {{cookies}} } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -584,7 +843,7 @@ public sealed class ScriptsPolicyTests
         File.WriteAllText(crlPath, PemEncoding.WriteString("X509 CRL", crl));
         var path = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "read": ["{{directory}}"] },
               "network": {
                 "allow": [{ "host": "127.0.0.1", "port": 443 }],
@@ -629,14 +888,14 @@ public sealed class ScriptsPolicyTests
 
         var malformedPolicy = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "read": ["{{directory}}"] },
               "network": { "allow": [], "tls": { "revocation": "offline", "crl": ["{{malformed}}"] } }
             }
             """);
         var oversizedPolicy = WritePolicy($$"""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "filesystem": { "read": ["{{directory}}"] },
               "network": { "allow": [], "tls": { "revocation": "offline", "crl": ["{{oversized}}"] } }
             }
@@ -659,7 +918,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_crl_without_offline_revocation_is_refused()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "tls": { "crl": ["${workspace}/ca.crl"] } } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "tls": { "crl": ["${workspace}/ca.crl"] } } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -674,7 +933,7 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_revocation_required_must_be_boolean()
     {
-        var path = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "tls": { "revocation": "offline", "revocation_required": "yes" } } }""");
+        var path = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "tls": { "revocation": "offline", "revocation_required": "yes" } } }""");
         try
         {
             Assert.False(ScriptsPolicy.TryLoad(path, "/tmp", out _, out var reason));
@@ -701,7 +960,7 @@ public sealed class ScriptsPolicyTests
     {
         var path = WritePolicy("""
             {
-              "schema_version": 1,
+              "schema_version": 2,
               "network": {
                 "allow": [{ "host": "127.0.0.1", "port": 443 }],
                 "cookies": { "maximum": 4, "maximum_bytes": 2048 },
@@ -728,10 +987,10 @@ public sealed class ScriptsPolicyTests
     [Fact]
     public void Network_decompression_is_on_by_default_and_parses_a_subset()
     {
-        var absent = WritePolicy("""{ "schema_version": 1, "network": { "allow": [] } }""");
-        var subset = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "encodings": ["gzip", "br"] } } }""");
-        var disabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": false } }""");
-        var objectDisabled = WritePolicy("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": false } } }""");
+        var absent = WritePolicy("""{ "schema_version": 2, "network": { "allow": [] } }""");
+        var subset = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "decompression": { "enabled": true, "encodings": ["gzip", "br"] } } }""");
+        var disabled = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "decompression": false } }""");
+        var objectDisabled = WritePolicy("""{ "schema_version": 2, "network": { "allow": [], "decompression": { "enabled": false } } }""");
         try
         {
             Assert.True(ScriptsPolicy.TryLoad(absent, "/tmp", out var absentPolicy, out var absentReason), absentReason);
@@ -764,10 +1023,10 @@ public sealed class ScriptsPolicyTests
     }
 
     [Theory]
-    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": "gzip" } }""")]
-    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": ["zstd"] } } }""")]
-    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "encodings": [] } } }""")]
-    [InlineData("""{ "schema_version": 1, "network": { "allow": [], "decompression": { "enabled": true, "unexpected": 1 } } }""")]
+    [InlineData("""{ "schema_version": 2, "network": { "allow": [], "decompression": "gzip" } }""")]
+    [InlineData("""{ "schema_version": 2, "network": { "allow": [], "decompression": { "encodings": ["zstd"] } } }""")]
+    [InlineData("""{ "schema_version": 2, "network": { "allow": [], "decompression": { "encodings": [] } } }""")]
+    [InlineData("""{ "schema_version": 2, "network": { "allow": [], "decompression": { "enabled": true, "unexpected": 1 } } }""")]
     public void Network_decompression_refuses_an_unknown_encoding_or_shape(string policy)
     {
         var path = WritePolicy(policy);
@@ -910,5 +1169,5 @@ public sealed class ScriptsPolicyTests
     }
 
     private static string WriteNetworkPolicy(string host = "example.com", int port = 443) =>
-        WritePolicy($$"""{ "schema_version": 1, "network": { "allow": [{ "host": "{{host}}", "port": {{port}} }] } }""");
+        WritePolicy($$"""{ "schema_version": 2, "network": { "allow": [{ "host": "{{host}}", "port": {{port}} }] } }""");
 }

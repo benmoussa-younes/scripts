@@ -35,6 +35,12 @@ internal static class SandboxLauncher
                 return 126;
             }
 
+            if (!policy.TryVerifyPinnedProgram(request.ResolvedPath, out reason))
+            {
+                WriteFailure(reason);
+                return 126;
+            }
+
             if (!NativeSandbox.ApplyKernel(policy, request.HasRunCgroup, out reason))
             {
                 WriteFailure(reason);

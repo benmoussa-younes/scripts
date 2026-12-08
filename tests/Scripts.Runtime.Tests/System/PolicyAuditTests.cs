@@ -14,7 +14,7 @@ public sealed class PolicyAuditTests
         try
         {
             var policyPath = Path.Combine(directory, "policy.json");
-            File.WriteAllText(policyPath, """{ "schema_version": 1 }""");
+            File.WriteAllText(policyPath, """{ "schema_version": 2 }""");
             var auditPath = Path.Combine(directory, "audit.jsonl");
             Assert.True(ScriptsPolicy.TryLoad(policyPath, directory, out var policy, out var policyReason), policyReason);
             Assert.True(PolicyAudit.TryOpen(auditPath, policy, out var audit, out var auditReason), auditReason);
@@ -71,7 +71,7 @@ public sealed class PolicyAuditTests
         try
         {
             var policyPath = Path.Combine(directory, "policy.json");
-            File.WriteAllText(policyPath, """{ "schema_version": 1 }""");
+            File.WriteAllText(policyPath, """{ "schema_version": 2 }""");
             var auditPath = Path.Combine(directory, "audit.jsonl");
             Assert.True(ScriptsPolicy.TryLoad(policyPath, directory, out var policy, out var policyReason), policyReason);
             Assert.True(PolicyAudit.TryOpen(auditPath, policy, out var audit, out var auditReason), auditReason);
