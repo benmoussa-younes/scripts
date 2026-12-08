@@ -116,6 +116,51 @@ internal static class FileContentOperations
     }
 
     /// <summary>
+    /// Reads a whole regular file as bytes with the same stat-first bound as <see cref="ReadFile"/>.
+    /// A file larger than the 256 MiB maximum is refused before any descriptor is opened or any
+    /// buffer is allocated, so a sparse or huge file cannot force the allocation first.
+    /// </summary>
+    public static byte[] ReadBytes(string filePath)
+    {
+        var nativePath = NativeFileSystem.ToNativePath(filePath);
+        var statusError = NativeFileSystem.TryGetStatus(nativePath, true, out var status);
+        if (statusError != 0)
+        {
+            throw IoFailureException.FromErrno(statusError, filePath);
+        }
+
+        if (status.IsDirectory)
+        {
+            throw IoFailureException.FromErrno(Errno.IsADirectory, filePath);
+        }
+
+        if (!status.IsRegularFile)
+        {
+            throw IoFailureException.NotARegularFile(filePath);
+        }
+
+        if (status.SizeBytes > MaximumReadableFileBytes)
+        {
+            throw TooLarge(filePath);
+        }
+
+        var fileDescriptor = Libc.Open(nativePath, Libc.OpenReadOnly | Libc.OpenCloseOnExec, 0);
+        if (fileDescriptor < 0)
+        {
+            throw IoFailureException.FromErrno(Marshal.GetLastPInvokeError(), filePath);
+        }
+
+        try
+        {
+            return ReadDescriptorBytes(fileDescriptor, filePath, status.SizeBytes);
+        }
+        finally
+        {
+            Libc.Close(fileDescriptor);
+        }
+    }
+
+    /// <summary>
     /// Reads a whole regular file while refusing a final symbolic link (SPEC-STDLIB §7.2). Only the final component
     /// is refused: intermediate links are followed by the kernel (scripts has no <c>openat</c>/dirfd API). The path is
     /// opened first and the type/size is read from the descriptor, so a path/descriptor swap cannot change what is
@@ -169,6 +214,15 @@ internal static class FileContentOperations
     /// <summary>Reads an already-validated descriptor to EOF with the 2^28-byte cap and strict UTF-8 decode.</summary>
     private static string ReadDescriptorContent(int fileDescriptor, string filePath, long sizeBytes)
     {
+        var content = ReadDescriptorBytes(fileDescriptor, filePath, sizeBytes);
+        return NativeText.TryDecodeStrict(content, out var text)
+            ? text
+            : throw new IoFailureException(IoErrorKinds.InvalidEncoding, filePath, "the content is not valid UTF-8 text");
+    }
+
+    /// <summary>Reads an already-validated descriptor to EOF with the 2^28-byte cap.</summary>
+    private static byte[] ReadDescriptorBytes(int fileDescriptor, string filePath, long sizeBytes)
+    {
         var content = new byte[Math.Max(sizeBytes + 1, 4096)];
         var contentLength = 0;
         while (true)
@@ -208,9 +262,12 @@ internal static class FileContentOperations
             throw TooLarge(filePath);
         }
 
-        return NativeText.TryDecodeStrict(content.AsSpan(0, contentLength), out var text)
-            ? text
-            : throw new IoFailureException(IoErrorKinds.InvalidEncoding, filePath, "the content is not valid UTF-8 text");
+        if (contentLength != content.Length)
+        {
+            Array.Resize(ref content, contentLength);
+        }
+
+        return content;
     }
 
     /// <summary>

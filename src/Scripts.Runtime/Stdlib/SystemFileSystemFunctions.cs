@@ -59,45 +59,8 @@ internal static class SystemFileSystemFunctions
         });
 
     private static Value ReadBytes(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() =>
-        {
-            var filePath = SystemValues.PathAt(arguments, 0);
-            if (Directory.Exists(filePath))
-            {
-                throw new IoFailureException(IoErrorKinds.IsADirectory, filePath, "is a directory");
-            }
-
-            try
-            {
-                var data = File.ReadAllBytes(filePath);
-                if (data.LongLength > Limits.MaximumReadFileBytes)
-                {
-                    throw new IoFailureException(IoErrorKinds.TooLarge, filePath, "the file is larger than the maximum");
-                }
-
-                return SystemValues.Success(new BytesValue(data));
-            }
-            catch (FileNotFoundException)
-            {
-                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
-            }
-            catch (DirectoryNotFoundException)
-            {
-                throw new IoFailureException(IoErrorKinds.NotFound, filePath, "not found");
-            }
-            catch (UnauthorizedAccessException)
-            {
-                throw new IoFailureException(IoErrorKinds.PermissionDenied, filePath, "permission denied");
-            }
-            catch (PathTooLongException)
-            {
-                throw new IoFailureException(IoErrorKinds.InvalidPath, filePath, "path too long");
-            }
-            catch (IOException exception)
-            {
-                throw new IoFailureException(IoErrorKinds.Other, filePath, exception.Message);
-            }
-        });
+        SystemValues.GuardIo(() => SystemValues.Success(
+            new BytesValue(FileContentOperations.ReadBytes(SystemValues.PathAt(arguments, 0)))));
 
     private static Value WriteBytes(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>

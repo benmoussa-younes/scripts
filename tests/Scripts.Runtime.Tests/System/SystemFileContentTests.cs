@@ -171,6 +171,41 @@ public sealed class SystemReadFileTests
 }
 
 [Collection(SystemTestCollection.Name)]
+public sealed class SystemReadBytesTests
+{
+    [Fact]
+    public void Reads_the_exact_bytes()
+    {
+        using var workspace = new SystemTestWorkspace();
+        var path = workspace.Combine("bytes.bin");
+        File.WriteAllBytes(path, [0x00, 0xFF, 0x80, 0x61]);
+
+        var data = Ok<BytesValue>(Call("filesystem.read_bytes", PathOf(path))).ToArray();
+
+        Assert.Equal(new byte[] { 0x00, 0xFF, 0x80, 0x61 }, data);
+    }
+
+    [Fact]
+    public void Refuses_a_large_file_before_opening_it()
+    {
+        if (SystemRawFiles.RunningAsRoot)
+        {
+            return;
+        }
+
+        using var workspace = new SystemTestWorkspace();
+        var path = workspace.Combine("sparse.bin");
+        using (var stream = File.Create(path))
+        {
+            stream.SetLength((1L << 28) + 1);
+        }
+        File.SetUnixFileMode(path, UnixFileMode.None);
+
+        AssertIoError(Call("filesystem.read_bytes", PathOf(path)), "too_large", path);
+    }
+}
+
+[Collection(SystemTestCollection.Name)]
 public sealed class SystemReadFileNoFollowTests
 {
     [Fact]
