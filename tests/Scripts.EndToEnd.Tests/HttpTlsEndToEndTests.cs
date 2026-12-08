@@ -51,6 +51,44 @@ public sealed class HttpTlsEndToEndTests
     }
 
     [Fact]
+    public void A_tls_request_without_the_trust_store_allowance_does_not_trust_the_launcher_ca()
+    {
+        var workspace = CreateWorkspace();
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
+            using var server = new LocalHttpServer(
+                IPAddress.Loopback,
+                _ => LocalHttpResponse.Text(200, "secure"),
+                certificate);
+            var policy = WritePolicy(workspace, Allow("127.0.0.1", server.Port), allowTrustStore: false);
+            var script = Write(workspace, "tls-no-allow.scs", $$"""
+                match http.get("https://127.0.0.1:{{server.Port}}/secure") {
+                    ok(response) => io.write_standard_output_line("{response.status}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunWithEnvironment(
+                new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
+                "run",
+                "--no-warnings",
+                "--profile",
+                policy,
+                script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("tls_failed\n", result.StandardOutput);
+        }
+        finally
+        {
+            certificate?.Dispose();
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
     public async Task A_tls_request_to_a_plain_server_is_tls_failed()
     {
         var workspace = CreateWorkspace();

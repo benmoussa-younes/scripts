@@ -687,6 +687,7 @@ public static class ScriptsApplication
             return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
         }
 
+        ClearAmbientTrustStore(policy);
         var audit = OpenPolicyAudit(policy, command, out var auditFailure);
         if (auditFailure is not null)
         {
@@ -770,6 +771,7 @@ public static class ScriptsApplication
             return ReportPolicyFailure(policyFailure, runJson: true, errorsJson: false);
         }
 
+        ClearAmbientTrustStore(policy);
         var audit = OpenPolicyAudit(policy, command, out var auditFailure);
         if (auditFailure is not null)
         {
@@ -851,6 +853,35 @@ public static class ScriptsApplication
             runtimeErrors,
             check.Warnings);
         return WriteStandardOutput(document + "\n") ? exitCode : FailedOutputExitCode;
+    }
+
+    /// <summary>
+    /// The OpenSSL trust-store variables are process-wide and are read by the TLS stack. A policy
+    /// that does not name them must not inherit the launcher's test CA, so clear them once after
+    /// the policy is known and before the sandbox and the first TLS handshake.
+    /// </summary>
+    private static void ClearAmbientTrustStore(ScriptsPolicy? policy)
+    {
+        if (policy is null)
+        {
+            return;
+        }
+
+        ClearUnallowedEnvironmentVariable("SSL_CERT_FILE", policy);
+        ClearUnallowedEnvironmentVariable("SSL_CERT_DIR", policy);
+    }
+
+    private static void ClearUnallowedEnvironmentVariable(string name, ScriptsPolicy policy)
+    {
+        if (policy.AllowsEnvironment(name))
+        {
+            return;
+        }
+
+        Environment.SetEnvironmentVariable(name, null);
+        // WHY: the managed environment and the native environment are separate here; OpenSSL
+        // reads SSL_CERT_FILE/SSL_CERT_DIR through getenv, so unsetenv is the effective clear.
+        _ = Libc.UnsetEnvironmentVariable(NativeText.ToNullTerminated(name));
     }
 
     /// <summary>A load failure under <c>--json-out</c> is a static error document with termination <c>static_error</c> and code 252 for an unreadable script.</summary>

@@ -78,7 +78,8 @@ internal static class HttpTestFiles
         string? minimumTls = null,
         string? revocation = null,
         IReadOnlyList<string>? crls = null,
-        bool revocationRequired = false)
+        bool revocationRequired = false,
+        bool allowTrustStore = true)
     {
         var tlsParts = new List<string>();
         if (minimumTls is not null)
@@ -105,10 +106,13 @@ internal static class HttpTestFiles
         var cookiesLine = cookies is null ? string.Empty : ",\n    \"cookies\": " + cookies;
         var decompressionLine = decompression is null ? string.Empty : ",\n    \"decompression\": " + decompression;
         var auditLine = audit is null ? string.Empty : ",\n  \"audit\": \"" + audit + "\"";
+        var environmentLine = allowTrustStore
+            ? ",\n  \"environment\": { \"allow\": [\"PATH\", \"HOME\", \"LANG\", \"LC_ALL\", \"TZ\", \"SSL_CERT_FILE\"] }"
+            : string.Empty;
         var policy = $$"""
             {
               "schema_version": 1,
-              "filesystem": { "read": ["${workspace}"] },
+              "filesystem": { "read": ["${workspace}"] }{{environmentLine}},
               "network": {
                 "allow": [{{allow}}],
                 "timeouts": { "connect_ms": {{connectMs}}, "total_ms": {{totalMs}} },

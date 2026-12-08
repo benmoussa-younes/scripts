@@ -161,11 +161,13 @@ port (Landlock ABI 4 or later; an older kernel fails closed with
 `SCRIPTS-RUNTIME-0023`). Seccomp always denies the namespace, mount, tracing,
 keyring and io_uring syscalls; when the policy allows network it permits only
 `AF_INET`/`AF_INET6` stream sockets with the TCP protocol. rlimits bound
-resource use. The TLS trust store is read from `/etc/ssl/certs` (public data)
-and from a test CA named by `SSL_CERT_FILE`; the policy's `read` roots must
-cover a custom CA path. The trust store is process-wide: the variable is read
-at process start and is honored even when it is not in `environment.allow`, so
-keep the launcher environment trusted. Certificate revocation is checked only
+resource use. When the policy enables `network`, the TLS trust store is read
+from `/etc/ssl/certs` (public data) and `/etc/ssl/openssl.cnf`. A custom CA is
+named by `SSL_CERT_FILE` or `SSL_CERT_DIR`; the variable must be listed in
+`environment.allow` and the CA path must be inside the policy's `read` roots.
+A policy that does not allow the variable clears it once after policy load,
+before the sandbox and the first handshake, so the launcher's test CA is never
+trusted implicitly. Certificate revocation is checked only
 when the policy sets `tls.revocation: "offline"`: the signed CRLs are read and
 parsed at policy load, and a revoked leaf or intermediate is `tls_failed`.
 There is no OCSP and no online fetch. The process allowlist is checked at each
