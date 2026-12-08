@@ -144,6 +144,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   direct child: namespace PID 1 exits with the target and the kernel kills the
   namespace. `run_inherit`, `run`, `spawn`, pipelines and `run_script` all use
   the boundary.
+- The package depends on `util-linux (>= 2.36)` so lintian accepts the
+  essential-package version pin; `verify-release.sh` checks the embedded pinned
+  Core tree and the `CORE-COMMIT.txt` record in the source archive.
 
 ### Deferred
 
