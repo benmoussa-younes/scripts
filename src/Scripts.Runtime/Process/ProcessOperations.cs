@@ -61,9 +61,10 @@ internal static class ProcessOperations
             throw ProcessFailureException.Other(request.Program, reason);
         }
 
-        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        var auditFileDescriptor = -1;
         try
         {
+            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
             context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
             return RunCaptured(
                 context,
@@ -125,9 +126,10 @@ internal static class ProcessOperations
             throw ProcessFailureException.Other(request.Program, reason);
         }
 
-        var auditFileDescriptor = context.PolicyAudit?.InheritedFileDescriptor ?? -1;
+        var auditFileDescriptor = -1;
         try
         {
+            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
             context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
             return RunInheriting(
                 context,
@@ -158,6 +160,21 @@ internal static class ProcessOperations
 
     private static long CapturedOutputLimit(RuntimeContext context) =>
         context.Policy?.Limits.CapturedOutputBytes ?? PolicyLimits.Default.CapturedOutputBytes;
+
+    private static int OpenAuditDescriptor(RuntimeContext context, string program)
+    {
+        if (context.PolicyAudit is not { } audit)
+        {
+            return -1;
+        }
+
+        if (!audit.TryDuplicateInherited(out var fileDescriptor, out var reason))
+        {
+            throw ProcessFailureException.Other(program, reason);
+        }
+
+        return fileDescriptor;
+    }
 
     private static RecordValue RunCaptured(
         RuntimeContext context,

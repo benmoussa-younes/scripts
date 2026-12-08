@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Scripts.Core;
+using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Tests;
 
@@ -55,6 +56,35 @@ public sealed class PolicyAuditTests
             var auditText = string.Join("\n", lines);
             Assert.DoesNotContain("https://", auditText, StringComparison.Ordinal);
             Assert.DoesNotContain("authorization", auditText, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Inherited_descriptor_duplicate_is_checked_and_closed()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scripts-audit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var policyPath = Path.Combine(directory, "policy.json");
+            File.WriteAllText(policyPath, """{ "schema_version": 1 }""");
+            var auditPath = Path.Combine(directory, "audit.jsonl");
+            Assert.True(ScriptsPolicy.TryLoad(policyPath, directory, out var policy, out var policyReason), policyReason);
+            Assert.True(PolicyAudit.TryOpen(auditPath, policy, out var audit, out var auditReason), auditReason);
+            var openAudit = audit!;
+
+            Assert.True(openAudit.TryDuplicateInherited(out var duplicate, out var duplicateReason), duplicateReason);
+            Assert.True(duplicate >= 0);
+            Libc.Close(duplicate);
+
+            openAudit.Dispose();
+            Assert.False(openAudit.TryDuplicateInherited(out var closed, out var closedReason));
+            Assert.Equal(-1, closed);
+            Assert.Contains("closed", closedReason, StringComparison.Ordinal);
         }
         finally
         {
