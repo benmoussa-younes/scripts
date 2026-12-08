@@ -423,8 +423,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var errorCodes = document.RootElement.GetProperty("error_codes").EnumerateArray().ToList();
 
-        Assert.Equal(203, ErrorCatalog.All.Count);
-        Assert.Equal(203, errorCodes.Count);
+        Assert.Equal(204, ErrorCatalog.All.Count);
+        Assert.Equal(204, errorCodes.Count);
         for (var errorIndex = 0; errorIndex < errorCodes.Count; errorIndex++)
         {
             var expected = ErrorCatalog.All[errorIndex];
