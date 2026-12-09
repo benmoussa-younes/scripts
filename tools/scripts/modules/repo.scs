@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# repo — root, file access and the literal-program command helpers.
 
 public function root_from(script: path) -> path {
     return script.parent().parent().parent().parent()
@@ -102,6 +101,9 @@ public function problems_from(label: string, outcome: result<process_result, err
                 }
                 let lines = output.lines()
                 return ["{label}: exit {completed.exit_code}: {lines[lines.length() - 1]}"]
+            }
+            if label == "integration" {
+                return ["{label}: exit {completed.exit_code}: {detail}"]
             }
             let hint = failure_hint(detail)
             if hint != "" {

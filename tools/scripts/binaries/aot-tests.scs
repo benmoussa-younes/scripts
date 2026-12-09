@@ -93,7 +93,7 @@ for project in projects {
                 io.write_standard_error(completed.standard_error)
             }
             if completed.exit_code != 0 {
-                print_tail(completed.standard_output, 40)
+                io.write_standard_error(completed.standard_output)
                 let summary = failure_summary(completed.standard_output)
                 if summary != "" {
                     io.write_standard_error_line(summary)
