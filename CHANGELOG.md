@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The policy is loaded, the audit opened and the sandbox applied **before** the
   entry and its imports are read; a parse-error excerpt cannot print a file
   outside the read roots.
+- The native binary targets the x86-64-v3 baseline (AVX2, Haswell 2013+); a
+  pre-AVX2 CPU is refused at startup. The compatibility table states the floor.
 - The namespace broker, the script child and the cgroup janitor start
   `/proc/self/exe`; the broker passes the running image to `unshare` as an
   inherited descriptor, so a writable binary path cannot be replaced before
@@ -53,8 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A non-scripts `#!` program is refused with or without a policy; a `.scs`
   script is the only script form. `scripts` itself is no longer a launcher:
-  a literal `scripts` is not `SCRIPTS-PROCESS-0001`, and a copied `scripts`
-  binary is `launcher_refused`.
+  a literal `scripts` is not `SCRIPTS-PROCESS-0001`; a copy named `scripts` is
+  `launcher_refused`, and a neutral-name copy runs as an ELF.
 
 ## [0.6.0] - 2026-12-07
 

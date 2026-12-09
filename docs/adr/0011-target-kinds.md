@@ -144,8 +144,9 @@ Check-time: the literal launcher refusal, the literal `scripts` acceptance, a
 computed program is clean, `--deny-warnings` still fails on an unused binding.
 Runtime: a `.scs` target captures/inherits, runs with and without a policy,
 keeps the policy/audit/depth, is read under the read roots; a foreign shebang is
-refused with and without a policy; a computed interpreter is refused; a copied
-`scripts` is refused; the running `scripts` `check`/`format`/`run` work under a
+refused with and without a policy; a computed interpreter is refused; a copy
+named `scripts` is refused (a neutral-name copy runs as an ELF); the running
+`scripts` `check`/`format`/`run` work under a
 policy; `/proc/self/exe` as a requested target is refused.
 Security: the running image is `/proc/self/exe`; the policy is applied before
 the source is read; the broker passes the image by descriptor.

@@ -42,13 +42,14 @@ no build step for the script.
 
 ## Requirements
 
-Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
+Linux x86-64-v3 (AVX2, Haswell 2013+), glibc 2.34 or newer. A pre-AVX2 CPU is
+refused at startup. The binary links against libc and libm;
 Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian
 `libsodium23`); the .NET cryptography uses the system OpenSSL
 (`libcrypto.so.3`; Debian bookworm `libssl3`, trixie `libssl3t64`); no .NET
 runtime is needed at run time. Policy child launches also require `util-linux`
 (`unshare`) and unprivileged user namespaces; a host without them fails a
-policy launch closed. Building from source needs the .NET SDK 10.0.404 (see
+policy launch closed. Building from source needs the .NET SDK 10.0.405 (see
 `global.json`), clang and zlib1g-dev.
 
 ## Install
@@ -155,12 +156,12 @@ io.write_standard_output_line(outcome.standard_output)
 
 | Command | What it does |
 |---|---|
-| `scripts run [--no-warnings] <file> [argument…]` | check, then run; `--no-warnings` hides the human warning block only |
-| `scripts check [--module] <file>` | static analysis without running; `--fix` applies the safe fixes; `--module` checks a module on its own |
-| `scripts explain <file>` | check, then explain each statement in English |
-| `scripts format [--check] <file>` | rewrite the canonical layout, or with `--check` report whether it is canonical |
-| `scripts describe --format json` | the machine-readable language reference |
-| `scripts --version`, `scripts --help` | version and usage |
+| `scripts run [--errors-json] [--json-out] [--no-warnings] [--brief] [--profile FILE] [--] <script.scs>\|- [argument…]` | check, then run; `--no-warnings` hides the human warning block only |
+| `scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix] [--module] [--effects] <script.scs>\|-` | static analysis without running; `--fix` applies the safe fixes; `--module` checks a module on its own |
+| `scripts explain [--json-out] <script.scs>` | check, then explain each statement in English |
+| `scripts format [--check] <script.scs>\|-` | rewrite the canonical layout, or with `--check` report whether it is canonical |
+| `scripts describe --format json [--name NAME] [--compact]` | the machine-readable language reference |
+| `scripts --version`, `scripts version`, `scripts --help`, `scripts help` | version and usage |
 
 ## Project status
 
