@@ -168,15 +168,20 @@ public sealed class InheritDescendantsEndToEndTests
         return pid;
     }
 
-    private static string WriteStubbornChild(string directory, string pidFile) =>
-        ScriptsProcess.WriteScript(
+    private static string WriteStubbornChild(string directory, string pidFile)
+    {
+        var sleeper = Path.Combine(directory, "sleep");
+        File.Copy("/bin/sleep", sleeper, overwrite: true);
+        File.SetUnixFileMode(sleeper, (UnixFileMode)Convert.ToInt32("755", 8));
+        return ScriptsProcess.WriteScript(
             directory,
             "stubborn-child.scs",
             $$"""
-            let descendant = process.spawn("/bin/sleep", ["30"])?
+            let descendant = process.spawn("{{sleeper}}", ["30"])?
             filesystem.write_file_overwrite("{descendant.process_identifier}\n", p"{{pidFile}}")?
             time.sleep_milliseconds(300000)?
             """);
+    }
 
     private static string WriteExecutable(string directory, string name, string contents)
     {
