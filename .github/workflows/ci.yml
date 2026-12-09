@@ -19,33 +19,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Set up .NET (global.json)
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet packages
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', 'global.json', '**/*.csproj') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
-
-      - name: Install the pinned scripts interpreter
-        run: |
-          bootstrap="${RUNNER_TEMP}/scripts-bootstrap"
-          mkdir -p "${bootstrap}"
-          cd "${bootstrap}"
-          curl -fsSLO https://github.com/benmoussa-younes/scripts/releases/download/v0.5.1/scripts_0.5.1_linux-x64.tar.gz
-          echo "75ce266909ab294860944398d313da55672736217b8376fab35bbcc85c7f3d67  scripts_0.5.1_linux-x64.tar.gz" | sha256sum -c -
-          tar -xzf scripts_0.5.1_linux-x64.tar.gz
-          sudo install -m 0755 scripts-0.5.1/scripts /usr/local/bin/scripts
 
       - name: Core dependency
         run: |
@@ -54,9 +31,6 @@ jobs:
           git clone --branch "$pin" --depth 1 https://github.com/benmoussa-younes/core.git build-dependencies/core
           test "$(git -C build-dependencies/core describe --tags --exact-match)" = "$pin"
           test "$(git -C build-dependencies/core rev-parse HEAD)" = "$commit"
-
-      - name: Native AOT prerequisites
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
       - name: Enable unprivileged user namespaces
         run: |
@@ -69,17 +43,31 @@ jobs:
           pipx install reuse==5.0.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Gate (tree, secrets, build, format, analyzers, tests, integration, AOT, packaging, SBOM, Core pin, licence, shellcheck)
+      - name: Gate in a clean Debian container with the v0.7.0 app
         run: |
           set -o pipefail
-          tools/scripts/binaries/gate.scs all 2>&1 | tee gate.log
+          docker run --rm --privileged \
+            -v "$PWD:/work" \
+            -v "$HOME/.nuget/packages:/root/.nuget/packages" \
+            -w /work \
+            debian:trixie bash -lc '
+              set -euo pipefail
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl git clang zlib1g-dev shellcheck libsodium23 libssl3t64 util-linux
+              curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+              bash /tmp/dotnet-install.sh --version 10.0.405 --install-dir /usr/share/dotnet
+              ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+              git config --global --add safe.directory /work
+              dotnet publish src/Scripts.App/Scripts.App.csproj -c Release -r linux-x64 -m:1
+              PATH="/work/src/Scripts.App/bin/Release/net10.0/linux-x64/publish:$PATH" tools/scripts/binaries/gate.scs all
+            ' 2>&1 | tee gate.log
 
       - name: Official REUSE lint
         run: reuse lint
 
       - name: Upload gate log
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: gate-log
           path: gate.log
@@ -89,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
       - name: Install reuse
@@ -101,10 +89,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           global-json-file: global.json
       - name: Core dependency
