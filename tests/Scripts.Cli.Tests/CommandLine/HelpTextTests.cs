@@ -44,9 +44,10 @@ public sealed class HelpTextTests
     [InlineData("scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix]")]
     [InlineData("[--module] [--effects] <script.scs>|-")]
     [InlineData("scripts explain [--json-out] <script.scs>")]
-    [InlineData("scripts format [--check] <script.scs>")]
+    [InlineData("scripts format [--check] <script.scs>|-")]
     [InlineData("scripts describe --format json [--name NAME] [--compact]")]
     [InlineData("scripts --version")]
+    [InlineData("scripts version")]
     [InlineData("scripts --help")]
     [InlineData("scripts help")]
     public void Usage_lists_every_form_of_the_command_line(string usageLine)
@@ -118,7 +119,7 @@ public sealed class HelpTextTests
     {
         Assert.Contains(
             "file (never to the standard input), then checks it again. A final\n"
-            + "                  symbolic link is refused.\n",
+            + "                  symbolic link is refused.",
             HelpText.Full,
             StringComparison.Ordinal);
         Assert.DoesNotContain("--record", HelpText.Full, StringComparison.Ordinal);

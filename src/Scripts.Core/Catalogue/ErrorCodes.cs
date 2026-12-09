@@ -1,4 +1,3 @@
-// One constant per documented error code. Source, not generated.
 #nullable enable
 
 namespace Scripts.Core;
@@ -194,6 +193,7 @@ public static class ErrorCodes
     public const string Cli0016 = "SCRIPTS-CLI-0016";
     public const string Cli0017 = "SCRIPTS-CLI-0017";
     public const string Cli0018 = "SCRIPTS-CLI-0018";
+    public const string Cli0019 = "SCRIPTS-CLI-0019";
     public const string Lint0001 = "SCRIPTS-LINT-0001";
     public const string Lint0002 = "SCRIPTS-LINT-0002";
     public const string Lint0003 = "SCRIPTS-LINT-0003";

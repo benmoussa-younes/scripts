@@ -2,10 +2,6 @@ using Scripts.Core;
 
 namespace Scripts.Cli;
 
-/// <summary>
-/// Command-line parser of DESIGN 9. Reports the first violation in reading order; absences
-/// (missing script, missing <c>--format json</c>) are reported after all arguments were read.
-/// </summary>
 public static class CommandLineParser
 {
     private const string ErrorsJsonOption = "--errors-json";
@@ -49,6 +45,7 @@ public static class CommandLineParser
             "explain" => ParseScriptCommand(commandLineArguments, "explain", ExplainOptions),
             "describe" => ParseDescribe(commandLineArguments),
             "format" => ParseFormat(commandLineArguments),
+            "version" => ParseStandalone(commandLineArguments, new VersionCommand()),
             "--version" => ParseStandalone(commandLineArguments, new VersionCommand()),
             "--help" or "help" => ParseStandalone(commandLineArguments, new HelpCommand()),
             _ => Reject(ErrorCodes.Cli0002, ("command", commandName)),
@@ -85,7 +82,6 @@ public static class CommandLineParser
             }
             else if (token == StandardInputPath && AcceptsStandardInput(commandName))
             {
-                // DESIGN §9: `-` is the standard input for run and check only (explain keeps SCRIPTS-CLI-0003).
                 scriptPath = token;
             }
             else if (token == ProfileOption && acceptedOptions.Contains(ProfileOption))
@@ -191,6 +187,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0011);
         }
 
+        if (seenOptions.Contains(EffectsOption) && seenOptions.Contains(CompactOption))
+        {
+            return Reject(ErrorCodes.Cli0019);
+        }
+
         if (seenOptions.Contains(CompactOption) && !seenOptions.Contains(ErrorsJsonOption))
         {
             return Reject(ErrorCodes.Cli0017);
@@ -240,10 +241,8 @@ public static class CommandLineParser
             : Accept(new ExplainCommand(scriptPath, seenOptions.Contains(JsonOutOption)));
     }
 
-    /// <summary>DESIGN §9: only <c>run</c> and <c>check</c> read the script from the standard input.</summary>
     private static bool AcceptsStandardInput(string commandName) => commandName is "run" or "check";
 
-    // Script arguments are verbatim, except that a scripts option written before any `--` is a misplaced option, not a script argument.
     private static CommandLineParseResult ParseRunTrailingArguments(
         HashSet<string> seenOptions,
         string scriptPath,
@@ -255,8 +254,6 @@ public static class CommandLineParser
         int scriptDepth,
         List<string> trailingArguments)
     {
-        // An inherited-policy or script-child invocation has no options after the script: its arguments are script
-        // arguments verbatim, including a literal --profile, which cannot change the inherited policy.
         if (policyFileDescriptor is null && auditFileDescriptor is null && !scriptChild)
         {
             foreach (var trailingArgument in trailingArguments)
@@ -289,10 +286,6 @@ public static class CommandLineParser
             scriptDepth));
     }
 
-    /// <summary>
-    /// <c>scripts format --check script|-</c> (P9c): the layout check takes one script or the standard input and the
-    /// mandatory <c>--check</c>; it never rewrites the file.
-    /// </summary>
     private static CommandLineParseResult ParseFormat(IReadOnlyList<string> commandLineArguments)
     {
         var checkSeen = false;
@@ -312,6 +305,10 @@ public static class CommandLineParser
             else if (token == StandardInputPath && scriptPath is null)
             {
                 scriptPath = token;
+            }
+            else if (token == EndOfOptions)
+            {
+                return Reject(ErrorCodes.Cli0007, ("argument", token));
             }
             else if (token.StartsWith('-'))
             {
@@ -340,9 +337,6 @@ public static class CommandLineParser
         return Accept(new FormatCommand(scriptPath, scriptPath == StandardInputPath, checkSeen));
     }
 
-    /// <summary>
-    /// <c>scripts describe --format json [--name NAME]</c>: a machine document, one format, at most one name.
-    /// </summary>
     private static CommandLineParseResult ParseDescribe(IReadOnlyList<string> commandLineArguments)
     {
         var formatSeen = false;
@@ -386,8 +380,6 @@ public static class CommandLineParser
                 }
 
                 nameSeen = true;
-                // A value option without a value is a usage error, not "the whole catalogue" (audit M5);
-                // an option-like token is not swallowed as a query either.
                 if (position == commandLineArguments.Count
                     || commandLineArguments[position].StartsWith('-'))
                 {

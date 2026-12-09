@@ -1,5 +1,9 @@
 exit: 0
 stdout:
 Script `ENTREE`:
-  declares the constant `value` = converts the string "42" to an integer
+  declares the constant `value` = the value that converts the string "42" to an integer
   evaluates a `match` on `value`
+    arm ok(`n`):
+      displays the string "nombre {`n`}" on the standard output
+    arm error(`_e`):
+      displays the string "erreur" on the standard output

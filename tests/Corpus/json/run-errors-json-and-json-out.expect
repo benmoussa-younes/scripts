@@ -8,6 +8,6 @@ check: doc["stdout"] == ""
 check: len(doc["errors"]) == 1
 check: doc["errors"][0]["code"] == "SCRIPTS-CLI-0011"
 check: doc["errors"][0]["severity"] == "error"
-check: doc["errors"][0]["message"] == "`--errors-json` and `--json-out` cannot be combined"
-check: doc["errors"][0]["suggestion"] == "keep one of the two flags"
+check: doc["errors"][0]["message"] == "`--errors-json` cannot be combined with another machine-readable output (`--json-out` or `--effects`)"
+check: doc["errors"][0]["suggestion"] == "keep one machine-readable output (`--errors-json`, `--json-out` or `--effects`)"
 check: doc["errors"][0]["file"] is None

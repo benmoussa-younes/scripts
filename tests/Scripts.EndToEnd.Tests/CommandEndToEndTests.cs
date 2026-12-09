@@ -4,7 +4,6 @@ using System.Text.Json;
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>End-to-end checks on the real scripts process: commands, exit codes of DESIGN §6, JSON documents.</summary>
 public sealed class CommandEndToEndTests
 {
     [Fact]
@@ -274,7 +273,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // L5: SCRIPTS-LINT-0013 carries a rename-to-`_name` fix; once applied the script checks with --deny-warnings.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "unread.scs",
@@ -302,7 +300,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // L6: each `{{` string is a parse error with its own fix; the checker's rename is applied after them.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "fix.scs",
@@ -677,7 +674,6 @@ public sealed class CommandEndToEndTests
             var unchangedTimestamp = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(script, unchangedTimestamp);
 
-            // The pre-check trims the slash to classify the path, but the loader still receives the raw path.
             var result = ScriptsProcess.Run("check", "--fix", script + "/");
 
             Assert.Equal(252, result.ExitCode);
@@ -846,9 +842,9 @@ public sealed class CommandEndToEndTests
             var result = ScriptsProcess.Run("check", "--errors-json", "--fix", script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.DoesNotContain("applied", result.StandardOutput, StringComparison.Ordinal);
             using var document = JsonDocument.Parse(result.StandardOutput);
             Assert.True(document.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal(1, document.RootElement.GetProperty("applied").GetInt32());
             Assert.Equal("let total = 1\nio.write_standard_output_line(\"{total}\")\n", File.ReadAllText(script));
         }
         finally
@@ -1092,7 +1088,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void Check_on_a_missing_script_also_reports_cli_0009_with_code_252()
     {
-        // CLI-0009: exit code 252 (not 250) for run *and* check.
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
@@ -1235,7 +1230,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>The process status and the document's exit_code agree for the highest script code.</summary>
     [Fact]
     public void Json_out_reports_exit_script_255()
     {
@@ -1257,10 +1251,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>
-    /// `assert(false, message)` stops the run with the fatal SCRIPTS-RUNTIME-0021 (code 253) and the
-    /// script's own message on stderr; the statements after the call never run.
-    /// </summary>
     [Fact]
     public void Assert_false_stops_with_code_253_and_the_message_on_standard_error()
     {
@@ -1283,13 +1273,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>
-    /// DESIGN §6: `process.exit_with_code(n)` accepts 0..255; 256 and above are rejected, whatever the
-    /// expression produces the number and whatever the command form. A script that refuses an input with
-    /// `process.exit_with_code(256)` must never look like a success, so this is checked on every path: a literal, a variable,
-    /// arithmetic, an argument parsed at run time, a `match` arm, a loop, a deferred action, and under
-    /// `--json-out`/`--errors-json` where the process status must equal the document's `exit_code`.
-    /// </summary>
     [Theory]
     [InlineData("process.exit_with_code(256)\n", "run")]
     [InlineData("process.exit_with_code(257)\n", "run")]
@@ -1320,7 +1303,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>The argument comes from the script's own arguments: the bound holds for a value known only at run time.</summary>
     [Fact]
     public void Exit_script_rejects_a_code_parsed_from_a_script_argument()
     {
@@ -1461,7 +1443,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A read `_value` is accepted by SCRIPTS-TYPE-0070 and must not emit the retired SCRIPTS-LINT-0008 warning.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "read-prefixed.scs",
@@ -1483,7 +1464,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // An unused binding triggers SCRIPTS-LINT-0013 and does not change the output.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "warn.scs",
@@ -1720,7 +1700,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A static error (list<integer> where list<string> is expected) and a `$name` string warning.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "error-and-warning.scs",
@@ -1816,7 +1795,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // An unused binding triggers SCRIPTS-LINT-0013; without the flag the check succeeds.
             var script = ScriptsProcess.WriteScript(directory, "warn.scs", "let unused = process.arguments().length()\nio.write_standard_output_line(\"ok\")");
 
             Assert.Equal(0, ScriptsProcess.Run("check", script).ExitCode);
@@ -1844,7 +1822,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // The shape is what the lint keys on, not the item count: two items are enough to prove the diagnostic.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "quadratic.scs",
@@ -1871,7 +1848,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void Errors_json_on_check_covers_a_load_error_too()
     {
-        // A parse error fails before checking; the JSON document must still be written on stdout (DESIGN §8.3).
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
@@ -1969,7 +1945,8 @@ public sealed class CommandEndToEndTests
 
             Assert.Equal(251, result.ExitCode);
             using var document = JsonDocument.Parse(result.StandardOutput);
-            Assert.False(document.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal("explain", document.RootElement.GetProperty("command").GetString());
+            Assert.Equal(0, document.RootElement.GetProperty("steps").GetArrayLength());
             Assert.Equal("SCRIPTS-TYPE-0012", document.RootElement.GetProperty("errors")[0].GetProperty("code").GetString());
         }
         finally
@@ -1990,7 +1967,6 @@ public sealed class CommandEndToEndTests
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("declares the constant `n` = 3", result.StandardOutput, StringComparison.Ordinal);
             Assert.Contains("displays", result.StandardOutput, StringComparison.Ordinal);
-            // explain never executes: no script output.
             Assert.DoesNotContain("value 3", result.StandardOutput, StringComparison.Ordinal);
         }
         finally
@@ -2042,8 +2018,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void A_failed_standard_output_write_is_not_silent()
     {
-        // DESIGN §0.4: no silent failure. Writing to a full /dev/full must report SCRIPTS-RUNTIME-0019 and exit 253,
-        // not succeed silently (red-team finding R2-1). Skipped when /dev/full is unavailable.
         if (!File.Exists("/dev/full"))
         {
             return;
@@ -2082,7 +2056,6 @@ public sealed class CommandEndToEndTests
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("lib.greet", result.StandardOutput, StringComparison.Ordinal);
-            // explain never crashes: no stack trace, no code 134.
             Assert.DoesNotContain("Exception", result.StandardOutput, StringComparison.Ordinal);
             Assert.DoesNotContain("Exception", result.StandardError, StringComparison.Ordinal);
         }
@@ -2123,7 +2096,6 @@ public sealed class CommandEndToEndTests
                 directory,
                 "stdin.scs",
                 "match io.read_standard_input() {\n    ok(text) => io.write_standard_output_line(\"ok\"),\n    error(e) => io.write_standard_output_line(e.kind)\n}\n");
-            // Invalid UTF-8 cannot go through ScriptsProcess.RunWithStandardInput (a string), so use a shell redirection.
             var inputPath = Path.Combine(directory, "bytes.bin");
             File.WriteAllBytes(inputPath, [0xFF, 0xFE]);
             var result = RunShell($"exec \"$0\" run \"$1\" < \"$2\"", script, inputPath);
@@ -2298,7 +2270,6 @@ public sealed class CommandEndToEndTests
             Assert.Equal(0, propertyRun.ExitCode);
             Assert.Equal("true properties.scs\n", propertyRun.StandardOutput);
 
-            // check only parses/analyses: the entry script is never executed (no path is printed).
             var check = ScriptsProcess.Run("check", script);
             Assert.Equal(0, check.ExitCode);
             Assert.Equal(string.Empty, check.StandardOutput);
