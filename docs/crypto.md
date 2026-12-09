@@ -121,7 +121,7 @@ the material. Compare the values you mean, not the key.
 
 ## Platform
 
-.NET 10.0.15 and OpenSSL 3.5.10 provide ML-KEM, ML-DSA, SLH-DSA, AES-GCM,
+.NET 10.0.16 and OpenSSL 3.5.10 provide ML-KEM, ML-DSA, SLH-DSA, AES-GCM,
 ChaCha20-Poly1305 and HKDF. Argon2id and XChaCha20-Poly1305 are not in either
 library; they come from the system `libsodium` (`libsodium.so.23`, Debian
 package `libsodium23`) through one adapter file. When the library is absent,
@@ -132,7 +132,7 @@ primitive keeps working.
 
 | Component | Version | Why it matters |
 |---|---|---|
-| .NET runtime | 10.0.15 | pinned by `global.json` (SDK 10.0.404); 10.0.15 is the November 2026 security release |
+| .NET runtime | 10.0.16 | pinned by `global.json` (SDK 10.0.405); 10.0.16 is the current .NET 10 servicing release |
 | OpenSSL | 3.5.10 | the runtime's crypto backend; 3.5.10 is the December 2026 security release for the 3.5 branch |
 | libsodium | `libsodium23` 1.0.18-1+deb13u1 | Argon2id and XChaCha20 only; the Debian revision carries the CVE-2025-69277 fix |
 
