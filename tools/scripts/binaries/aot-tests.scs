@@ -4,6 +4,11 @@
 
 let repository = process.script_path().parent().parent().parent().parent()
 let app_binary = repository / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
+let path_value = match environment.get_variable("PATH") {
+    ok(value) => value
+    error(_) => "/usr/local/bin:/usr/bin:/bin"
+}
+let suite_path = "{app_binary.parent().to_string()}:{path_value}"
 let arguments = process.arguments()
 
 let mutable fast = false
@@ -83,6 +88,7 @@ for project in projects {
         .with_environment({
             "SCRIPTS_E2E_BINARY": app_binary.to_string(),
             "SCRIPTS_CORPUS_BINARY": app_binary.to_string(),
+            "PATH": suite_path,
         })
     match process.run(request) {
         ok(completed) => {
