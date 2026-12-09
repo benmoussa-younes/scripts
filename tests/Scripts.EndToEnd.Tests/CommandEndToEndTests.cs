@@ -2216,8 +2216,8 @@ public sealed class CommandEndToEndTests
     }
 
     [Theory]
-    [InlineData("io.write_standard_output(\"x\")\nprocess.exit_with_code(0)\n", 141)]
-    [InlineData("io.write_standard_output(\"x\")\nprocess.exit_with_code(5)\n", 5)]
+    [InlineData("io.write_standard_output(\"x\")\ntime.sleep_milliseconds(200)?\nprocess.exit_with_code(0)\n", 141)]
+    [InlineData("io.write_standard_output(\"x\")\ntime.sleep_milliseconds(200)?\nprocess.exit_with_code(5)\n", 5)]
     public void Exit_script_with_a_closed_stdout_maps_zero_to_141_but_keeps_a_nonzero_code(string body, int expected)
     {
         var directory = ScriptsProcess.NewTemporaryDirectory();
