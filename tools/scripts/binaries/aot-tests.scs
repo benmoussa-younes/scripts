@@ -94,11 +94,35 @@ for project in projects {
             }
             if completed.exit_code != 0 {
                 print_tail(completed.standard_output, 40)
+                let summary = failure_summary(completed.standard_output)
+                if summary != "" {
+                    io.write_standard_error_line(summary)
+                }
                 fail("{project}: the suite failed with exit {completed.exit_code}")
             }
         }
         error(failure) => fail("{project}: cannot run the suite: {failure.message}")
     }
+}
+
+function failure_summary(text: string) -> string {
+    let lines = text.lines()
+    let mutable index = 0
+    while index < lines.length() {
+        if lines[index].contains("Assert.") {
+            let title = lines[index].trim_whitespace()
+            let mutable next = index + 1
+            while next < lines.length() and lines[next].trim_whitespace() == "" {
+                next += 1
+            }
+            if next < lines.length() {
+                return "{title} {lines[next].trim_whitespace()}"
+            }
+            return title
+        }
+        index += 1
+    }
+    return ""
 }
 
 function print_tail(text: string, count: integer) -> unit {
