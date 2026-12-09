@@ -76,6 +76,7 @@ public sealed class SystemProcessGroupTests
             [],
             forceExit: _ => { },
             watchdogDelay: TimeSpan.FromSeconds(30));
+        context.AllowInterpretersForTests = true;
         var raiser = Task.Run(() =>
         {
             WaitUntil(() => File.Exists(pidFile) && new FileInfo(pidFile).Length > 0);
@@ -182,6 +183,7 @@ public sealed class SystemProcessGroupTests
         var standardOutput = new Scripts.Runtime.Output.MemoryOutputChannel();
         var standardError = new Scripts.Runtime.Output.MemoryOutputChannel();
         using var context = new RuntimeContext(standardOutput, standardError, []);
+        context.AllowInterpretersForTests = true;
 
         Ok<IntegerValue>(SystemScripts.InheritResult(context, script));
 

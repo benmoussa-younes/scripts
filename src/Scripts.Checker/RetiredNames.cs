@@ -54,6 +54,8 @@ internal static class RetiredNames
     private static readonly Dictionary<(string Module, string Old), string> ModuleMemberConversions = new()
     {
         [("process", "run_shell")] = "`process.run(process.request(program, arguments))`",
+        [("process", "run_script")] = "`process.run(process.request(\"child.scs\", arguments))`",
+        [("process", "run_script_inherit")] = "`process.run_inherit(process.request(\"child.scs\", arguments))`",
     };
 
     /// <summary>Module members whose name changed inside the same namespace.</summary>

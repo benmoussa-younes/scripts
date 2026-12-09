@@ -118,8 +118,8 @@ public sealed class ConformanceTests
     {
         var expected = CheckerCases.SemanticCodes();
         // Active semantic codes: TYPE 76 (78 minus the reserved SCRIPTS-TYPE-0060/0061),
-        // LINT 10 (14 minus the retired SCRIPTS-LINT-0001/0002/0008/0009), MODULE 5, PROCESS 1.
-        Assert.Equal(76 + 10 + 5 + 1, expected.Count);
+        // LINT 9 (14 minus the retired SCRIPTS-LINT-0001/0002/0004/0008/0009), MODULE 5, PROCESS 1.
+        Assert.Equal(76 + 9 + 5 + 1, expected.Count);
         Assert.Equal(expected, CheckerCases.AllNames());
     }
 

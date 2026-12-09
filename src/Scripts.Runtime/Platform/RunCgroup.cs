@@ -155,12 +155,7 @@ internal sealed class RunCgroup : IDisposable
         out string reason)
     {
         reason = string.Empty;
-        var processPath = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(processPath))
-        {
-            reason = "cannot locate the scripts binary for the cgroup janitor";
-            return false;
-        }
+        var processPath = ProcessFileProbe.RunningImagePath;
 
         var arguments = new[]
         {

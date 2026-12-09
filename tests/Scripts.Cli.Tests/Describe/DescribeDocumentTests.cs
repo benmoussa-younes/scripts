@@ -103,7 +103,7 @@ public sealed class DescribeDocumentTests
         static int Count(string name) =>
             JsonDocument.Parse(DescribeDocument.Render(name)).RootElement.GetProperty("functions").GetArrayLength();
 
-        Assert.Equal(18, Count("process"));
+        Assert.Equal(16, Count("process"));
         Assert.Equal(4, Count("cli"));
         Assert.Equal(43, Count("filesystem"));
         Assert.Equal(27, Count("list"));
@@ -239,8 +239,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var functions = document.RootElement.GetProperty("functions").EnumerateArray().ToList();
 
-        Assert.Equal(312, StdlibCatalog.All.Count);
-        Assert.Equal(312, functions.Count);
+        Assert.Equal(310, StdlibCatalog.All.Count);
+        Assert.Equal(310, functions.Count);
         Assert.Equal(
             StdlibCatalog.All.Select(entry => entry.QualifiedName),
             functions.Select(item => item.GetProperty("qualified_name").GetString()!));
@@ -341,7 +341,7 @@ public sealed class DescribeDocumentTests
         var byName = document.RootElement.GetProperty("functions").EnumerateArray()
             .ToDictionary(item => item.GetProperty("kind").GetString() + ":" + item.GetProperty("qualified_name").GetString()!);
         // The pair `(kind, qualified_name)` is unique: no collision in the construction above.
-        Assert.Equal(312, byName.Count);
+        Assert.Equal(310, byName.Count);
 
         Assert.Equal(JsonValueKind.Null, byName["module_function:filesystem.read_file"].GetProperty("receiver").ValueKind);
         Assert.Equal("module_function", byName["module_function:filesystem.read_file"].GetProperty("kind").GetString());

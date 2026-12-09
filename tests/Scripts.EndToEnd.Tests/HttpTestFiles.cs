@@ -40,14 +40,15 @@ internal static class HttpTestFiles
     {
         var authorityPath = Path.Combine(workspace, "e2e-ca.pem");
         return File.Exists(authorityPath)
-            ? ScriptsProcess.RunWithEnvironment(
+            ? ScriptsProcess.RunInDirectoryWithEnvironment(
+                workspace,
                 new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
                 "run",
                 "--no-warnings",
                 "--profile",
                 policy,
                 script)
-            : ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            : ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
     }
 
     public static string CreateWorkspace() =>

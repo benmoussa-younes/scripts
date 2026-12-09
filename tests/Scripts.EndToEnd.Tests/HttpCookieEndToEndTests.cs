@@ -582,7 +582,7 @@ public sealed class HttpCookieEndToEndTests
     }
 
     [Fact]
-    public void A_run_script_child_starts_with_an_empty_cookie_jar()
+    public void A_script_child_starts_with_an_empty_cookie_jar()
     {
         var workspace = CreateWorkspace();
         using var server = CreateTlsServer(
@@ -619,7 +619,7 @@ public sealed class HttpCookieEndToEndTests
                     ok(_) => io.write_standard_output_line("parent")
                     error(failure) => io.write_standard_output_line("parent error {failure.kind}")
                 }
-                match process.run_script(process.request("cookie-child.scs", [])) {
+                match process.run(process.request("cookie-child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line("run error {failure.kind}")
                 }

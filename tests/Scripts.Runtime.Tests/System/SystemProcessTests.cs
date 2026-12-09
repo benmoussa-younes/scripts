@@ -388,6 +388,7 @@ public sealed class SystemExecInheritTests
     public void Console_mode_returns_the_exit_code_of_a_child_sharing_the_streams()
     {
         using var context = new RuntimeContext();
+        context.AllowInterpretersForTests = true;
 
         Assert.Equal(0, Ok<IntegerValue>(SystemScripts.InheritResult(context, "true")).Number);
         Assert.Equal(3, Ok<IntegerValue>(SystemScripts.InheritResult(context, "/bin/sh", "-c", "exit 3")).Number);

@@ -9,6 +9,9 @@ namespace Scripts.Runtime.Platform;
 /// </summary>
 internal static class ProcessFileProbe
 {
+    /// <summary>The running image: the kernel's magic link cannot be replaced by a writable binary path.</summary>
+    internal const string RunningImagePath = "/proc/self/exe";
+
     public static bool TryReadShebang(string path, out string line)
     {
         line = string.Empty;

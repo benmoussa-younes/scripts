@@ -51,7 +51,7 @@ internal static class LintRules
     /// <summary>
     /// The basename of a program argument when it is written literally: a string literal, or an interpolated string
     /// whose literal tail contains a <c>/</c> and a non-empty basename after it. Null when the basename is not
-    /// statically known (SCRIPTS-LINT-0004).
+    /// statically known: the target kind is a runtime fact, not a checker warning.
     /// </summary>
     public static string? StaticProgramBaseName(Expression programArgument)
     {

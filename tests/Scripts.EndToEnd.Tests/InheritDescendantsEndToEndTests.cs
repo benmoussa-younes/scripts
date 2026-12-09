@@ -146,10 +146,14 @@ public sealed class InheritDescendantsEndToEndTests
         try
         {
             var pidFile = Path.Combine(directory, "detached.pid");
-            var child = WriteExecutable(
+            var child = ScriptsProcess.WriteScript(
                 directory,
-                "detaching-child",
-                $"#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" INT TERM HUP; exec sleep 122' &\nsleep 1\necho $! > '{pidFile}'\nsleep 300\n");
+                "detaching-child.scs",
+                $$"""
+                let detached = process.spawn("setsid", ["sleep", "122"])?
+                filesystem.write_file_overwrite("{detached.process_identifier}\n", p"{{pidFile}}")?
+                time.sleep_milliseconds(300000)?
+                """);
             var script = WriteScriptWithEmptyMap(
                 directory,
                 "deadline.scs",
@@ -198,12 +202,16 @@ public sealed class InheritDescendantsEndToEndTests
         return pid;
     }
 
-    /// <summary>A child that starts a SIGTERM-ignoring grandchild, writes its pid, and waits for it.</summary>
+    /// <summary>A child that starts a grandchild, writes its pid, and waits for the deadline.</summary>
     private static string WriteStubbornChild(string directory, string pidFile) =>
-        WriteExecutable(
+        ScriptsProcess.WriteScript(
             directory,
-            "stubborn-child",
-            $"#!/bin/sh\ntrap '' TERM\nsh -c 'trap \"\" TERM; sleep 30' &\necho $! > '{pidFile}'\nwait\n");
+            "stubborn-child.scs",
+            $$"""
+            let descendant = process.spawn("/bin/sleep", ["30"])?
+            filesystem.write_file_overwrite("{descendant.process_identifier}\n", p"{{pidFile}}")?
+            time.sleep_milliseconds(300000)?
+            """);
 
     /// <summary>Writes a probe and makes it executable: scripts resolves a path with <c>/</c> as is and needs the mode bits.</summary>
     private static string WriteExecutable(string directory, string name, string contents)

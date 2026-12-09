@@ -4,7 +4,7 @@ using Scripts.Runtime.Platform;
 namespace Scripts.Runtime.Processes;
 
 /// <summary>process.run/process.run_inherit, process.spawn, process.wait_for_process, process.terminate (SPEC-STDLIB §7.3). Expected failures are ProcessFailureException.</summary>
-internal static class ProcessOperations
+internal static partial class ProcessOperations
 {
     /// <summary>
     /// process.run: captures one run_request in its own working directory and environment. A zero deadline means no
@@ -33,129 +33,6 @@ internal static class ProcessOperations
                 redirectOutputs: true,
                 request.LaunchContext,
                 inputFile));
-    }
-
-    /// <summary>
-    /// process.run_script: runs a .scs child with the same binary and the parent policy carried in an
-    /// inherited descriptor. The child path is resolved against the parent script's directory.
-    /// </summary>
-    public static RecordValue ExecuteScript(RuntimeContext context, RunRequestData request)
-    {
-        if (request.TimeoutMilliseconds < 0)
-        {
-            throw ProcessFailureException.InvalidArgument(request.Program, "the timeout must not be negative");
-        }
-
-        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
-        var childScript = ResolveChildScript(context, request);
-        var depth = context.Policy?.RunScriptDepth ?? 0;
-        if (depth >= ScriptsPolicy.MaximumRunScriptDepth)
-        {
-            throw ProcessFailureException.InvalidArgument(
-                request.Program,
-                $"the run_script depth limit ({ScriptsPolicy.MaximumRunScriptDepth}) is reached");
-        }
-
-        if (!PolicyTransport.TryCreate(context.Policy!, depth + 1, out var policyFileDescriptor, out var reason))
-        {
-            throw ProcessFailureException.Other(request.Program, reason);
-        }
-
-        var auditFileDescriptor = -1;
-        try
-        {
-            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
-            context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
-            return RunCaptured(
-                context,
-                request.Program,
-                request.StandardInput,
-                request.StandardInputFile,
-                timeout,
-                request.TimeoutMilliseconds,
-                inputFile => LaunchInterpreterWithInput(
-                    context,
-                    childScript,
-                    request,
-                    redirectInput: true,
-                    redirectOutputs: true,
-                    inputFile,
-                    policyFileDescriptor,
-                    auditFileDescriptor));
-        }
-        finally
-        {
-            Libc.Close(policyFileDescriptor);
-            if (auditFileDescriptor >= 0)
-            {
-                Libc.Close(auditFileDescriptor);
-            }
-        }
-    }
-
-    /// <summary>
-    /// process.run_script_inherit: the same child, sharing scripts's stdin/stdout/stderr; the request's
-    /// standard input must be empty because stdin is inherited.
-    /// </summary>
-    public static long ExecuteScriptInheriting(RuntimeContext context, RunRequestData request)
-    {
-        if (request.StandardInput.Length != 0)
-        {
-            throw ProcessFailureException.InvalidArgument(
-                request.Program, "the standard input must be empty: process.run_script_inherit inherits stdin");
-        }
-
-        if (request.TimeoutMilliseconds < 0)
-        {
-            throw ProcessFailureException.InvalidArgument(request.Program, "the timeout must not be negative");
-        }
-
-        context.FlushAll();
-        var timeout = ProcessTimings.ToTimeout(request.TimeoutMilliseconds);
-        var childScript = ResolveChildScript(context, request);
-        var depth = context.Policy?.RunScriptDepth ?? 0;
-        if (depth >= ScriptsPolicy.MaximumRunScriptDepth)
-        {
-            throw ProcessFailureException.InvalidArgument(
-                request.Program,
-                $"the run_script depth limit ({ScriptsPolicy.MaximumRunScriptDepth}) is reached");
-        }
-
-        if (!PolicyTransport.TryCreate(context.Policy!, depth + 1, out var policyFileDescriptor, out var reason))
-        {
-            throw ProcessFailureException.Other(request.Program, reason);
-        }
-
-        var auditFileDescriptor = -1;
-        try
-        {
-            auditFileDescriptor = OpenAuditDescriptor(context, request.Program);
-            context.PolicyAudit?.Record("process", "allow", $"run_script {childScript}");
-            return RunInheriting(
-                context,
-                request.Program,
-                request.StandardInput,
-                request.StandardInputFile,
-                timeout,
-                request.TimeoutMilliseconds,
-                inputFile => LaunchInterpreterWithInput(
-                    context,
-                    childScript,
-                    request,
-                    redirectInput: false,
-                    redirectOutputs: context.CapturesChildStreams,
-                    inputFile,
-                    policyFileDescriptor,
-                    auditFileDescriptor));
-        }
-        finally
-        {
-            Libc.Close(policyFileDescriptor);
-            if (auditFileDescriptor >= 0)
-            {
-                Libc.Close(auditFileDescriptor);
-            }
-        }
     }
 
     private static long CapturedOutputLimit(RuntimeContext context) =>
@@ -287,152 +164,6 @@ internal static class ProcessOperations
         return child.ExitCode;
     }
 
-    private static string ResolveChildScript(RuntimeContext context, RunRequestData request)
-    {
-        try
-        {
-            var program = request.Program;
-            if (context.Policy is null)
-            {
-                throw ProcessFailureException.InvalidArgument(program, "process.run_script requires a capability policy");
-            }
-
-            if (program.Length == 0 || PathText.ContainsNul(program))
-            {
-                throw ProcessFailureException.InvalidArgument(program, "the child path is empty or contains NUL");
-            }
-
-            if (context.ScriptPath.Length == 0)
-            {
-                throw ProcessFailureException.InvalidArgument(program, "process.run_script requires the parent script to have a path");
-            }
-
-            string fullPath;
-            try
-            {
-                var parentDirectory = Path.GetDirectoryName(context.ScriptPath) ?? "/";
-                fullPath = Path.GetFullPath(Path.IsPathRooted(program) ? program : Path.Combine(parentDirectory, program));
-            }
-            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                throw ProcessFailureException.InvalidArgument(program, "the child path is invalid");
-            }
-
-            if (!fullPath.EndsWith(".scs", StringComparison.Ordinal))
-            {
-                throw ProcessFailureException.InvalidArgument(program, "the child script must end in .scs");
-            }
-
-            if (Directory.Exists(fullPath))
-            {
-                throw new ProcessFailureException(ProcessErrorKinds.IsADirectory, program, "the child script is a directory");
-            }
-
-            if (!File.Exists(fullPath))
-            {
-                throw ProcessFailureException.NotFound(program, "the child script was not found");
-            }
-
-            if (!context.Policy.AllowsReadPath(fullPath, followLinks: true))
-            {
-                throw ProcessFailureException.PermissionDenied(program, "the policy does not allow reading the child script");
-            }
-
-            return fullPath;
-        }
-        catch (ProcessFailureException failure)
-        {
-            context.PolicyAudit?.Record("process", "deny", $"{request.Program} (run_script: {failure.Kind})");
-            throw;
-        }
-    }
-
-    private static ChildProcess LaunchInterpreterWithInput(
-        RuntimeContext context,
-        string childScript,
-        RunRequestData request,
-        bool redirectInput,
-        bool redirectOutputs,
-        StandardInputFile? inputFile,
-        int policyFileDescriptor,
-        int auditFileDescriptor)
-    {
-        try
-        {
-            return LaunchInterpreter(
-                context,
-                childScript,
-                request,
-                redirectInput,
-                redirectOutputs,
-                inputFile?.Descriptor ?? -1,
-                policyFileDescriptor,
-                auditFileDescriptor);
-        }
-        finally
-        {
-            inputFile?.Dispose();
-        }
-    }
-
-    private static ChildProcess LaunchInterpreter(
-        RuntimeContext context,
-        string childScript,
-        RunRequestData request,
-        bool redirectInput,
-        bool redirectOutputs,
-        int inputFileDescriptor,
-        int policyFileDescriptor,
-        int auditFileDescriptor)
-    {
-        var interpreter = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(interpreter))
-        {
-            throw ProcessFailureException.Other(childScript, "cannot locate the running scripts binary");
-        }
-
-        ProgramResolver.ValidateArguments(childScript, request.Arguments);
-        ValidateEnvironment(childScript, request.LaunchContext.EnvironmentOverlay);
-        var workingDirectory = ResolveWorkingDirectory(childScript, request.LaunchContext.WorkingDirectory);
-        var arguments = new List<string>(request.Arguments.Count + 6)
-        {
-            "run",
-            "--policy-fd",
-            PolicyTransport.ChildFileDescriptor.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        };
-        if (auditFileDescriptor >= 0)
-        {
-            arguments.Add("--audit-fd");
-            arguments.Add(PolicyTransport.ChildAuditFileDescriptor.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        arguments.Add(childScript);
-        arguments.AddRange(request.Arguments);
-        var spec = new SpawnSpec(
-            childScript,
-            interpreter,
-            arguments,
-            ChildEnvironment.BuildEnviron(request.LaunchContext.EnvironmentOverlay, context.Policy?.AllowedEnvironment),
-            workingDirectory,
-            redirectInput,
-            redirectOutputs,
-            OwnProcessGroup: redirectInput,
-            InputFileDescriptor: inputFileDescriptor,
-            PolicyFileDescriptor: policyFileDescriptor,
-            AuditFileDescriptor: auditFileDescriptor);
-        if (context.Broker is { } broker)
-        {
-            return broker.Launch(
-                spec,
-                targetPolicyFileDescriptor: policyFileDescriptor,
-                targetAuditFileDescriptor: auditFileDescriptor,
-                context.ChildProcesses,
-                ownProcessGroup: redirectInput);
-        }
-
-        return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: redirectInput);
-    }
-
     public static RecordValue Spawn(RuntimeContext context, string program, IReadOnlyList<string> arguments)
     {
         var child = Launch(context, program, arguments, redirectInput: true, redirectOutputs: true);
@@ -533,64 +264,44 @@ internal static class ProcessOperations
         ProcessLaunchContext? launchContext = null,
         int inputFileDescriptor = -1)
     {
-        var requestedContext = launchContext ?? ProcessLaunchContext.Inherit;
-        ProgramResolver.ValidateProgram(program);
-        ProgramResolver.ValidateArguments(program, arguments);
-        ValidateEnvironment(program, requestedContext.EnvironmentOverlay);
-        var workingDirectory = ResolveWorkingDirectory(program, requestedContext.WorkingDirectory);
-        context.ThrowIfInterrupted();
-        var resolvedPath = ProgramResolver.ResolveForLaunch(program, workingDirectory, requestedContext.EffectivePathVariable);
-        if (context.Policy is { } policy)
-        {
-            try
-            {
-                ProcessLaunchGuard.Validate(program, resolvedPath, policy.WritePaths.Count > 0);
-            }
-            catch (ProcessFailureException failure)
-            {
-                context.PolicyAudit?.Record("process", "deny", $"{resolvedPath} ({failure.Kind})");
-                throw;
-            }
-
-            if (!policy.AllowsProgram(resolvedPath))
-            {
-                context.PolicyAudit?.Record("process", "deny", resolvedPath);
-                throw ProcessFailureException.PermissionDenied(program, "the capability policy does not allow this program");
-            }
-
-            context.PolicyAudit?.Record("process", "allow", resolvedPath);
-        }
-        if (program.Contains('/', StringComparison.Ordinal))
-        {
-            RefuseUnreachableOrDirectory(resolvedPath, program);
-        }
-
-        // P8d: posix_spawn with an explicit envp and (for every captured child) its own process group created
-        // before exec. process.run_inherit inherits stdin in both modes, so it must keep scripts's foreground group:
-        // a background group reading the terminal would stop with SIGTTIN. `redirectInput` is the discriminant:
-        // it is true for run/spawn/pipeline stages, false for run_inherit.
-        var ownProcessGroup = redirectInput;
-        var spec = new SpawnSpec(
+        var plan = PlanLaunch(
+            context,
             program,
-            resolvedPath,
             arguments,
-            ChildEnvironment.BuildEnviron(requestedContext.EnvironmentOverlay, context.Policy?.AllowedEnvironment),
-            workingDirectory,
             redirectInput,
             redirectOutputs,
-            OwnProcessGroup: ownProcessGroup,
-            InputFileDescriptor: inputFileDescriptor);
-        if (context.Broker is { } broker)
+            launchContext ?? ProcessLaunchContext.Inherit,
+            inputFileDescriptor);
+        try
         {
-            return broker.Launch(
-                spec,
-                targetPolicyFileDescriptor: -1,
-                targetAuditFileDescriptor: -1,
-                context.ChildProcesses,
-                ownProcessGroup);
-        }
+            var spec = new SpawnSpec(
+                plan.Program,
+                plan.ExecPath,
+                plan.Arguments,
+                plan.EnvironmentBlock,
+                plan.WorkingDirectory,
+                plan.RedirectInput,
+                plan.RedirectOutputs,
+                plan.OwnProcessGroup,
+                InputFileDescriptor: plan.InputFileDescriptor,
+                PolicyFileDescriptor: plan.PolicyFileDescriptor,
+                AuditFileDescriptor: plan.AuditFileDescriptor);
+            if (plan.UseBroker && context.Broker is { } broker)
+            {
+                return broker.Launch(
+                    spec,
+                    targetPolicyFileDescriptor: plan.TargetPolicy ? plan.PolicyFileDescriptor : -1,
+                    targetAuditFileDescriptor: plan.TargetPolicy ? plan.AuditFileDescriptor : -1,
+                    context.ChildProcesses,
+                    plan.OwnProcessGroup);
+            }
 
-        return ChildProcess.Start(spec, context.ChildProcesses, ownProcessGroup: ownProcessGroup);
+            return ChildProcess.Start(spec, context.ChildProcesses, plan.OwnProcessGroup);
+        }
+        finally
+        {
+            plan.Dispose();
+        }
     }
 
     /// <summary>

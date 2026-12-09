@@ -652,6 +652,32 @@ public static class ScriptsApplication
 
     private static int RunScriptHuman(RunCommand command)
     {
+        // The policy is the boundary: load it, apply the sandbox and open the audit before the entry and its
+        // imports are read, so a `.scs` child cannot read outside its read roots before the policy is active.
+        var policy = LoadPolicy(command, out var policyFailure);
+        if (policyFailure is not null)
+        {
+            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
+        }
+
+        ClearAmbientTrustStore(policy);
+        var audit = OpenPolicyAudit(policy, command, out var auditFailure);
+        if (auditFailure is not null)
+        {
+            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
+        }
+
+        using var auditScope = audit;
+        IDisposable? runCgroup = null;
+        SandboxBroker? broker = null;
+        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
+        {
+            audit?.Record("sandbox", "refused", sandboxReason);
+            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
+        }
+
+        using var runCgroupScope = runCgroup;
+        using var brokerScope = broker;
         var loaded = LoadProgram(command.ScriptPath, command.StandardInput);
         if (loaded.Error is not null)
         {
@@ -681,36 +707,13 @@ public static class ScriptsApplication
             WriteStandardError(RenderDiagnostics([], check.Warnings, command.Brief));
         }
 
-        var policy = LoadPolicy(command, out var policyFailure);
-        if (policyFailure is not null)
-        {
-            return ReportPolicyFailure(policyFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
-        }
-
-        ClearAmbientTrustStore(policy);
-        var audit = OpenPolicyAudit(policy, command, out var auditFailure);
-        if (auditFailure is not null)
-        {
-            return ReportPolicyFailure(auditFailure, runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
-        }
-
-        using var auditScope = audit;
-        IDisposable? runCgroup = null;
-        SandboxBroker? broker = null;
-        if (policy is not null && !Sandbox.Apply(policy, command.PolicyFileDescriptor is null, out var sandboxReason, out runCgroup, out broker))
-        {
-            audit?.Record("sandbox", "refused", sandboxReason);
-            return ReportPolicyFailure(CreatePolicyFailure(sandboxReason), runJson: false, errorsJson: command.ErrorsJson, brief: command.Brief, compact: command.Compact);
-        }
-
-        using var runCgroupScope = runCgroup;
-        using var brokerScope = broker;
         var result = RunOnLargeStack(() =>
         {
             var context = RuntimeContext.CreateForConsole(command.ScriptArguments);
             context.Policy = policy;
             context.PolicyAudit = audit;
             context.Broker = broker;
+            context.ScriptDepth = command.ScriptDepth;
             try
             {
                 var outcome = ProgramInterpreter.Run(loaded.Program!, context);
@@ -750,21 +753,8 @@ public static class ScriptsApplication
 
     private static int RunScriptJson(RunCommand command)
     {
-        var loaded = LoadProgram(command.ScriptPath, command.StandardInput);
-        if (loaded.Error is not null)
-        {
-            return ReportLoadErrorJson(loaded.Error);
-        }
-
-        var check = ProgramChecker.Check(loaded.Program!);
-        if (check.Errors.Count > 0)
-        {
-            var staticDocument = DiagnosticReporter.RenderRunJsonDocument(
-                ExitCodes.StaticError, RunTermination.StaticError, string.Empty, string.Empty, null, check.Errors, check.Warnings);
-            WriteStandardOutput(staticDocument + "\n");
-            return ExitCodes.StaticError;
-        }
-
+        // The policy is the boundary: load it, apply the sandbox and open the audit before the entry and its
+        // imports are read, so a `.scs` child cannot read outside its read roots before the policy is active.
         var policy = LoadPolicy(command, out var policyFailure);
         if (policyFailure is not null)
         {
@@ -789,6 +779,21 @@ public static class ScriptsApplication
 
         using var runCgroupScope = runCgroup;
         using var brokerScope = broker;
+        var loaded = LoadProgram(command.ScriptPath, command.StandardInput);
+        if (loaded.Error is not null)
+        {
+            return ReportLoadErrorJson(loaded.Error);
+        }
+
+        var check = ProgramChecker.Check(loaded.Program!);
+        if (check.Errors.Count > 0)
+        {
+            var staticDocument = DiagnosticReporter.RenderRunJsonDocument(
+                ExitCodes.StaticError, RunTermination.StaticError, string.Empty, string.Empty, null, check.Errors, check.Warnings);
+            WriteStandardOutput(staticDocument + "\n");
+            return ExitCodes.StaticError;
+        }
+
         (ExecutionOutcome Outcome, CapturedOutput Captured) result;
         try
         {
@@ -798,6 +803,7 @@ public static class ScriptsApplication
                 context.Policy = policy;
                 context.PolicyAudit = audit;
                 context.Broker = broker;
+                context.ScriptDepth = command.ScriptDepth;
                 try
                 {
                     var outcome = ProgramInterpreter.Run(loaded.Program!, context);

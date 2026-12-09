@@ -22,8 +22,7 @@ internal static class SystemProcessFunctions
         table["process.request"] = Request;
         table["process.run"] = Run;
         table["process.run_inherit"] = RunInherit;
-        table["process.run_script"] = RunScript;
-        table["process.run_script_inherit"] = RunScriptInherit;
+
         table["process.script_path"] = ScriptPath;
         table["process.pipeline"] = Pipeline;
         table["process.pipeline_to_file_overwrite"] = PipelineToFileOverwrite;
@@ -124,16 +123,6 @@ internal static class SystemProcessFunctions
     private static Value RunInherit(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardProcess(() => SystemValues.Success(IntegerValue.From(
             ProcessOperations.ExecuteRequestInheriting(context, RunRequestData.FromRecord((RecordValue)arguments[0])))));
-
-    /// <summary>process.run_script: a .scs child with the same binary and the parent policy carried in a descriptor.</summary>
-    private static Value RunScript(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardProcess(() => SystemValues.Success(
-            ProcessOperations.ExecuteScript(context, RunRequestData.FromRecord((RecordValue)arguments[0]))));
-
-    /// <summary>process.run_script_inherit: the same child sharing scripts's streams, returning its exit code.</summary>
-    private static Value RunScriptInherit(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardProcess(() => SystemValues.Success(IntegerValue.From(
-            ProcessOperations.ExecuteScriptInheriting(context, RunRequestData.FromRecord((RecordValue)arguments[0])))));
 
     /// <summary>
     /// process_result.require_success(): ok(receiver) when exit_code == 0, otherwise

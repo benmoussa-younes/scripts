@@ -24,7 +24,9 @@ public sealed record RunCommand(
     bool Brief = false,
     bool Compact = false,
     int? PolicyFileDescriptor = null,
-    int? AuditFileDescriptor = null) : ParsedCommand;
+    int? AuditFileDescriptor = null,
+    bool ScriptChild = false,
+    int ScriptDepth = 0) : ParsedCommand;
 
 /// <summary><c>scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix] script|-</c>; a bare <c>-</c> reads the script from the standard input, which <c>--fix</c> cannot rewrite.</summary>
 public sealed record CheckCommand(bool ErrorsJson, bool DenyWarnings, string ScriptPath, bool StandardInput, bool Fix = false, bool Module = false, bool Effects = false, bool NoWarnings = false, bool Brief = false, bool Compact = false) : ParsedCommand;

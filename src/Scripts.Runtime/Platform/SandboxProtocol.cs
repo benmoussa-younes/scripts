@@ -11,6 +11,7 @@ namespace Scripts.Runtime.Platform;
 internal static class SandboxProtocol
 {
     public const int ChildRequestFileDescriptor = 5;
+    public const int ChildImageFileDescriptor = 6;
     public const int MaximumFrameBytes = 4 * 1024 * 1024;
     private const byte Version = 1;
     private const byte ApplyPolicyFlag = 1;

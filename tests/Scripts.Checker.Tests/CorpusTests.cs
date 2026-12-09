@@ -69,7 +69,6 @@ public sealed partial class CorpusTests
             $"{signature}: {Checking.Describe(result)}");
     }
 
-    // `03-exit-status.scs` passes the program as a parameter (`process.request(program, …)`), the computed-program
-    // case of SCRIPTS-LINT-0004.
-    private static readonly string[] ExpectedMigrationWarnings = ["03-exit-status.scs: SCRIPTS-LINT-0004 5:47"];
+    // A computed program has no statically knowable kind: the migration corpus is warning-free.
+    private static readonly string[] ExpectedMigrationWarnings = [];
 }

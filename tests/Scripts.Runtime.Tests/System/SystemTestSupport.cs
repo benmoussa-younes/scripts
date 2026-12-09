@@ -70,8 +70,12 @@ public sealed class SystemTestWorkspace : IDisposable
 /// <summary>Calls stdlib implementations through the registry, like the interpreter does.</summary>
 public static class SystemCalls
 {
-    public static RuntimeContext NewContext(out CapturedOutput captured, params string[] scriptArguments) =>
-        RuntimeContext.CreateForCapture(scriptArguments, out captured, listenForSignals: false);
+    public static RuntimeContext NewContext(out CapturedOutput captured, params string[] scriptArguments)
+    {
+        var context = RuntimeContext.CreateForCapture(scriptArguments, out captured, listenForSignals: false);
+        context.AllowInterpretersForTests = true;
+        return context;
+    }
 
     public static RuntimeContext NewContext(params string[] scriptArguments) => NewContext(out _, scriptArguments);
 

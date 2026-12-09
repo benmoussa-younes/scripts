@@ -3,7 +3,9 @@ namespace Scripts.Core;
 /// <summary>
 /// The program basenames a script may never launch: interpreters and launchers turn their
 /// arguments into a program, the dynamic loader runs another program, and libc is not an
-/// executable. The check-time refusal and the runtime guard share this one list.
+/// executable. The check-time refusal and the runtime guard share this one list. The running
+/// `scripts` binary is not a launcher: it takes a `.scs` target and passes the remaining
+/// arguments as data, so it is recognised by file identity at launch, not by this list.
 /// </summary>
 public static class ProcessProgramRules
 {
@@ -15,7 +17,6 @@ public static class ProcessProgramRules
         "ash",
         "zsh",
         "csh",
-        "scripts",
         "ksh",
         "mksh",
         "tcsh",

@@ -19,6 +19,8 @@ public static class CommandLineParser
     private const string ProfileOption = "--profile";
     private const string PolicyDescriptorOption = "--policy-fd";
     private const string AuditDescriptorOption = "--audit-fd";
+    private const string ScriptChildOption = "--script-child";
+    private const string RunScriptDepthOption = "--run-script-depth";
     private const string EffectsOption = "--effects";
     private const string FormatOption = "--format";
     private const string CheckOption = "--check";
@@ -27,7 +29,7 @@ public static class CommandLineParser
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
 
-    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption, PolicyDescriptorOption, AuditDescriptorOption];
+    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption, PolicyDescriptorOption, AuditDescriptorOption, ScriptChildOption, RunScriptDepthOption];
     private static readonly string[] DocumentedRunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption];
     private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption, CompactOption];
     private static readonly string[] ExplainOptions = [JsonOutOption];
@@ -63,6 +65,8 @@ public static class CommandLineParser
         string? policyPath = null;
         int? policyFileDescriptor = null;
         int? auditFileDescriptor = null;
+        var scriptChild = false;
+        var scriptDepth = 0;
         var nextPosition = 1;
         while (nextPosition < commandLineArguments.Count && scriptPath is null)
         {
@@ -133,6 +137,32 @@ public static class CommandLineParser
                 auditFileDescriptor = descriptor;
                 nextPosition++;
             }
+            else if (token == RunScriptDepthOption && acceptedOptions.Contains(RunScriptDepthOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                if (nextPosition == commandLineArguments.Count
+                    || !int.TryParse(commandLineArguments[nextPosition], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var depth)
+                    || depth < 0)
+                {
+                    return Reject(ErrorCodes.Cli0013, ("option", token));
+                }
+
+                scriptDepth = depth;
+                nextPosition++;
+            }
+            else if (token == ScriptChildOption && acceptedOptions.Contains(ScriptChildOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                scriptChild = true;
+            }
             else if (token.StartsWith('-'))
             {
                 if (!acceptedOptions.Contains(token))
@@ -186,7 +216,7 @@ public static class CommandLineParser
 
         if (commandName == "run")
         {
-            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, policyFileDescriptor, auditFileDescriptor, trailingArguments);
+            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, policyFileDescriptor, auditFileDescriptor, scriptChild, scriptDepth, trailingArguments);
         }
 
         if (trailingArguments.Count > 0)
@@ -221,11 +251,13 @@ public static class CommandLineParser
         string? policyPath,
         int? policyFileDescriptor,
         int? auditFileDescriptor,
+        bool scriptChild,
+        int scriptDepth,
         List<string> trailingArguments)
     {
-        // An inherited-policy child has no options after the script: its arguments are script
+        // An inherited-policy or script-child invocation has no options after the script: its arguments are script
         // arguments verbatim, including a literal --profile, which cannot change the inherited policy.
-        if (policyFileDescriptor is null && auditFileDescriptor is null)
+        if (policyFileDescriptor is null && auditFileDescriptor is null && !scriptChild)
         {
             foreach (var trailingArgument in trailingArguments)
             {
@@ -252,7 +284,9 @@ public static class CommandLineParser
             seenOptions.Contains(BriefOption),
             seenOptions.Contains(CompactOption),
             policyFileDescriptor,
-            auditFileDescriptor));
+            auditFileDescriptor,
+            scriptChild,
+            scriptDepth));
     }
 
     /// <summary>

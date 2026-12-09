@@ -41,6 +41,7 @@ public static class InterpreterHarness
     {
         var program = Load(source, modules);
         using var context = RuntimeContext.CreateForCapture(scriptArguments, out var captured, listenForSignals: false);
+        context.AllowInterpretersForTests = true;
         var outcome = ProgramInterpreter.Run(program, context);
         context.Shutdown();
         return new ProgramRun(captured.ReadStandardOutput(), captured.ReadStandardError(), outcome);

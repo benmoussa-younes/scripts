@@ -695,7 +695,7 @@ exit 0
     }
 
     [Fact]
-    public void Policy_refuses_a_scripts_shebang_and_points_to_run_script()
+    public void Policy_runs_a_scripts_shebang_as_a_script_child()
     {
         SkipWithoutLandlock();
 
@@ -710,15 +710,13 @@ io.write_standard_output_line("child-ran")
             var policy = WritePolicy(workspace, execute: executable);
             var script = Write(workspace, "shebang-scripts.scs", $"""
                 let outcome = process.run(process.request("{executable}", []))?
-                io.write_standard_output_line(outcome.standard_output)
+                io.write_standard_output_line(outcome.standard_output.trim_whitespace())
                 """);
 
             var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
 
-            Assert.Equal(253, result.ExitCode);
-            Assert.Contains("script_launcher_refused", result.StandardError);
-            Assert.Contains("process.run_script", result.StandardError);
-            Assert.DoesNotContain("child-ran", result.StandardOutput);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("child-ran\n", result.StandardOutput);
         }
         finally
         {
@@ -783,16 +781,15 @@ io.write_standard_output_line("child-ran")
         try
         {
             var script = Write(workspace, "warn.scs", """
-                let program = "printf"
-                let outcome = process.run(process.request(program, ["ok"]))?
-                io.write_standard_output_line(outcome.standard_output)
+                let name = "printf"
+                io.write_standard_output_line("cost is $name")
                 """);
 
             var result = ScriptsProcess.Run("check", "--effects", "--deny-warnings", script);
 
             Assert.Equal(251, result.ExitCode);
             Assert.Contains("\"denied_warnings\":true", result.StandardOutput);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", result.StandardError);
+            Assert.Contains("warning[SCRIPTS-LINT-0003]", result.StandardError);
         }
         finally
         {
@@ -808,9 +805,10 @@ io.write_standard_output_line("child-ran")
         var workspace = CreateWorkspace();
         try
         {
-            var policy = Write(workspace, "network.json", """
+            var policy = Write(workspace, "network.json", $$"""
                 {
                   "schema_version": 2,
+                  "filesystem": { "read": ["${workspace}"] },
                   "network": { "allow": [{ "host": "127.0.0.1", "port": 443 }] }
                 }
                 """);

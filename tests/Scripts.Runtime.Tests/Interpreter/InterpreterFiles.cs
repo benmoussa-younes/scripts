@@ -22,6 +22,7 @@ public static class InterpreterFiles
                 loaded.Error is null,
                 loaded.Error is null ? string.Empty : $"{loaded.Error.Code} {loaded.Error.Message} at {loaded.Error.Start}");
             using var context = RuntimeContext.CreateForCapture(scriptArguments, out var captured, listenForSignals: false);
+            context.AllowInterpretersForTests = true;
             var outcome = ProgramInterpreter.Run(loaded.Program!, context);
             context.Shutdown();
             return new ProgramRun(captured.ReadStandardOutput(), captured.ReadStandardError(), outcome);

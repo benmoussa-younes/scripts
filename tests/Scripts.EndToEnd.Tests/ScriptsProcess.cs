@@ -153,6 +153,21 @@ public static class ScriptsProcess
         return Complete(process, standardInput);
     }
 
+    /// <summary>Runs <c>scripts arguments</c> in <paramref name="workingDirectory"/> with extra environment variables.</summary>
+    public static ScriptsProcessResult RunInDirectoryWithEnvironment(
+        string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
+    {
+        var startInfo = CreateStartInfo(arguments);
+        startInfo.WorkingDirectory = workingDirectory;
+        foreach (var (name, value) in environment)
+        {
+            startInfo.Environment[name] = value;
+        }
+
+        using var process = Process.Start(startInfo)!;
+        return Complete(process, standardInput: null);
+    }
+
     private static ProcessStartInfo CreateStartInfo(IReadOnlyList<string> arguments)
     {
         var startInfo = new ProcessStartInfo(Binary)

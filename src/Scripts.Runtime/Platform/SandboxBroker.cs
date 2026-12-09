@@ -116,6 +116,7 @@ internal sealed class SandboxBroker : IDisposable
 
         var brokerEnd = descriptors[0];
         var launcherEnd = descriptors[1];
+        var imageFileDescriptor = -1;
         ChildProcess? child = null;
         try
         {
@@ -126,10 +127,16 @@ internal sealed class SandboxBroker : IDisposable
                 ApplyPolicy: item.TargetPolicyFileDescriptor < 0,
                 HasRunCgroup: hasRunCgroup);
 
-            var interpreter = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(interpreter))
+            // The launcher process is `unshare`, so `/proc/self/exe` there is `unshare`. Pass the running image as
+            // an inherited descriptor instead: the launcher executes `/proc/self/fd/<image>`, which is the exact
+            // inode of this scripts binary and cannot be replaced by a writable path.
+            imageFileDescriptor = Libc.Open(
+                NativeText.ToNullTerminated(ProcessFileProbe.RunningImagePath),
+                Libc.OpenReadOnly | Libc.OpenCloseOnExec,
+                0);
+            if (imageFileDescriptor < 0)
             {
-                throw ProcessFailureException.Other(item.Spec.Program, "cannot locate the running scripts binary");
+                throw ProcessFailureException.Other(item.Spec.Program, "cannot open the running scripts image");
             }
 
             var unshare = FindUnshare();
@@ -148,7 +155,7 @@ internal sealed class SandboxBroker : IDisposable
                     "--fork",
                     "--kill-child=SIGKILL",
                     "--",
-                    interpreter,
+                    $"/proc/self/fd/{SandboxProtocol.ChildImageFileDescriptor}",
                     "--internal-sandbox-launcher",
                 ],
                 ChildEnvironment.BuildEnviron(null),
@@ -161,7 +168,8 @@ internal sealed class SandboxBroker : IDisposable
                     ? item.TargetPolicyFileDescriptor
                     : policyFileDescriptor,
                 AuditFileDescriptor: item.TargetAuditFileDescriptor,
-                RequestFileDescriptor: launcherEnd);
+                RequestFileDescriptor: launcherEnd,
+                ImageFileDescriptor: imageFileDescriptor);
             child = ChildProcess.Start(launcherSpec, item.Table, item.OwnProcessGroup, sandboxLaunch: true);
             Libc.Close(launcherEnd);
             launcherEnd = -1;
@@ -215,6 +223,7 @@ internal sealed class SandboxBroker : IDisposable
         {
             CloseIfOpen(brokerEnd);
             CloseIfOpen(launcherEnd);
+            CloseIfOpen(imageFileDescriptor);
         }
     }
 

@@ -14,13 +14,17 @@ public sealed partial class SystemInterruptionMonitorTests
     [LibraryImport("libc", EntryPoint = "signal", SetLastError = true)]
     private static partial nint Signal(int signalNumber, nint handler);
 
-    private static RuntimeContext ContextWithRecordedForcedExit(List<int> forcedExits, TimeSpan watchdogDelay) =>
-        new(
+    private static RuntimeContext ContextWithRecordedForcedExit(List<int> forcedExits, TimeSpan watchdogDelay)
+    {
+        var context = new RuntimeContext(
             new Scripts.Runtime.Output.MemoryOutputChannel(),
             new Scripts.Runtime.Output.MemoryOutputChannel(),
             [],
             forceExit: forcedExits.Add,
             watchdogDelay: watchdogDelay);
+        context.AllowInterpretersForTests = true;
+        return context;
+    }
 
     [Fact]
     public void Nothing_is_pending_until_raised_then_the_first_signal_wins()
