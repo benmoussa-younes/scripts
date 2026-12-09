@@ -61,6 +61,8 @@ jobs:
               bash /tmp/dotnet-install.sh --version 10.0.405 --install-dir /usr/share/dotnet
               ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
               install -d -o "$CI_UID" -g "$CI_GID" /home/ci /home/ci/.nuget
+              getent group "$CI_GID" >/dev/null || printf "ci:x:%s:\n" "$CI_GID" >> /etc/group
+              getent passwd "$CI_UID" >/dev/null || printf "ci:x:%s:%s:ci:/home/ci:/bin/bash\n" "$CI_UID" "$CI_GID" >> /etc/passwd
               as_user() { setpriv --reuid="$CI_UID" --regid="$CI_GID" --clear-groups env HOME=/home/ci DOTNET_CLI_HOME=/home/ci NUGET_PACKAGES=/home/ci/.nuget/packages DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 "$@"; }
               as_user git config --global --add safe.directory /work
               as_user git config --global --add safe.directory /work/build-dependencies/core
