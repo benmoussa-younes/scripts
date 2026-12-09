@@ -651,6 +651,62 @@ public sealed class ScriptChildEndToEndTests
         }
     }
 
+    [Fact]
+    public void The_running_scripts_run_route_runs_a_script_child()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            Write(workspace, "child.scs", """
+                let arguments = process.arguments()
+                io.write_standard_output_line("child:{arguments.join("|")}")
+                """);
+            var script = Write(workspace, "parent.scs", """
+                let program = filesystem.read_link("/proc/self/exe".to_path())?.to_string()
+                let child = (process.script_path().parent() / "child.scs").to_string()
+                match process.run(process.request(program, ["run", child, "alpha", "-data"])) {
+                    ok(result) => io.write_standard_output_line("{result.exit_code} {result.standard_output.trim_whitespace()}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("0 child:alpha|-data\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_running_scripts_run_route_refuses_standard_input_as_a_script()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "parent.scs", """
+                let program = filesystem.read_link("/proc/self/exe".to_path())?.to_string()
+                match process.run(process.request(program, ["run", "--", "-"])) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "io.write_standard_output_line(\"stdin-ran\")\n", "run", "--no-warnings", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_argument\n", result.StandardOutput);
+            Assert.DoesNotContain("stdin-ran", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
     private static string WriteRunPolicy(
         string workspace,
         string? echoPath = null,

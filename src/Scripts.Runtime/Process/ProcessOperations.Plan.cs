@@ -144,17 +144,9 @@ internal static partial class ProcessOperations
         var subcommand = arguments.Count == 0 ? string.Empty : arguments[0];
         if (subcommand == "run")
         {
-            if (arguments.Count < 2 || arguments[1] == "-")
-            {
-                throw ProcessFailureException.InvalidArgument(
-                    program, "the `run` mode needs a `.scs` path; standard input is not a process target");
-            }
-
-            return PlanScript(
+            return PlanRunScript(
                 context,
                 program,
-                scriptPath: null,
-                [],
                 arguments.Skip(1).ToList(),
                 workingDirectory,
                 environment,
@@ -190,6 +182,97 @@ internal static partial class ProcessOperations
     }
 
     /// <summary>
+    /// The running binary's `run` mode: parse the user's run options and the script path in the parent, so the
+    /// script is read under the policy and `run -` / `run -- -` cannot smuggle standard input as a child script.
+    /// </summary>
+    private static ProcessLaunchPlan PlanRunScript(
+        RuntimeContext context,
+        string program,
+        IReadOnlyList<string> runArguments,
+        string? workingDirectory,
+        byte[] environment,
+        bool redirectInput,
+        bool redirectOutputs,
+        bool ownProcessGroup,
+        int inputFileDescriptor)
+    {
+        var runOptions = new List<string>();
+        var scriptArguments = new List<string>();
+        string? scriptPath = null;
+        var position = 0;
+        var endOfOptions = false;
+        while (position < runArguments.Count)
+        {
+            var token = runArguments[position];
+            if (scriptPath is not null)
+            {
+                scriptArguments.Add(token);
+                position++;
+                continue;
+            }
+
+            if (!endOfOptions && token == "--")
+            {
+                endOfOptions = true;
+                position++;
+                continue;
+            }
+
+            if (!endOfOptions && token is "--errors-json" or "--json-out" or "--no-warnings" or "--brief" or "--compact")
+            {
+                runOptions.Add(token);
+                position++;
+                continue;
+            }
+
+            if (!endOfOptions && token == "--profile")
+            {
+                if (position + 1 >= runArguments.Count)
+                {
+                    throw ProcessFailureException.InvalidArgument(program, "`--profile` needs a value");
+                }
+
+                runOptions.Add(token);
+                runOptions.Add(runArguments[position + 1]);
+                position += 2;
+                continue;
+            }
+
+            if (!endOfOptions && token is "--policy-fd" or "--audit-fd" or "--script-child" or "--run-script-depth")
+            {
+                throw ProcessFailureException.InvalidArgument(program, "the runtime owns the hidden run options");
+            }
+
+            if (!endOfOptions && token.StartsWith('-'))
+            {
+                throw ProcessFailureException.InvalidArgument(program, "unknown run option before the script path");
+            }
+
+            scriptPath = token;
+            position++;
+        }
+
+        if (scriptPath is null or "-")
+        {
+            throw ProcessFailureException.InvalidArgument(
+                program, "the `run` mode needs a `.scs` path; standard input is not a process target");
+        }
+
+        return PlanScript(
+            context,
+            program,
+            scriptPath,
+            runOptions,
+            scriptArguments,
+            workingDirectory,
+            environment,
+            redirectInput,
+            redirectOutputs,
+            ownProcessGroup,
+            inputFileDescriptor);
+    }
+
+    /// <summary>
     /// A script child: the running interpreter receives `run` and a `.scs` path. Under a policy the parent
     /// policy travels in the descriptor and the child applies it; without one the child has ambient authority.
     /// </summary>
@@ -206,15 +289,17 @@ internal static partial class ProcessOperations
         bool ownProcessGroup,
         int inputFileDescriptor)
     {
-        if (scriptPath is not null)
+        var effectiveScript = scriptPath;
+        if (effectiveScript is not null)
         {
-            var canonicalPath = ResolveFinalPath(scriptPath) ?? scriptPath;
-            if (Directory.Exists(scriptPath))
+            effectiveScript = ResolveScriptPath(effectiveScript, workingDirectory);
+            var canonicalPath = ResolveFinalPath(effectiveScript) ?? effectiveScript;
+            if (Directory.Exists(effectiveScript))
             {
                 throw new ProcessFailureException(ProcessErrorKinds.IsADirectory, program, "the script is a directory");
             }
 
-            if (!File.Exists(scriptPath))
+            if (!File.Exists(effectiveScript))
             {
                 throw ProcessFailureException.NotFound(program, "the script was not found");
             }
@@ -224,9 +309,9 @@ internal static partial class ProcessOperations
                 throw ProcessFailureException.InvalidArgument(program, "the target is not a `.scs` script");
             }
 
-            if (context.Policy is { } policy && !policy.AllowsReadPath(scriptPath, followLinks: true))
+            if (context.Policy is { } policy && !policy.AllowsReadPath(effectiveScript, followLinks: true))
             {
-                context.PolicyAudit?.Record("process", "deny", $"{scriptPath} (script)");
+                context.PolicyAudit?.Record("process", "deny", $"{effectiveScript} (script)");
                 throw ProcessFailureException.PermissionDenied(program, "the policy does not allow reading the script");
             }
         }
@@ -249,7 +334,7 @@ internal static partial class ProcessOperations
                 throw ProcessFailureException.Other(program, reason);
             }
 
-            auditFileDescriptor = OpenAuditDescriptor(context, scriptPath ?? program);
+            auditFileDescriptor = OpenAuditDescriptor(context, effectiveScript ?? program);
             childArguments.Add("--policy-fd");
             childArguments.Add(PolicyTransport.ChildFileDescriptor.ToString(CultureInfo.InvariantCulture));
             if (auditFileDescriptor >= 0)
@@ -270,13 +355,13 @@ internal static partial class ProcessOperations
             childArguments.Add(option);
         }
 
-        if (scriptPath is not null)
+        if (effectiveScript is not null)
         {
-            childArguments.Add(scriptPath);
+            childArguments.Add(effectiveScript);
         }
 
         childArguments.AddRange(arguments);
-        context.PolicyAudit?.Record("process", "allow", scriptPath is null ? "script run" : $"script {scriptPath}");
+        context.PolicyAudit?.Record("process", "allow", effectiveScript is null ? "script run" : $"script {effectiveScript}");
         return new ProcessLaunchPlan
         {
             Program = program,
