@@ -125,16 +125,4 @@ function failure_summary(text: string) -> string {
     return ""
 }
 
-function print_tail(text: string, count: integer) -> unit {
-    let lines = text.lines()
-    let mutable start = 0
-    if lines.length() > count {
-        start = lines.length() - count
-    }
-    while start < lines.length() {
-        io.write_standard_error_line(lines[start])
-        start += 1
-    }
-}
-
 io.write_standard_output_line("aot-tests: PASS ({projects.length()} projects, Native AOT)")
