@@ -1,0 +1,74 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# aot-self-test.scs — run the published binary on a fixed standard-input script.
+#
+# The published binary is a `scripts` binary, but it is not the running one: the process API refuses an
+# interpreter copy by basename. Copy it under a neutral name, run `--version` and one stdin script, then
+# remove the copy. The name is not a security boundary; it keeps the self-test a binary target.
+
+let arguments = process.arguments()
+if arguments.length() != 1 {
+    io.write_standard_error_line("aot-self-test: one binary expected")
+    process.exit_with_code(2)
+}
+
+let source = arguments[0].to_path()
+match filesystem.make_temporary_directory("scripts-aot-self-test-") {
+    ok(directory) => {
+        let copy = directory / "aot-self-test-binary"
+        match filesystem.copy_file(source_path = source, destination_path = copy) {
+            ok(_) => {
+                match filesystem.set_permissions(copy, 0o755) {
+                    ok(_) => {}
+                    error(failure) => {
+                        io.write_standard_error_line("aot-self-test: cannot set the copy mode: {failure.message}")
+                        filesystem.remove_directory_tree(directory).ignore_error()
+                        process.exit_with_code(1)
+                    }
+                }
+            }
+            error(failure) => {
+                io.write_standard_error_line("aot-self-test: cannot copy the binary: {failure.message}")
+                filesystem.remove_directory_tree(directory).ignore_error()
+                process.exit_with_code(1)
+            }
+        }
+
+        let version = match process.run(process.request(copy.to_string(), ["--version"])) {
+            ok(outcome) => outcome
+            error(failure) => {
+                io.write_standard_error_line("aot-self-test: cannot run --version: {failure.message}")
+                filesystem.remove_directory_tree(directory).ignore_error()
+                process.exit_with_code(1)
+            }
+        }
+        if version.exit_code != 0 {
+            io.write_standard_error_line("aot-self-test: --version exited {version.exit_code}")
+            filesystem.remove_directory_tree(directory).ignore_error()
+            process.exit_with_code(1)
+        }
+
+        let request = process.request(copy.to_string(), ["run", "-"])
+            .with_standard_input("io.write_standard_output_line(\"self-test\")\n")
+        let self_test = match process.run(request) {
+            ok(outcome) => outcome
+            error(failure) => {
+                io.write_standard_error_line("aot-self-test: cannot run the stdin script: {failure.message}")
+                filesystem.remove_directory_tree(directory).ignore_error()
+                process.exit_with_code(1)
+            }
+        }
+        let output = self_test.standard_output.trim_whitespace()
+        filesystem.remove_directory_tree(directory).ignore_error()
+        if self_test.exit_code != 0 or output != "self-test" {
+            io.write_standard_error_line("aot-self-test: unexpected output '{output}' (exit {self_test.exit_code})")
+            process.exit_with_code(1)
+        }
+        io.write_standard_output_line("aot-self-test: PASS")
+    }
+    error(failure) => {
+        io.write_standard_error_line("aot-self-test: cannot create the temporary directory: {failure.message}")
+        process.exit_with_code(1)
+    }
+}

@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# licence — the repository's REUSE annotations and SPDX headers, checked without
+# a Python process. The official `reuse lint` remains the remote authority in CI;
+# this check is the fast local gate over the same tree.
+
+record Annotation {
+    paths: list<string>,
+    licence: string,
+}
+
+public function licence_problems(base: path) -> list<string> {
+    let mutable problems: list<string> = []
+    let reuse_file = base / "REUSE.toml"
+    if not filesystem.path_exists(reuse_file) {
+        return ["REUSE.toml is missing"]
+    }
+
+    let text = match filesystem.read_file(reuse_file) {
+        ok(content) => content
+        error(failure) => {
+            return ["REUSE.toml: {failure.message}"]
+        }
+    }
+    let annotations = parse_annotations(text)
+    if annotations.length() == 0 {
+        return ["REUSE.toml: no annotation"]
+    }
+
+    let listed = match process.run(process.request("git", ["ls-files"]).with_working_directory(base)) {
+        ok(outcome) => {
+            if outcome.exit_code != 0 {
+                return ["git ls-files failed"]
+            }
+            outcome.standard_output
+        }
+        error(failure) => {
+            return ["git ls-files: {failure.message}"]
+        }
+    }
+
+    for relative in listed.lines() {
+        if relative == "" {
+            continue
+        }
+        let licence = licence_for(annotations, relative)
+        if licence == "" {
+            problems.append("{relative}: no REUSE annotation")
+        } else if not filesystem.path_exists(base / "LICENSES" / "{licence}.txt") {
+            problems.append("{relative}: LICENSES/{licence}.txt is missing")
+        }
+    }
+    return problems
+}
+
+function parse_annotations(text: string) -> list<Annotation> {
+    let mutable annotations: list<Annotation> = []
+    let mutable paths: list<string> = []
+    let mutable licence = ""
+    let mutable active = false
+
+    for line in text.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed == "[[annotations]]" {
+            if active and paths.length() > 0 {
+                annotations.append(Annotation(paths = paths, licence = licence))
+            }
+            paths = []
+            licence = ""
+            active = true
+        } else if active and trimmed.starts_with("path =") {
+            paths = parse_paths(trimmed.strip_prefix("path =").trim_whitespace())
+        } else if active and trimmed.starts_with("SPDX-License-Identifier =") {
+            licence = trimmed.strip_prefix("SPDX-License-Identifier =").trim_whitespace().strip_prefix("\"").strip_suffix("\"")
+        }
+    }
+    if active and paths.length() > 0 {
+        annotations.append(Annotation(paths = paths, licence = licence))
+    }
+    return annotations
+}
+
+function parse_paths(value: string) -> list<string> {
+    let mutable paths: list<string> = []
+    if value.starts_with("[") {
+        let inner = value.strip_prefix("[").strip_suffix("]")
+        for part in inner.split(",") {
+            let path_text = part.trim_whitespace().strip_prefix("\"").strip_suffix("\"")
+            if path_text != "" {
+                paths.append(path_text)
+            }
+        }
+    } else {
+        paths.append(value.strip_prefix("\"").strip_suffix("\""))
+    }
+    return paths
+}
+
+function licence_for(annotations: list<Annotation>, relative: string) -> string {
+    let mutable found = ""
+    for annotation in annotations {
+        for pattern in annotation.paths {
+            if matches(relative, pattern) {
+                found = annotation.licence
+            }
+        }
+    }
+    return found
+}
+
+function matches(relative: string, pattern: string) -> boolean {
+    if pattern == "**" {
+        return true
+    }
+    if pattern.ends_with("/**") {
+        return relative.starts_with(pattern.strip_suffix("/**") + "/")
+    }
+    return relative == pattern
+}

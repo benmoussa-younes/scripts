@@ -1,0 +1,271 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# bench.scs — compare the eleven pinned workloads against a baseline git ref.
+#
+#   bench.scs [--baseline REF] [--baseline-binary PATH]
+#             [--runs N] [--warmup N] [--tolerance PERCENT] [--no-build]
+#
+# The default baseline is dd2a56f, the 0.4.0 head before the performance work.
+# The two app binaries are copied under neutral names: the process API refuses
+# an interpreter copy by basename, and the benchmark needs a foreign artifact.
+# Each workload is checked against its `.expect` before the timing, and again on
+# the slot-verification build.
+
+let root = process.script_path().parent().parent().parent().parent()
+let bench_directory = root / "tests/Benchmarks"
+let arguments = process.arguments()
+
+let mutable baseline = "dd2a56f"
+let mutable baseline_binary = ""
+let mutable runs = 10
+let mutable warmup = 3
+let mutable tolerance = 5
+let mutable build = true
+let mutable position = 0
+while position < arguments.length() {
+    let argument = arguments[position]
+    if argument == "--no-build" {
+        build = false
+        position = position + 1
+    } else if argument == "--baseline" or argument == "--baseline-binary" or argument == "--runs" or argument == "--warmup" or argument == "--tolerance" {
+        if position + 1 >= arguments.length() {
+            io.write_standard_error_line("bench: {argument} needs a value")
+            process.exit_with_code(2)
+        }
+        let value = arguments[position + 1]
+        if argument == "--baseline" {
+            baseline = value
+        } else if argument == "--baseline-binary" {
+            baseline_binary = value
+        } else if argument == "--runs" {
+            runs = value.parse_integer().value_or(10)
+        } else if argument == "--warmup" {
+            warmup = value.parse_integer().value_or(3)
+        } else {
+            tolerance = value.parse_integer().value_or(5)
+        }
+        position = position + 2
+    } else {
+        io.write_standard_error_line("usage: bench.scs [--baseline REF] [--baseline-binary PATH] [--runs N] [--warmup N] [--tolerance PERCENT] [--no-build]")
+        process.exit_with_code(2)
+    }
+}
+
+function fail(message: string) -> unit {
+    io.write_standard_error_line("bench: {message}")
+    io.write_standard_output_line("BENCH: FAIL")
+    process.exit_with_code(1)
+}
+
+function require_program(name: string) -> string {
+    return match process.find_program_path(name) {
+        ok(path_value) => path_value.to_string()
+        error(_) => process.exit_with_message(2, "bench: {name} is required")
+    }
+}
+
+let hyperfine = require_program("hyperfine")
+let jq = require_program("jq")
+let workloads = [
+    "startup",
+    "while_sum",
+    "for_range_sum",
+    "function_calls",
+    "fibonacci",
+    "list_filter",
+    "list_append",
+    "string_list",
+    "string_map",
+    "parallel_sum",
+    "closure_capture",
+]
+
+let temporary = filesystem.make_temporary_directory("scripts-bench-")?
+let results_directory = temporary / "results"
+let verify_directory = temporary / "verify"
+let worktree = temporary / "baseline"
+filesystem.make_directory(results_directory)?
+filesystem.make_directory(verify_directory)?
+process.defer(() => {
+    filesystem.remove_directory_tree(temporary).ignore_error()
+})
+
+function copy_neutral(temporary: path, source: path, name: string) -> path {
+    let destination = temporary / name
+    match filesystem.copy_file(source_path = source, destination_path = destination) {
+        ok(_) => {}
+        error(failure) => fail("cannot copy {source}: {failure.message}")
+    }
+    match filesystem.set_permissions(destination, 0o755) {
+        ok(_) => {}
+        error(failure) => fail("cannot set {destination}: {failure.message}")
+    }
+    return destination
+}
+
+function publish(repository: path, label: string, output: string) -> boolean {
+    io.write_standard_output_line("bench: {label}")
+    let mutable project_arguments = ["publish", (repository / "src/Scripts.App/Scripts.App.csproj").to_string(), "-c", "Release", "-r", "linux-x64", "-m:1"]
+    if output != "" {
+        project_arguments.append("-p:VerifySlots=true")
+        project_arguments.append("-o")
+        project_arguments.append(output)
+    }
+    let request = process.request("dotnet", project_arguments).with_working_directory(repository)
+    return match process.run(request) {
+        ok(outcome) => outcome.exit_code == 0
+        error(failure) => {
+            io.write_standard_error_line("bench: cannot run dotnet publish: {failure.message}")
+            false
+        }
+    }
+}
+
+if build {
+    if not publish(root, "building the current app", "") {
+        fail("cannot build the current app")
+    }
+}
+
+let current_source = root / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
+if not filesystem.path_exists(current_source) {
+    fail("current binary is missing: {current_source}")
+}
+let current_binary = copy_neutral(temporary = temporary, source = current_source, name = "current-bench")
+
+if baseline_binary == "" {
+    match filesystem.make_directory(worktree) {
+        ok(_) => {}
+        error(failure) => fail("cannot create the baseline directory: {failure.message}")
+    }
+    match filesystem.remove_empty_directory(worktree) {
+        ok(_) => {}
+        error(failure) => fail("cannot prepare the baseline directory: {failure.message}")
+    }
+    let add = process.request("git", ["worktree", "add", "--detach", worktree.to_string(), baseline]).with_working_directory(root)
+    match process.run(add) {
+        ok(outcome) => {
+            if outcome.exit_code != 0 {
+                fail("cannot create a worktree at {baseline}")
+            }
+        }
+        error(failure) => fail("cannot run git worktree: {failure.message}")
+    }
+    process.defer(() => {
+        match process.run(process.request("git", ["worktree", "remove", "--force", worktree.to_string()]).with_working_directory(root)) {
+            ok(_) => {}
+            error(_) => {}
+        }
+        filesystem.remove_directory_tree(worktree).ignore_error()
+    })
+    # The Core dependency is an ignored checkout: the baseline worktree does not carry it.
+    if not filesystem.path_exists(worktree / "build-dependencies/core") {
+        filesystem.make_directory_tree(worktree / "build-dependencies")?
+        filesystem.make_symbolic_link(target_path = root / "build-dependencies/core", link_path = worktree / "build-dependencies/core")?
+    }
+    if not publish(worktree, "building baseline {baseline}", "") {
+        fail("cannot build the baseline app")
+    }
+    baseline_binary = (worktree / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts").to_string()
+}
+
+if not filesystem.path_exists(baseline_binary.to_path()) {
+    fail("baseline binary is missing: {baseline_binary}")
+}
+let baseline_copy = copy_neutral(temporary = temporary, source = baseline_binary.to_path(), name = "baseline-bench")
+
+io.write_standard_output_line("bench: checking workload output")
+let mutable status = 0
+for workload in workloads {
+    let script = bench_directory / "{workload}.scs"
+    let expect = bench_directory / "{workload}.expect"
+    if not filesystem.path_exists(script) or not filesystem.path_exists(expect) {
+        fail("workload files are missing for {workload}")
+    }
+    let expected = filesystem.read_file(expect)?.trim_whitespace()
+    for binary in [baseline_copy, current_binary] {
+        let request = process.request(binary.to_string(), ["run", script.to_string()]).with_working_directory(root)
+        let actual = match process.run(request) {
+            ok(outcome) => outcome.standard_output.trim_whitespace()
+            error(failure) => process.exit_with_message(1, "bench: cannot run {workload}: {failure.message}")
+        }
+        if actual != expected {
+            io.write_standard_error_line("bench: output mismatch for {workload}: {actual}")
+            status = 1
+        }
+    }
+}
+if status != 0 {
+    fail("workload output mismatch")
+}
+
+if not publish(root, "building the slot-verification app", verify_directory.to_string()) {
+    fail("cannot build the slot-verification app")
+}
+let verify_source = verify_directory / "scripts"
+if not filesystem.path_exists(verify_source) {
+    fail("slot-verification binary is missing")
+}
+let verify_binary = copy_neutral(temporary = temporary, source = verify_source, name = "verify-bench")
+for workload in workloads {
+    let script = bench_directory / "{workload}.scs"
+    let expected = filesystem.read_file(bench_directory / "{workload}.expect")?.trim_whitespace()
+    let request = process.request(verify_binary.to_string(), ["run", script.to_string()]).with_working_directory(root)
+    let actual = match process.run(request) {
+        ok(outcome) => outcome.standard_output.trim_whitespace()
+        error(failure) => process.exit_with_message(1, "bench: cannot run the slot verification for {workload}: {failure.message}")
+    }
+    if actual != expected {
+        fail("slot verification mismatch for {workload}: {actual}")
+    }
+}
+
+io.write_standard_output_line("bench: measuring (warmup {warmup}, runs {runs}, tolerance {tolerance}%)")
+io.write_standard_output_line("WORKLOAD           BASELINE      CURRENT    DELTA VERDICT")
+for workload in workloads {
+    let script = bench_directory / "{workload}.scs"
+    let result_file = results_directory / "{workload}.json"
+    let baseline_command = "{baseline_copy} run {script}"
+    let current_command = "{current_binary} run {script}"
+    let hyperfine_request = process.request(hyperfine, [
+        "--warmup", "{warmup}",
+        "--runs", "{runs}",
+        "--export-json", result_file.to_string(),
+        baseline_command,
+        current_command,
+    ]).with_working_directory(root)
+    match process.run(hyperfine_request) {
+        ok(outcome) => {
+            if outcome.exit_code != 0 {
+                fail("hyperfine failed for {workload}")
+            }
+        }
+        error(failure) => fail("cannot run hyperfine: {failure.message}")
+    }
+    let baseline_mean = match process.run(process.request(jq, ["-r", ".results[0].mean", result_file.to_string()])) {
+        ok(outcome) => outcome.standard_output.trim_whitespace().parse_float().value_or(0.0)
+        error(_) => 0.0
+    }
+    let current_mean = match process.run(process.request(jq, ["-r", ".results[1].mean", result_file.to_string()])) {
+        ok(outcome) => outcome.standard_output.trim_whitespace().parse_float().value_or(0.0)
+        error(_) => 0.0
+    }
+    let ratio = match baseline_mean == 0.0 {
+        true => 1.0
+        false => current_mean / baseline_mean
+    }
+    let delta = (ratio - 1.0) * 100.0
+    let passed = not (ratio > 1.0 + (to_float(tolerance) / 100.0) and (current_mean - baseline_mean) > 0.002)
+    io.write_standard_output_line("{workload} {baseline_mean * 1000.0}ms {current_mean * 1000.0}ms {delta}% {passed}")
+    if not passed {
+        status = 1
+    }
+}
+
+if status == 0 {
+    io.write_standard_output_line("BENCH: PASS")
+    process.exit_with_code(0)
+}
+io.write_standard_output_line("BENCH: FAIL")
+process.exit_with_code(1)

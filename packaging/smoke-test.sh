@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # packaging/smoke-test.sh — "smoke test" install test of the scripts package.
 #
 # Requires NEITHER sudo NOR root NOR chroot: it EXTRACTS the .deb (dpkg-deb -x) into an

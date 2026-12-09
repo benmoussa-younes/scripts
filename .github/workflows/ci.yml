@@ -69,10 +69,13 @@ jobs:
           pipx install reuse==5.0.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Gate (tree, secrets, build, format, analyzers, tests, integration, AOT, packaging, SBOM, Core pin, reuse, shellcheck)
+      - name: Gate (tree, secrets, build, format, analyzers, tests, integration, AOT, packaging, SBOM, Core pin, licence, shellcheck)
         run: |
           set -o pipefail
           tools/scripts/binaries/gate.scs all 2>&1 | tee gate.log
+
+      - name: Official REUSE lint
+        run: reuse lint
 
       - name: Upload gate log
         if: always()

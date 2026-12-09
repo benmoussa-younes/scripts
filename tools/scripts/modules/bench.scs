@@ -10,5 +10,5 @@ public function bench_problems(
     arguments: list<string>,
     overrides: map<string, string>) -> list<string> {
     return repo.problems_from(label, process.run(
-        process.request("tools/scripts/binaries/bench", arguments).with_working_directory(base).with_environment(overrides)))
+        process.request("tools/scripts/binaries/bench.scs", arguments).with_working_directory(base).with_environment(overrides)))
 }

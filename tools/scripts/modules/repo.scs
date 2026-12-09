@@ -152,7 +152,7 @@ public function log_path(root: path, override: string) -> path {
 
 public function script_helpers_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
     return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/script-helpers.sh", []).with_working_directory(base).with_environment(overrides)))
+        process.request("tools/scripts/binaries/script-helpers.scs", []).with_working_directory(base).with_environment(overrides)))
 }
 
 public function git_files(base: path) -> result<list<string>, string> {
