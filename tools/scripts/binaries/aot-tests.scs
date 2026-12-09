@@ -1,16 +1,6 @@
-#!/usr/bin/env -S scripts run
+#!/usr/bin/env -S scripts run --no-warnings
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# aot-tests.scs — run the xUnit suites as Native AOT executables.
-#
-#   aot-tests.scs [--all|--fast]
-#       --all  (default) Syntax, Checker, Cli, EndToEnd, Runtime, Corpus.
-#       --fast Syntax, Checker and Cli only: the static gate (no app spawn).
-#
-# Every project is published with `dotnet publish -r linux-x64` (PublishAot is
-# set in tests/Directory.Build.props) and the produced executable is run
-# directly. The E2E and corpus suites receive the published app binary through
-# SCRIPTS_E2E_BINARY / SCRIPTS_CORPUS_BINARY.
 
 let repository = process.script_path().parent().parent().parent().parent()
 let app_binary = repository / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
@@ -94,13 +84,32 @@ for project in projects {
             "SCRIPTS_E2E_BINARY": app_binary.to_string(),
             "SCRIPTS_CORPUS_BINARY": app_binary.to_string(),
         })
-    match process.run_inherit(request) {
-        ok(exit_code) => {
-            if exit_code != 0 {
-                fail("{project}: the suite failed with exit {exit_code}")
+    match process.run(request) {
+        ok(completed) => {
+            if completed.standard_output != "" {
+                io.write_standard_output(completed.standard_output)
+            }
+            if completed.standard_error != "" {
+                io.write_standard_error(completed.standard_error)
+            }
+            if completed.exit_code != 0 {
+                print_tail(completed.standard_output, 40)
+                fail("{project}: the suite failed with exit {completed.exit_code}")
             }
         }
         error(failure) => fail("{project}: cannot run the suite: {failure.message}")
+    }
+}
+
+function print_tail(text: string, count: integer) -> unit {
+    let lines = text.lines()
+    let mutable start = 0
+    if lines.length() > count {
+        start = lines.length() - count
+    }
+    while start < lines.length() {
+        io.write_standard_error_line(lines[start])
+        start += 1
     }
 }
 

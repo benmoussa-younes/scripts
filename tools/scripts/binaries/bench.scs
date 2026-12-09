@@ -1,16 +1,6 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# bench.scs — compare the eleven pinned workloads against a baseline git ref.
-#
-#   bench.scs [--baseline REF] [--baseline-binary PATH]
-#             [--runs N] [--warmup N] [--tolerance PERCENT] [--no-build]
-#
-# The default baseline is dd2a56f, the 0.4.0 head before the performance work.
-# The two app binaries are copied under neutral names: the process API refuses
-# an interpreter copy by basename, and the benchmark needs a foreign artifact.
-# Each workload is checked against its `.expect` before the timing, and again on
-# the slot-verification build.
 
 let root = process.script_path().parent().parent().parent().parent()
 let bench_directory = root / "tests/Benchmarks"
@@ -104,9 +94,13 @@ function copy_neutral(temporary: path, source: path, name: string) -> path {
     return destination
 }
 
-function publish(repository: path, label: string, output: string) -> boolean {
+function publish(repository: path, label: string, output: string, unlock_restore: boolean) -> boolean {
     io.write_standard_output_line("bench: {label}")
     let mutable project_arguments = ["publish", (repository / "src/Scripts.App/Scripts.App.csproj").to_string(), "-c", "Release", "-r", "linux-x64", "-m:1"]
+    if unlock_restore {
+        project_arguments.append("-p:RestoreLockedMode=false")
+        project_arguments.append("-p:RestoreForceEvaluate=true")
+    }
     if output != "" {
         project_arguments.append("-p:VerifySlots=true")
         project_arguments.append("-o")
@@ -123,7 +117,7 @@ function publish(repository: path, label: string, output: string) -> boolean {
 }
 
 if build {
-    if not publish(root, "building the current app", "") {
+    if not publish(root, "building the current app", "", false) {
         fail("cannot build the current app")
     }
 }
@@ -159,12 +153,11 @@ if baseline_binary == "" {
         }
         filesystem.remove_directory_tree(worktree).ignore_error()
     })
-    # The Core dependency is an ignored checkout: the baseline worktree does not carry it.
     if not filesystem.path_exists(worktree / "build-dependencies/core") {
         filesystem.make_directory_tree(worktree / "build-dependencies")?
         filesystem.make_symbolic_link(target_path = root / "build-dependencies/core", link_path = worktree / "build-dependencies/core")?
     }
-    if not publish(worktree, "building baseline {baseline}", "") {
+    if not publish(worktree, "building baseline {baseline}", "", true) {
         fail("cannot build the baseline app")
     }
     baseline_binary = (worktree / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts").to_string()
@@ -200,7 +193,7 @@ if status != 0 {
     fail("workload output mismatch")
 }
 
-if not publish(root, "building the slot-verification app", verify_directory.to_string()) {
+if not publish(root, "building the slot-verification app", verify_directory.to_string(), false) {
     fail("cannot build the slot-verification app")
 }
 let verify_source = verify_directory / "scripts"
