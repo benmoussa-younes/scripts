@@ -38,6 +38,8 @@ whole tree and the undecodable-name fixture is generated at test time.
 
 ## Conventions
 
+- No comment: a code file carries only its two SPDX header lines; a `.scs` file
+  keeps its shebang. A reason lives in the commit body, the test name or `docs/`.
 - Sources are `.scs`; the command is `scripts`; error codes are `SCRIPTS-*`.
 - A literal program basename that is a known interpreter or launcher is
   refused with `SCRIPTS-PROCESS-0001`; a literal `scripts` is accepted. A
