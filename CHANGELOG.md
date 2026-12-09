@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script is the only script form. `scripts` itself is no longer a launcher:
   a literal `scripts` is not `SCRIPTS-PROCESS-0001`; a copy named `scripts` is
   `launcher_refused`, and a neutral-name copy runs as an ELF.
+- A busybox/toybox applet hard link under a non-launcher basename (`cat`,
+  `sleep`, `pwd`, …) is a binary; a hard link to a shell, interpreter, the
+  running `scripts` binary or the loader is still refused.
 
 ## [0.6.0] - 2026-12-07
 

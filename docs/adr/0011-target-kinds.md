@@ -36,7 +36,12 @@ with or without a policy:
 | ELF with a normal or absent `PT_INTERP` | **binary** | the program, exactly as before |
 | `.scs` extension, or a scripts shebang | **script** | a child of the running interpreter (`run`) |
 | a non-scripts shebang | **interpreter** | refused always (`script_launcher_refused`) |
-| a literal or resolved interpreter/launcher basename, `/proc`, a hard link to a known launcher | **interpreter** | refused always (`launcher_refused`) |
+| a literal or resolved interpreter/launcher basename, `/proc`, a hard link to a known launcher (a busybox/toybox applet under a non-launcher basename is a binary) | **interpreter** | refused always (`launcher_refused`) |
+
+A busybox/toybox applet is a hard link to a multicall launcher. It is allowed
+when the requested and resolved basenames are not launcher names, because the
+applet dispatches by its basename, not to a shell. A hard link to `sh`, `bash`,
+the running `scripts` binary, an interpreter or the loader is still refused.
 
 The classification is in the existing launch funnel, not in `process.request`:
 `with_working_directory` and `with_environment` can change resolution after the

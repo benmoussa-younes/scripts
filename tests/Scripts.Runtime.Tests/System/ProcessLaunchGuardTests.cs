@@ -6,11 +6,6 @@ namespace Scripts.Runtime.Tests.SystemFunctions;
 
 public sealed class ProcessLaunchGuardTests
 {
-    /// <summary>
-    /// Creates a scratch directory on the same filesystem as the test binary: the
-    /// hard-link guard tests link the binary itself, and TMPDIR may be another mount
-    /// (the CI and the worktree layouts differ).
-    /// </summary>
     private static DirectoryInfo CreateScratch(string prefix) =>
         Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, prefix + Guid.NewGuid().ToString("N")));
 
@@ -66,12 +61,30 @@ public sealed class ProcessLaunchGuardTests
     [Fact]
     public void A_known_launcher_inode_is_recognized_for_the_hard_link_refusal()
     {
-        // The host protects root-owned files from user hard links (fs.protected_hardlinks=1), so the
-        // syscall path is covered by the Podman image; this covers the inode decision the guard uses.
         var launcher = File.Exists("/usr/bin/dash") ? "/usr/bin/dash" : "/bin/dash";
         Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(launcher), followLinks: true, out var status));
 
         Assert.True(ProcessLaunchGuard.IsHardLinkToRefusedProgram(status));
+    }
+
+    [Fact]
+    public void A_multicall_applet_under_a_non_launcher_name_is_not_refused()
+    {
+        var applet = File.Exists("/bin/cat") ? "/bin/cat" : "/usr/bin/cat";
+        Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(applet), followLinks: true, out var status));
+        if (!ProcessLaunchGuard.IsHardLinkToRefusedProgram(status, out var matched) || matched is null)
+        {
+            return;
+        }
+
+        var matchedName = Path.GetFileName(matched);
+        if (!string.Equals(matchedName, "busybox", StringComparison.Ordinal)
+            && !string.Equals(matchedName, "toybox", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        ProcessLaunchGuard.Validate("cat", applet);
     }
 
     [Fact]

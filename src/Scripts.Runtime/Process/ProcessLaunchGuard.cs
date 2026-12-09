@@ -3,12 +3,6 @@ using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Processes;
 
-/// <summary>
-/// The target-kind rules of a process launch. A target is classified from its resolved file: an interpreter or
-/// launcher basename, a <c>/proc</c> target, a hard link to a known launcher and a non-scripts shebang are refused;
-/// a binary is a program and a `.scs`/scripts target is routed as a script child before this check. The policy
-/// adds the pinned-program allowlist and the multi-hardlink rule. The rules apply with or without a policy.
-/// </summary>
 internal static class ProcessLaunchGuard
 {
     private static readonly string[] LauncherDirectories = ["/bin", "/usr/bin", "/usr/local/bin"];
@@ -21,7 +15,6 @@ internal static class ProcessLaunchGuard
         "/lib/ld.so",
     ];
 
-    /// <summary>The old entry point kept for the runtime tests: target rules plus the optional multi-hardlink rule.</summary>
     public static void Validate(string program, string resolvedPath, bool refuseMultiLink = false)
     {
         var canonicalPath = ResolveFinalPath(resolvedPath) ?? resolvedPath;
@@ -29,7 +22,6 @@ internal static class ProcessLaunchGuard
         ValidateMultiLink(program, canonicalPath, refuseMultiLink);
     }
 
-    /// <summary>The target-kind rules: interpreter/launcher names, `/proc`, hard links to a launcher, foreign shebangs.</summary>
     public static void ValidateTarget(string program, string resolvedPath, string canonicalPath)
     {
         if (IsProcPath(resolvedPath) || IsProcPath(canonicalPath))
@@ -53,10 +45,18 @@ internal static class ProcessLaunchGuard
         if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(canonicalPath), followLinks: true, out var status) == 0
             && status.IsRegularFile
             && status.LinkCount > 1
-            && IsHardLinkToRefusedProgram(status))
+            && IsHardLinkToRefusedProgram(status, out var matchedLauncher))
         {
-            throw ProcessFailureException.LauncherRefused(
-                program, "the program is a hard link to a launcher or the running scripts binary");
+            var matchedName = matchedLauncher is null ? string.Empty : Path.GetFileName(matchedLauncher);
+            var multicallApplet = (string.Equals(matchedName, "busybox", StringComparison.Ordinal)
+                    || string.Equals(matchedName, "toybox", StringComparison.Ordinal))
+                && !ProcessProgramRules.IsRefusedProgramBaseName(baseName)
+                && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName);
+            if (!multicallApplet)
+            {
+                throw ProcessFailureException.LauncherRefused(
+                    program, "the program is a hard link to a launcher or the running scripts binary");
+            }
         }
 
         if (ProcessFileProbe.TryReadShebang(canonicalPath, out var shebang))
@@ -73,7 +73,6 @@ internal static class ProcessLaunchGuard
         }
     }
 
-    /// <summary>The policy-only multi-hardlink rule: a writable alias could replace the pinned content.</summary>
     public static void ValidatePolicy(string resolvedPath, ScriptsPolicy policy)
     {
         var canonicalPath = ResolveFinalPath(resolvedPath) ?? resolvedPath;
@@ -96,11 +95,6 @@ internal static class ProcessLaunchGuard
         }
     }
 
-    /// <summary>
-    /// Parses a scripts shebang. The direct form <c>#!/path/to/scripts [run [options]]</c> and the
-    /// <c>#!/usr/bin/env -S scripts [run [options]]</c> form are accepted; <c>env scripts run</c> is not a working
-    /// kernel shebang and is refused. The options after <c>run</c> are the child's `run` options.
-    /// </summary>
     internal static bool TryParseScriptsShebang(string line, out IReadOnlyList<string> runOptions)
     {
         runOptions = [];
@@ -152,16 +146,17 @@ internal static class ProcessLaunchGuard
         return true;
     }
 
-    /// <summary>
-    /// Recognizes the scripts shebang forms for the refusal message: <c>scripts</c> directly,
-    /// <c>env -S scripts</c>. Every other interpreter is refused.
-    /// </summary>
     internal static bool IsScriptsShebang(string line) => TryParseScriptsShebang(line, out _);
 
-    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status)
+    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status) =>
+        IsHardLinkToRefusedProgram(status, out _);
+
+    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status, out string? matchedLauncher)
     {
+        matchedLauncher = null;
         if (TryGetStatus(ProcessFileProbe.RunningImagePath, out var self) && status.IsSameFileAs(self))
         {
+            matchedLauncher = ProcessFileProbe.RunningImagePath;
             return true;
         }
 
@@ -169,9 +164,10 @@ internal static class ProcessLaunchGuard
         {
             foreach (var name in ProcessProgramRules.LauncherBaseNames)
             {
-                if (TryGetStatus(Path.Combine(directory, name), out var launcher)
-                    && status.IsSameFileAs(launcher))
+                var path = Path.Combine(directory, name);
+                if (TryGetStatus(path, out var launcher) && status.IsSameFileAs(launcher))
                 {
+                    matchedLauncher = path;
                     return true;
                 }
             }
@@ -181,6 +177,7 @@ internal static class ProcessLaunchGuard
         {
             if (TryGetStatus(library, out var launcher) && status.IsSameFileAs(launcher))
             {
+                matchedLauncher = library;
                 return true;
             }
         }
