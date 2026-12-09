@@ -88,6 +88,22 @@ public sealed class ProcessLaunchGuardTests
     }
 
     [Fact]
+    public void The_multicall_launcher_is_preferred_over_the_first_applet()
+    {
+        var busybox = File.Exists("/usr/bin/busybox")
+            ? "/usr/bin/busybox"
+            : File.Exists("/bin/busybox") ? "/bin/busybox" : null;
+        if (busybox is null)
+        {
+            return;
+        }
+
+        Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(busybox), followLinks: true, out var status));
+        Assert.True(ProcessLaunchGuard.IsHardLinkToRefusedProgram(status, out var matched));
+        Assert.Equal("busybox", Path.GetFileName(matched));
+    }
+
+    [Fact]
     public void A_program_that_is_a_hard_link_to_the_running_binary_is_refused()
     {
         var directory = CreateScratch("scripts-hardlink-guard-");

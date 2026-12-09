@@ -165,11 +165,19 @@ internal static class ProcessLaunchGuard
             foreach (var name in ProcessProgramRules.LauncherBaseNames)
             {
                 var path = Path.Combine(directory, name);
-                if (TryGetStatus(path, out var launcher) && status.IsSameFileAs(launcher))
+                if (!TryGetStatus(path, out var launcher) || !status.IsSameFileAs(launcher))
+                {
+                    continue;
+                }
+
+                if (string.Equals(name, "busybox", StringComparison.Ordinal)
+                    || string.Equals(name, "toybox", StringComparison.Ordinal))
                 {
                     matchedLauncher = path;
                     return true;
                 }
+
+                matchedLauncher ??= path;
             }
         }
 
@@ -177,12 +185,12 @@ internal static class ProcessLaunchGuard
         {
             if (TryGetStatus(library, out var launcher) && status.IsSameFileAs(launcher))
             {
-                matchedLauncher = library;
+                matchedLauncher ??= library;
                 return true;
             }
         }
 
-        return false;
+        return matchedLauncher is not null;
     }
 
     private static bool TryGetStatus(string path, out NativeFileStatus status) =>
