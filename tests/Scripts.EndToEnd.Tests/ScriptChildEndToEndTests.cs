@@ -707,6 +707,44 @@ public sealed class ScriptChildEndToEndTests
         }
     }
 
+    [Fact]
+    public void The_running_scripts_compiler_modes_run_under_a_policy()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace);
+            Write(workspace, "target.scs", "io.write_standard_output_line(\"target-ran\")\n");
+            var script = Write(workspace, "parent.scs", $$"""
+                let program = "{{ScriptsProcess.Binary}}"
+                let target = (process.script_path().parent() / "target.scs").to_string()
+                match process.run(process.request(program, ["check", "--deny-warnings", target])) {
+                    ok(result) => io.write_standard_output_line("check {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("check error {failure.kind}")
+                }
+                match process.run(process.request(program, ["format", "--check", target])) {
+                    ok(result) => io.write_standard_output_line("format {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("format error {failure.kind}")
+                }
+                match process.run(process.request(program, ["check", "--deny-warnings", "/etc/hostname"])) {
+                    ok(result) => io.write_standard_output_line("outside {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("outside error {failure.kind}")
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("check 0", result.StandardOutput);
+            Assert.Contains("format 0", result.StandardOutput);
+            Assert.Contains("outside 252", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
     private static string WriteRunPolicy(
         string workspace,
         string? echoPath = null,
