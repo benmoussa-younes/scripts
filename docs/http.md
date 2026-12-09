@@ -113,7 +113,7 @@ A run without a profile has no network. With `--profile`, the policy's
 The jar is off by default. `network.cookies` is an object with `maximum` (the
 total cookie count, 1 to 1024, default 128) and `maximum_bytes` (the total
 stored name, value and path bytes, 1024 to 1048576, default 65536). The jar is
-memory only and lives for one run; a `process.run_script` child starts empty
+memory only and lives for one run; a `.scs` child starts empty
 and never persists cookies to disk.
 
 - Scope is the exact scheme, host and port. A cookie set by

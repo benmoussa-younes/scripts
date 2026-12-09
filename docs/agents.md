@@ -67,12 +67,16 @@ literal.
 let outcome = process.run(process.request("git", ["status", "--short"]))?
 ```
 
-`process.run` never uses a shell. A literal launcher (`sh`, `env`, `xargs`,
-the loader) is refused at check time; a `#!` program is refused at run time
-under a policy. `scripts` itself is not a `process.run` program: a literal
-basename is `SCRIPTS-PROCESS-0001` at check time, and the only interpreter
-path under a capability policy is `process.run_script`. Run a helper as a
-`.scs` child with `process.run_script`; the child inherits the parent's policy.
+`process.run` never uses a shell. The target is classified at launch: an ELF
+binary runs, a `.scs` file runs as a child of the running interpreter, and an
+interpreter is refused. A literal launcher (`sh`, `env`, `xargs`, the loader)
+is `SCRIPTS-PROCESS-0001` at check time; a non-scripts `#!` program is
+`script_launcher_refused` at run time. The running `scripts` binary is the
+house interpreter, not a launcher: a literal `scripts` is accepted, its `run`
+mode is the script child, and its `check`, `format`, `explain`, `describe`,
+`version` and `help` modes are trusted self modes. A `.scs` child under a
+policy inherits the parent's policy, audit and depth; without one it has
+ambient authority. There is no `process.run_script`: the target is the child.
 For untrusted or generated scripts, use a capability policy:
 
 ```sh

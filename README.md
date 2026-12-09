@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.6.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.6.0)
+[![Release](https://img.shields.io/badge/release-0.7.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.7.0)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -13,9 +13,10 @@ no build step for the script.
 
 - **Data is never re-parsed as code.** A program is launched only through an
   explicit request, `process.run(process.request(program, arguments))`, never a
-  shell string, so the injection class of shell scripts disappears. A launcher
-  basename is refused at check time; a helper runs as a `.scs` child with
-  `process.run_script`.
+  shell string, so the injection class of shell scripts disappears. A literal
+  launcher basename is refused at check time; a computed target is classified
+  at launch: a binary runs, a `.scs` script runs as a child of the running
+  interpreter, and an interpreter is refused.
 - **Static types, explicit failures.** `result<T, E>` and `?` propagate errors;
   `option<T>` and `or exit` handle absence; the checker rejects a discarded
   value and an unreachable branch, and warns on a binding that is never read
@@ -56,7 +57,7 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0, 0.5.1 and 0.6.0 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0, 0.5.1, 0.6.0 and 0.7.0 have none, and the release workflow
 produces none.
 
 Origin rests on two facts. `v0.3.3` is the first release signed with the
@@ -84,15 +85,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.6.0_amd64.deb
+sudo apt install ./scripts_0.7.0_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.6.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.6.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.7.0_linux-x64.tar.gz
+sudo install -m 755 scripts-0.7.0/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -163,7 +164,7 @@ io.write_standard_output_line(outcome.standard_output)
 
 ## Project status
 
-Scripts 0.6.0 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.7.0 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.
@@ -193,7 +194,7 @@ tools/scripts/binaries/gate.scs all
 ```
 
 Tests run only as Native AOT executables, published by
-`tools/scripts/binaries/aot-tests.sh`; there is no `dotnet test` path. The
+`tools/scripts/binaries/aot-tests.scs`; there is no `dotnet test` path. The
 gate is `.scs` and runs the `csharp-app` mandatory checks: tree, secrets, build,
 format, analyzers, unit tests, integration tests, helpers, AOT publish and
 self-test, packaging, SBOM, Core pin, reuse, shellcheck, bench and self.

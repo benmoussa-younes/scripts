@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- The process target kind model (ADR 0011): a resolved target is classified at
+  launch as an ELF binary, a `.scs` script, or an interpreter. A `.scs` file is
+  a child of the running interpreter; under a policy it carries the parent
+  policy, audit and depth, and `process.run_inherit` shares its streams.
+- The running `scripts` binary is the house interpreter, recognised by file
+  identity: a literal `scripts` is accepted; its `run` mode is the script child;
+  its `check`, `format`, `explain`, `describe`, `version` and `help` modes are
+  trusted self modes that execute no program, and run under the
+  launcher-applied policy when a profile is active.
+- `--script-child` and `--run-script-depth` are the hidden options of a script
+  child without a profile; the depth cap is 8 in both modes.
+
+### Changed
+
+- `SCRIPTS-LINT-0004` is retired: a computed program has no statically knowable
+  kind, so the runtime classifies it. The checker refuses only a literal
+  interpreter or launcher basename (`SCRIPTS-PROCESS-0001`); a computed
+  interpreter is `launcher_refused` at run time.
+- A `.scs` target is resolved from the effective working directory (the old
+  `run_script` resolved from the parent script's directory); use
+  `process.script_path().parent()` or `with_working_directory` for the old
+  base.
+- The policy is loaded, the audit opened and the sandbox applied **before** the
+  entry and its imports are read; a parse-error excerpt cannot print a file
+  outside the read roots.
+- The namespace broker, the script child and the cgroup janitor start
+  `/proc/self/exe`; the broker passes the running image to `unshare` as an
+  inherited descriptor, so a writable binary path cannot be replaced before
+  the launcher execs it.
+
+### Removed
+
+- `process.run_script` and `process.run_script_inherit` (`SCRIPTS-TYPE-0068`
+  names `process.run(process.request("child.scs", …))`); a `.scs` script needs
+  no `process.allow` entry.
+- The scripts gate's Python and bash process targets: `aot-tests`,
+  `aot-self-test`, `script-helpers`, `version` and `bench` are `.scs`; the
+  local `reuse` check is a `.scs` licence check and the official `reuse lint`
+  runs in CI.
+
+### Fixed
+
+- A non-scripts `#!` program is refused with or without a policy; a `.scs`
+  script is the only script form. `scripts` itself is no longer a launcher:
+  a literal `scripts` is not `SCRIPTS-PROCESS-0001`, and a copied `scripts`
+  binary is `launcher_refused`.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
