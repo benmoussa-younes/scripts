@@ -5,6 +5,7 @@
 # The version comes from git when it is available and from the 0.1.0 fallback
 # otherwise; the exact tag mapping is pinned on a synthetic tag. The `.scs`
 # module is the language twin of the shell build helper; no shell is started.
+import "../modules/licence.scs" as licence
 import "../modules/version.scs" as version
 import "../modules/versions.scs" as versions
 
@@ -131,6 +132,25 @@ if not artifact_text.starts_with("9.8.7+1.") {
     fail(root, "version ahead", "expected '9.8.7+1.<hash>', got '{artifact_text}'")
 }
 io.write_standard_output_line("ok   version dirty detection (tracked file, artifact excluded)")
+
+# 4. The local licence check refuses an annotation without copyright and accepts a complete one.
+let licence_repo = root / "licence-repo"
+filesystem.make_directory_tree(licence_repo / "LICENSES")?
+filesystem.copy_file(source_path = repo / "LICENSES/GPL-3.0-or-later.txt", destination_path = licence_repo / "LICENSES/GPL-3.0-or-later.txt")?
+filesystem.write_file_overwrite("x\n", licence_repo / "file.txt")?
+filesystem.write_file_overwrite("[[annotations]]\npath = \"**\"\nSPDX-License-Identifier = \"GPL-3.0-or-later\"\n", licence_repo / "REUSE.toml")?
+expect_exit("licence repo init", git_run(licence_repo, ["init", "-q", "-b", "main"]), 0, root)
+expect_exit("licence repo add", git_run(licence_repo, ["add", "."]), 0, root)
+let missing_copyright = licence.licence_problems(licence_repo)
+if not missing_copyright.contains("file.txt: no SPDX-FileCopyrightText annotation") {
+    fail(root, "licence copyright", "expected a missing-copyright problem, got: {missing_copyright.join("; ")}")
+}
+filesystem.write_file_overwrite("[[annotations]]\npath = \"**\"\nSPDX-FileCopyrightText = \"Test\"\nSPDX-License-Identifier = \"GPL-3.0-or-later\"\n", licence_repo / "REUSE.toml")?
+let accepted = licence.licence_problems(licence_repo)
+if accepted.length() != 0 {
+    fail(root, "licence accepted", accepted.join("; "))
+}
+io.write_standard_output_line("ok   licence annotation and copyright")
 
 filesystem.remove_directory_tree(root)?
 io.write_standard_output_line("test-scripts: PASS")

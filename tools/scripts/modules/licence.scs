@@ -7,6 +7,7 @@
 record Annotation {
     paths: list<string>,
     licence: string,
+    copyright: string,
 }
 
 public function licence_problems(base: path) -> list<string> {
@@ -44,10 +45,14 @@ public function licence_problems(base: path) -> list<string> {
             continue
         }
         let licence = licence_for(annotations, relative)
+        let copyright = copyright_for(annotations, relative)
         if licence == "" {
             problems.append("{relative}: no REUSE annotation")
         } else if not filesystem.path_exists(base / "LICENSES" / "{licence}.txt") {
             problems.append("{relative}: LICENSES/{licence}.txt is missing")
+        }
+        if copyright == "" {
+            problems.append("{relative}: no SPDX-FileCopyrightText annotation")
         }
     }
     return problems
@@ -57,25 +62,29 @@ function parse_annotations(text: string) -> list<Annotation> {
     let mutable annotations: list<Annotation> = []
     let mutable paths: list<string> = []
     let mutable licence = ""
+    let mutable copyright = ""
     let mutable active = false
 
     for line in text.lines() {
         let trimmed = line.trim_whitespace()
         if trimmed == "[[annotations]]" {
             if active and paths.length() > 0 {
-                annotations.append(Annotation(paths = paths, licence = licence))
+                annotations.append(Annotation(paths = paths, licence = licence, copyright = copyright))
             }
             paths = []
             licence = ""
+            copyright = ""
             active = true
         } else if active and trimmed.starts_with("path =") {
             paths = parse_paths(trimmed.strip_prefix("path =").trim_whitespace())
         } else if active and trimmed.starts_with("SPDX-License-Identifier =") {
             licence = trimmed.strip_prefix("SPDX-License-Identifier =").trim_whitespace().strip_prefix("\"").strip_suffix("\"")
+        } else if active and trimmed.starts_with("SPDX-FileCopyrightText =") {
+            copyright = trimmed.strip_prefix("SPDX-FileCopyrightText =").trim_whitespace().strip_prefix("\"").strip_suffix("\"")
         }
     }
     if active and paths.length() > 0 {
-        annotations.append(Annotation(paths = paths, licence = licence))
+        annotations.append(Annotation(paths = paths, licence = licence, copyright = copyright))
     }
     return annotations
 }
@@ -102,6 +111,18 @@ function licence_for(annotations: list<Annotation>, relative: string) -> string 
         for pattern in annotation.paths {
             if matches(relative, pattern) {
                 found = annotation.licence
+            }
+        }
+    }
+    return found
+}
+
+function copyright_for(annotations: list<Annotation>, relative: string) -> string {
+    let mutable found = ""
+    for annotation in annotations {
+        for pattern in annotation.paths {
+            if matches(relative, pattern) {
+                found = annotation.copyright
             }
         }
     }
