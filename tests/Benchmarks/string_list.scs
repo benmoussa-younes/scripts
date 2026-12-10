@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 let mutable items: list<string> = []
 let mutable i = 0
 while i < 100000 {

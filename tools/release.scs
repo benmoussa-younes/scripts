@@ -1,4 +1,7 @@
 #!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # release — the release preflight and the version-surface update.
 #
 #   scripts run tools/release.scs prepare <tag> [--repository <path>] [--skip-packaging-check]

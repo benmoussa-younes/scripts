@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma warning disable SYSLIB5006
 using System.Security.Cryptography;
 using Scripts.Core;

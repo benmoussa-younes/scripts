@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime.Platform;
 
 /// <summary>One classic-BPF instruction of a seccomp filter, with its jump offsets already resolved.</summary>

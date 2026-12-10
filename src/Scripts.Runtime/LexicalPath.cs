@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime;
 
 /// <summary>Lexical path operations on UTF-16 text (DESIGN 3.2.1 and 7.5): no normalization, no disk access.</summary>

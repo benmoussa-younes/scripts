@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime.Tests.InterpreterRuns;
 
 /// <summary>Aliasing matrix: a mutation through one name must never be visible through another (DESIGN 3.6).</summary>

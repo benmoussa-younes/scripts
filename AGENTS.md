@@ -54,6 +54,9 @@ tree and the undecodable-name fixture is generated at test time.
 
 ## Repository facts
 
+- Source `.cs` and `.scs` files carry the two inline SPDX lines; the
+  `tests/Corpus/**/*.scs` fixtures are annotated in `REUSE.toml` because their
+  line positions are part of the expected diagnostics (`divide_by_zero.scs:2:1`).
 - Scripts is `GPL-3.0-or-later`; Core is consumed as source from the pinned
   `build-dependencies/core` checkout (`CORE_VERSION`, `CORE_COMMIT`, fetched by
   `tools/scripts/binaries/core-dependency.scs`) and is `LGPL-3.0-or-later`; the

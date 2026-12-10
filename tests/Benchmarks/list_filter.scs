@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 let values = range(0, 1000000)
 let kept = values.filter((x: integer) => x % 2 == 0)
 io.write_standard_output_line("{kept.length()}")

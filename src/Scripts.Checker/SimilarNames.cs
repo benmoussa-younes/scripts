@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Checker;
 
 /// <summary>Deterministic suggestions: smallest edit distance first, then ordinal order.</summary>

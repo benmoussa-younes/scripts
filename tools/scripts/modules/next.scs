@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # next — the version-surface update for a release.
 #
 # The program tools/release.scs calls next_surfaces from one version input. The

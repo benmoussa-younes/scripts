@@ -2,7 +2,9 @@ version = 1
 
 # Every path is GPL-3.0-or-later by default. The annotations below override the
 # paths that carry another id; they must stay after this one, because the last
-# matching table wins.
+# matching table wins. Source code carries inline SPDX headers; the
+# tests/Corpus/*.scs fixtures are annotated here because their line positions
+# are part of the expected diagnostics.
 [[annotations]]
 path = "**"
 precedence = "aggregate"

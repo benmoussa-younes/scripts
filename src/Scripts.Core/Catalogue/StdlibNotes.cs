@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Group notes rendered by `scripts describe` and the reference generator: the common rules of a
 // module or of a receiver type, which belong to no single entry. Source, not generated.
 #nullable enable

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Source of the grammar exposed by `scripts describe`. The parser is the implementation; the describe
 // corpus checks that this text is still the one the binary emits.
 #nullable enable

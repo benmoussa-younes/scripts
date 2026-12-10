@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #if SCRIPTS_VERIFY_SLOTS
 namespace Scripts.Runtime.Interpreter;
 

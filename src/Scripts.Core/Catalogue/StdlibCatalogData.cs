@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The standard-library catalogue: the source the checker, the runtime and `scripts describe` all read.
 // It is code, not a generated file; a change lands with its corpus and its tests.
 #nullable enable
