@@ -35,7 +35,7 @@ Gate profile: csharp-app + bench
 
 - One branch `work/<slug>` and one pull request per task; signed commits; English imperative subject; one concern per commit.
 - Version is derived from `git describe` by `tools/scripts/binaries/version.sh`; there is no root `VERSION`; a tag is the release marker. `tools/release.scs next X.Y.Z` moves the release surfaces.
-- Release: `gate.scs all` + `gate.scs bench` + `aot-tests.scs --all` + `reuse lint` + packaging/SBOM. The tag, the release and the release key are the owner's acts.
+- Release: `gate.scs all` + `gate.scs bench` + `aot-tests.scs --all` + `reuse lint` + packaging/SBOM. The benchmark is a local maintainer check; the release workflow does not run it. The tag, the release and the release key are the owner's acts.
 - Release key `5E8FE6CD18C9BAA30D41DA83E732797757001785` (`packaging/maintainer-key.asc`); commits and tags are signed.
 - Owner-only: `main`, tags and releases, the Release key, account acts. No force push and no moving a published tag.
 - A patch release changes no grammar, stdlib, accepted programs or error-kind meaning.

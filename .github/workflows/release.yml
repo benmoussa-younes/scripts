@@ -93,12 +93,6 @@ jobs:
               as_user env PATH="/work/src/Scripts.App/bin/Release/net10.0/linux-x64/publish:/usr/local/bin:/usr/bin:/bin" tools/scripts/binaries/gate.scs all
             ' 2>&1 | tee gate.log
 
-      - name: Benchmark
-        run: |
-          sudo apt-get update && sudo apt-get install -y hyperfine jq
-          PATH="$PWD/src/Scripts.App/bin/Release/net10.0/linux-x64/publish:$PATH" \
-            tools/scripts/binaries/gate.scs bench
-
       - name: Verify tag matches the version
         run: |
           version="$(sh tools/scripts/binaries/version.sh)"
