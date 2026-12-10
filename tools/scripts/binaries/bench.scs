@@ -6,7 +6,7 @@ let root = process.script_path().parent().parent().parent().parent()
 let bench_directory = root / "tests/Benchmarks"
 let arguments = process.arguments()
 
-let mutable baseline = "dd2a56f"
+let mutable baseline = "v0.6.0"
 let mutable baseline_binary = ""
 let mutable runs = 10
 let mutable warmup = 3
@@ -154,8 +154,26 @@ if baseline_binary == "" {
         filesystem.remove_directory_tree(worktree).ignore_error()
     })
     if not filesystem.path_exists(worktree / "build-dependencies/core") {
+        let core_version = filesystem.read_file(worktree / "CORE_VERSION")?.trim_whitespace()
+        let core_commit = filesystem.read_file(worktree / "CORE_COMMIT")?.trim_whitespace()
         filesystem.make_directory_tree(worktree / "build-dependencies")?
-        filesystem.make_symbolic_link(target_path = root / "build-dependencies/core", link_path = worktree / "build-dependencies/core")?
+        let clone = process.request("git", ["clone", "--branch", core_version, "--depth", "1", "https://github.com/benmoussa-younes/core.git", (worktree / "build-dependencies/core").to_string()]).with_working_directory(worktree)
+        match process.run(clone) {
+            ok(outcome) => {
+                if outcome.exit_code != 0 {
+                    process.exit_with_message(1, "bench: cannot clone Core {core_version}: {outcome.standard_error.trim_whitespace()}")
+                }
+            }
+            error(failure) => process.exit_with_message(1, "bench: cannot run git clone: {failure.message}")
+        }
+        let head = process.request("git", ["rev-parse", "HEAD"]).with_working_directory(worktree / "build-dependencies/core")
+        let resolved = match process.run(head) {
+            ok(outcome) => outcome.standard_output.trim_whitespace()
+            error(failure) => process.exit_with_message(1, "bench: cannot read the Core commit: {failure.message}")
+        }
+        if resolved != core_commit {
+            process.exit_with_message(1, "bench: baseline Core is {resolved}, pinned {core_commit}")
+        }
     }
     if not publish(worktree, "building baseline {baseline}", "", true) {
         fail("cannot build the baseline app")

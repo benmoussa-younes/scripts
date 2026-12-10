@@ -1,5 +1,12 @@
 scripts (0.7.0) unstable; urgency=medium
 
+  * Documentation: remove the internal docs/ tree; the user-facing contracts
+    move to the README and AGENTS.md; correct the README against the shipped
+    surface, restore LICENSE.DOTNET and record util-linux in THIRD-PARTY.
+  * CLI: scripts <command> --help, escaped explain output and an exit_code/
+    success explain JSON; the benchmark baseline is v0.6.0 and the release
+    workflow runs it; the SBOM date is reproducible; the source tarball ships
+    Core under build-dependencies/core.
   * Process target kinds (ADR 0011): a resolved target is a binary, a .scs
     script or an interpreter. A .scs script runs as a child of the running
     interpreter and carries the parent policy under a profile; an interpreter
@@ -15,7 +22,7 @@ scripts (0.7.0) unstable; urgency=medium
     .scs; the local licence check is .scs and the official reuse lint runs in
     CI.
 
- -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Wed, 09 Dec 2026 12:00:00 +0000
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Thu, 10 Dec 2026 00:00:00 +0000
 
 scripts (0.6.0) unstable; urgency=medium
 

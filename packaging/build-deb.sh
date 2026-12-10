@@ -126,7 +126,7 @@ fi
 # plus THIRD-PARTY, LICENSE.DOTNET and THIRD-PARTY-DOTNET, which record the provenance of the Core and runtime components.
 install -m 0644 "${REPOSITORY_ROOT}/LICENSES/LGPL-3.0-or-later.txt" \
     "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/LICENSE.LGPL3"
-for document in "${REPOSITORY_ROOT}/LICENSE" "${REPOSITORY_ROOT}/LICENSE.DOTNET" "${REPOSITORY_ROOT}/THIRD-PARTY" "${REPOSITORY_ROOT}/THIRD-PARTY-DOTNET.txt"; do
+for document in "${REPOSITORY_ROOT}/LICENSE" "${REPOSITORY_ROOT}/LICENSE.DOTNET" "${REPOSITORY_ROOT}/THIRD-PARTY" "${REPOSITORY_ROOT}/THIRD-PARTY-DOTNET.txt" "${REPOSITORY_ROOT}/THIRD-PARTY-ISCSODIUM.txt" "${REPOSITORY_ROOT}/LICENSES/ISC.txt"; do
     [ -f "${document}" ] || continue
     install -m 0644 "${document}" "${WORK_DIRECTORY}/root/usr/share/doc/${PACKAGE}/$(basename "${document}")"
 done

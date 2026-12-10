@@ -43,7 +43,7 @@ jobs:
           pipx install reuse==5.0.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Gate in a clean Debian container with the v0.7.0 app
+      - name: Gate in a clean Debian container with the checkout app
         run: |
           set -o pipefail
           mkdir -p "$HOME/.nuget/packages"

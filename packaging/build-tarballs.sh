@@ -75,8 +75,9 @@ if [ -n "$(git -C "${project_root}" status --porcelain --untracked-files=all -- 
 fi
 
 # The source archive is the complete corresponding source of the binary: the
-# pinned Core checkout (build-dependencies/core) is archived under core/ and the
-# pin is recorded in CORE-COMMIT.txt, because the checkout is not tracked.
+# pinned Core checkout (build-dependencies/core) is archived under
+# build-dependencies/core/ and the pin is recorded in CORE-COMMIT.txt, because
+# the checkout is not tracked.
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/scripts-tarballs.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT
@@ -87,7 +88,7 @@ mkdir -p "${staging}/licences"
 cp "${binary}" "${staging}/scripts"
 chmod 755 "${staging}/scripts"
 cp "${project_root}/LICENSES/LGPL-3.0-or-later.txt" "${staging}/licences/LICENSE.LGPL3"
-for document in LICENSE LICENSE.DOTNET THIRD-PARTY THIRD-PARTY-DOTNET.txt LICENSES/CC-BY-SA-4.0.txt; do
+for document in LICENSE LICENSE.DOTNET THIRD-PARTY THIRD-PARTY-DOTNET.txt THIRD-PARTY-ISCSODIUM.txt LICENSES/ISC.txt LICENSES/CC-BY-SA-4.0.txt; do
     [ -f "${project_root}/${document}" ] && cp "${project_root}/${document}" "${staging}/licences/$(basename "${document}")"
 done
 printf '%s %s\n%s\n' "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" \
@@ -98,10 +99,12 @@ scripts ${release_version} — Scripts (single native binary, no .NET runtime)
   install -m 755 scripts /usr/local/bin/scripts
   scripts --version
 
-Requires Linux x86_64, glibc >= 2.34, and util-linux unshare for policy child
-launches; links only against libc and libm.
+Requires Linux x86-64-v3 (AVX2), glibc >= 2.34, libsodium23, OpenSSL
+(libssl3/libssl3t64), and util-linux unshare for policy child launches; the
+binary links against libc and libm and loads libsodium and libcrypto at run time.
 Licences: GPL-3.0-or-later (scripts), LGPL-3.0-or-later (the pinned Core library),
-MIT (.NET 10 runtime components; see LICENSE.DOTNET and THIRD-PARTY-DOTNET.txt).
+MIT (.NET 10 runtime components; see LICENSE.DOTNET and THIRD-PARTY-DOTNET.txt),
+ISC (libsodium; see LICENSES/ISC.txt and THIRD-PARTY-ISCSODIUM.txt).
 The complete corresponding source is in scripts_${release_version}_src.tar.gz.
 EOF
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${stamp}" \
@@ -117,9 +120,9 @@ if [ "${core_head}" != "${core_pin}" ]; then
     exit 4
 fi
 git -C "${project_root}/build-dependencies/core" archive --format=tar.gz \
-    --prefix="${source_prefix}/core/" HEAD -o "${work}/core-src.tar.gz"
+    --prefix="${source_prefix}/build-dependencies/core/" HEAD -o "${work}/core-src.tar.gz"
 # Normalize the archive members (owner, group, timestamps) so two runs give the same bytes,
-# and merge the pinned Core source under core/ with a CORE-COMMIT.txt at the root.
+# and merge the pinned Core source under build-dependencies/core/ with a CORE-COMMIT.txt at the root.
 python3 - "${work}/scripts-src.tar.gz" "${work}/core-src.tar.gz" "${script_directory}/${source_archive}" \
     "${stamp}" "${source_prefix}" "${release_version}" "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" <<'PYNORMALIZE'
 import gzip, io, sys, tarfile

@@ -23,6 +23,25 @@ public sealed class CommandLineParserTests
         return rejected.Diagnostic;
     }
 
+    [Theory]
+    [InlineData("run")]
+    [InlineData("check")]
+    [InlineData("explain")]
+    [InlineData("describe")]
+    [InlineData("format")]
+    public void A_command_accepts_help_as_its_first_argument(string command)
+    {
+        Assert.IsType<HelpCommand>(Accepted(command, "--help"));
+    }
+
+    [Fact]
+    public void Help_after_the_script_is_a_script_argument()
+    {
+        var command = Assert.IsType<RunCommand>(Accepted("run", "script.scs", "--help"));
+
+        Assert.Equal(["--help"], command.ScriptArguments);
+    }
+
     [Fact]
     public void Run_accepts_the_inherited_policy_and_audit_descriptors()
     {

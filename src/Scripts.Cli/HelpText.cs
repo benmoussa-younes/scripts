@@ -29,6 +29,7 @@ public static class HelpText
         lines.Add("  scripts version");
         lines.Add("  scripts --help");
         lines.Add("  scripts help");
+        lines.Add("  scripts <command> --help");
         lines.Add(string.Empty);
         lines.Add("COMMANDS");
         lines.Add("  run       Checks then runs the script; nothing runs if a static error exists (code");
@@ -58,12 +59,14 @@ public static class HelpText
         lines.Add("  --json-out      (run, explain) No human output: a single JSON document on stdout.");
         lines.Add("                  run:   schema_version, exit_code, success, termination, stdout,");
         lines.Add("                  stderr, result, errors, warnings.");
-        lines.Add("                  explain: schema_version, command, script, steps (depth, kind,");
-        lines.Add("                  text, destructive, dangerous, line, column), errors, warnings.");
+        lines.Add("                  explain: schema_version, exit_code, success, command, script,");
+        lines.Add("                  steps (depth, kind, text, destructive, dangerous, line, column),");
+        lines.Add("                  errors, warnings.");
         lines.Add("                  The error paths keep the same shape with an empty steps array.");
         lines.Add("                  termination is normal, exit_script, static_error, runtime_error");
         lines.Add("                  or signal; usage (250) and unreadable (252) both report");
-        lines.Add("                  static_error.");
+        lines.Add("                  static_error. --errors-json and --json-out are mutually exclusive:");
+        lines.Add("                  the --json-out document already carries errors and warnings.");
         lines.Add("  --no-warnings   (run, check) No warning block on stderr; errors still print, and");
         lines.Add("                  the JSON documents keep the warnings. With --deny-warnings, the");
         lines.Add("                  denied warning is still printed.");
@@ -101,7 +104,7 @@ public static class HelpText
         lines.Add("                  (run, check) Shortens each diagnostic of --errors-json to code,");
         lines.Add("                  severity, message, file, line, column and suggestion.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
-        lines.Add("  --help          Prints this help and exits.");
+        lines.Add("  --help          Prints this help and exits; scripts <command> --help does the same.");
         lines.Add(string.Empty);
         lines.Add("The entry script must be a regular file (or a character device such as /dev/null); a");
         lines.Add("pipe or process substitution is passed as -.");

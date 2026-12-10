@@ -40,6 +40,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0001);
         }
 
+        if (commandLineArguments.Count > 1 && commandLineArguments[1] == "--help")
+        {
+            return new CommandLineAccepted(new HelpCommand());
+        }
+
         var commandName = commandLineArguments[0];
         return commandName switch
         {

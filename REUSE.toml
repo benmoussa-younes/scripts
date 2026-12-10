@@ -47,7 +47,7 @@ SPDX-FileCopyrightText = "Frank Denis"
 SPDX-License-Identifier = "ISC"
 
 [[annotations]]
-path = ["THIRD-PARTY-DOTNET.txt"]
+path = ["THIRD-PARTY-DOTNET.txt", "LICENSE.DOTNET"]
 SPDX-FileCopyrightText = ".NET Foundation and Contributors"
 SPDX-License-Identifier = "MIT"
 

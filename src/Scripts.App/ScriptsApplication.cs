@@ -539,11 +539,11 @@ public static class ScriptsApplication
 
     private static int WriteExplainJson(string script, IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
     {
-        var document = ProgramExplainer.ExplainErrorJson(script, errors, warnings);
-        var written = WriteStandardOutput(document + "\n");
         var exitCode = errors.Count > 0 && errors.All(IsScriptIoError)
             ? LoadErrorExitCode(errors[0])
             : ExitCodes.StaticError;
+        var document = ProgramExplainer.ExplainErrorJson(script, errors, warnings, exitCode);
+        var written = WriteStandardOutput(document + "\n");
         return written ? exitCode : FailedOutputExitCode;
     }
 
@@ -998,7 +998,7 @@ public static class ScriptsApplication
             && arguments.Contains("--json-out", StringComparer.Ordinal))
         {
             var script = arguments.Skip(1).FirstOrDefault(argument => !argument.StartsWith("-", StringComparison.Ordinal)) ?? string.Empty;
-            var document = ProgramExplainer.ExplainErrorJson(script, [diagnostic], []);
+            var document = ProgramExplainer.ExplainErrorJson(script, [diagnostic], [], ExitCodes.Usage);
             return WriteStandardOutput(document + "\n") ? ExitCodes.Usage : FailedOutputExitCode;
         }
 
