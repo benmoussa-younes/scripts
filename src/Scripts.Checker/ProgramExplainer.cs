@@ -36,6 +36,8 @@ public static class ProgramExplainer
         var writer = new JsonWriter();
         writer.BeginObject();
         writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
+        writer.WriteProperty("exit_code", 0);
+        writer.WriteProperty("success", true);
         writer.WriteProperty("command", "explain");
         writer.WriteProperty("script", program.Entry.Source.Path);
         writer.WriteName("steps");
@@ -69,11 +71,13 @@ public static class ProgramExplainer
         return writer.ToString();
     }
 
-    public static string ExplainErrorJson(string script, IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings)
+    public static string ExplainErrorJson(string script, IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> warnings, int exitCode)
     {
         var writer = new JsonWriter();
         writer.BeginObject();
         writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
+        writer.WriteProperty("exit_code", exitCode);
+        writer.WriteProperty("success", false);
         writer.WriteProperty("command", "explain");
         writer.WriteProperty("script", script);
         writer.WriteName("steps");
@@ -315,10 +319,10 @@ public static class ProgramExplainer
             var receiver = call.Callee is MemberAccessExpression member ? DescribeValue(member.Target) : null;
             return target?.Kind switch
             {
-                CallTargetKind.UserFunction => $"calls the function `{target.Declaration!.Name}`({string.Join(", ", labelledArguments)})",
-                CallTargetKind.ModuleFunction => $"calls `{target.ModuleAlias}.{target.Declaration!.Name}`({string.Join(", ", labelledArguments)})",
+                CallTargetKind.UserFunction => $"calls the function `{target.Declaration!.Name}` ({string.Join(", ", labelledArguments)})",
+                CallTargetKind.ModuleFunction => $"calls `{target.ModuleAlias}.{target.Declaration!.Name}` ({string.Join(", ", labelledArguments)})",
                 CallTargetKind.StdlibFunction or CallTargetKind.StdlibMethod when target.Stdlib is { } entry => DescribeStdlib(entry, call.Arguments, receiver, prefixRisks),
-                _ => $"calls `{Describe(call.Callee)}`({string.Join(", ", describedArguments)})",
+                _ => $"calls `{Describe(call.Callee)}` ({string.Join(", ", describedArguments)})",
             };
         }
 
@@ -370,7 +374,7 @@ public static class ProgramExplainer
             IntegerLiteral integer => integer.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
             FloatLiteral number => number.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             BooleanLiteral boolean => boolean.Value ? "true" : "false",
-            StringLiteral text => $"the string \"{text.Value}\"",
+            StringLiteral text => $"the string \"{Escape(text.Value)}\"",
             InterpolatedString text => $"the string \"{RenderInterpolated(text.Parts)}\"",
             PathLiteral path => $"the path \"{RenderInterpolated(path.Parts)}\"",
             IdentifierExpression identifier => $"`{identifier.Name}`",
@@ -396,6 +400,26 @@ public static class ProgramExplainer
             BlockExpression => "a block",
             _ => "an expression",
         };
+
+        private static string Escape(string value)
+        {
+            var text = new StringBuilder(value.Length);
+            foreach (var character in value)
+            {
+                text.Append(character switch
+                {
+                    '\\' => "\\\\",
+                    '"' => "\\\"",
+                    '\n' => "\\n",
+                    '\r' => "\\r",
+                    '\t' => "\\t",
+                    _ when char.IsControl(character) => $"\\u{(int)character:x4}",
+                    _ => character.ToString(),
+                });
+            }
+
+            return text.ToString();
+        }
 
         private static string OperatorSymbol(BinaryOperator op) => op switch
         {
@@ -423,7 +447,7 @@ public static class ProgramExplainer
                 switch (part)
                 {
                     case TextPart literal:
-                        text.Append(literal.Text);
+                        text.Append(Escape(literal.Text));
                         break;
                     case InterpolationPart interpolation:
                         text.Append('{').Append(Describe(interpolation.Expression)).Append('}');
