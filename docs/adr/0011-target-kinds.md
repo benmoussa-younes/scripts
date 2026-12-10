@@ -40,8 +40,10 @@ with or without a policy:
 
 A busybox/toybox applet is a hard link to a multicall launcher. It is allowed
 when the requested and resolved basenames are not launcher names, because the
-applet dispatches by its basename, not to a shell. A hard link to `sh`, `bash`,
-the running `scripts` binary, an interpreter or the loader is still refused.
+applet dispatches by its basename, not to a shell. A basename that begins with
+the launcher name (`busyboxx`, `toyboxx`) reaches the multiplexer and is
+refused. A hard link to `sh`, `bash`, the running `scripts` binary, an
+interpreter or the loader is still refused.
 
 The classification is in the existing launch funnel, not in `process.request`:
 `with_working_directory` and `with_environment` can change resolution after the

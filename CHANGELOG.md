@@ -58,8 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a literal `scripts` is not `SCRIPTS-PROCESS-0001`; a copy named `scripts` is
   `launcher_refused`, and a neutral-name copy runs as an ELF.
 - A busybox/toybox applet hard link under a non-launcher basename (`cat`,
-  `sleep`, `pwd`, …) is a binary; a hard link to a shell, interpreter, the
-  running `scripts` binary or the loader is still refused.
+  `sleep`, `pwd`, …) is a binary; a basename that begins with the multicall
+  launcher name (`busyboxx`, `toyboxx`) is the multiplexer and is refused, as
+  is a hard link to a shell, interpreter, the running `scripts` binary or the
+  loader.
 
 ## [0.6.0] - 2026-12-07
 
@@ -516,7 +518,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/benmoussa-younes/scripts/compare/v0.4.0...v0.5.0

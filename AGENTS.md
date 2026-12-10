@@ -32,9 +32,10 @@ prints one `VERDICT` line. The log is
 `$TMPDIR/opencode/scripts/logs/gate.log` unless `--log` names another path.
 Tests run only as Native AOT executables
 (`tools/scripts/binaries/aot-tests.scs`, six projects); there is no
-`dotnet test`/VSTest path. CI installs the pinned released `scripts` binary
-(`v0.5.1` with its SHA-256) and runs `gate.scs all`; `reuse lint` scans the
-whole tree and the undecodable-name fixture is generated at test time.
+`dotnet test`/VSTest path. CI publishes the app from the checkout inside a
+clean `debian:trixie` container, drops to the runner user, and runs
+`gate.scs all` with that app first on `PATH`; `reuse lint` scans the whole
+tree and the undecodable-name fixture is generated at test time.
 
 ## Conventions
 
