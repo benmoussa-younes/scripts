@@ -1,11 +1,6 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# aot-self-test.scs — run the published binary on a fixed standard-input script.
-#
-# The published binary is a `scripts` binary, but it is not the running one: the process API refuses an
-# interpreter copy by basename. Copy it under a neutral name, run `--version` and one stdin script, then
-# remove the copy. The name is not a security boundary; it keeps the self-test a binary target.
 
 let arguments = process.arguments()
 if arguments.length() != 1 {

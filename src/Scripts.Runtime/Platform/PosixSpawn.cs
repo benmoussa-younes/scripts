@@ -219,9 +219,6 @@ internal static unsafe partial class PosixSpawn
                 }
             }
 
-            // The child inherits no descriptor of scripts beyond its stdio (and, for process.run_script,
-            // the inherited policy, audit, launcher channel and running image). This runs after the dup2
-            // actions so the duplicated descriptors survive; glibc 2.34 provides addclosefrom_np.
             var closeFrom = spec.ImageFileDescriptor >= 0
                 ? SandboxProtocol.ChildImageFileDescriptor + 1
                 : spec.RequestFileDescriptor >= 0

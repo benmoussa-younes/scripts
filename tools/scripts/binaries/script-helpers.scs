@@ -1,9 +1,6 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# script-helpers.scs — run the version and release helper regression scripts.
-#
-# The helpers are `.scs` programs run by the running interpreter; no published binary and no shell.
 
 let repository = process.script_path().parent().parent().parent().parent()
 let mutable failures = 0

@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# gate-licence — the repository's REUSE annotations and SPDX headers.
 
 import "./licence.scs" as licence
 

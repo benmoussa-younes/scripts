@@ -15,8 +15,6 @@ internal static class SandboxLauncher
 
     public static int Run()
     {
-        // The running image descriptor only exists so `unshare` can execute this exact inode. The target must
-        // not inherit it.
         Libc.Close(SandboxProtocol.ChildImageFileDescriptor);
 
         if (!SandboxProtocol.TryReadRequest(SandboxProtocol.ChildRequestFileDescriptor, out var request, out var reason)
@@ -39,8 +37,6 @@ internal static class SandboxLauncher
                 return 126;
             }
 
-            // The running image is the runtime itself, not a pinned script program: it may start the trusted
-            // compiler subcommands under this policy, and a script child carries its own target descriptor.
             if (!string.Equals(request.ResolvedPath, ProcessFileProbe.RunningImagePath, StringComparison.Ordinal)
                 && !policy.TryVerifyPinnedProgram(request.ResolvedPath, out reason))
             {

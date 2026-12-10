@@ -23,16 +23,8 @@ public sealed partial class RuntimeContext
     /// <summary>The capability policy of the run, or null when the script runs with ambient authority.</summary>
     public ScriptsPolicy? Policy { get; set; }
 
-    /// <summary>
-    /// The inherited script-child depth when no policy carries it. A policy's <c>RunScriptDepth</c> is the
-    /// authority under a profile; this value carries the cap on the ambient path.
-    /// </summary>
     public int ScriptDepth { get; set; }
 
-    /// <summary>
-    /// Test-only: the runtime's launch plumbing is exercised with interpreters, while the production App applies
-    /// the target-kind rule. Set only by <c>Scripts.Runtime.Tests</c>; never by the App.
-    /// </summary>
     internal bool AllowInterpretersForTests { get; set; }
 
     public PolicyAudit? PolicyAudit { get; set; }

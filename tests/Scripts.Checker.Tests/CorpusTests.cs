@@ -69,6 +69,5 @@ public sealed partial class CorpusTests
             $"{signature}: {Checking.Describe(result)}");
     }
 
-    // A computed program has no statically knowable kind: the migration corpus is warning-free.
     private static readonly string[] ExpectedMigrationWarnings = [];
 }

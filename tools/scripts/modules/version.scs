@@ -1,9 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# version — the project version computed from git, the `.scs` twin of
-# `tools/scripts/binaries/version.sh`. The build and the packaging scripts keep
-# the shell helper (it runs before the binary exists); the gate helpers use this
-# module so no `.scs` program starts a shell.
 
 public function compute(repository: path, search_path: string) -> result<string, string> {
     let fallback = "0.1.0"

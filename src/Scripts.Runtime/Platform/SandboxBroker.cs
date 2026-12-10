@@ -127,9 +127,6 @@ internal sealed class SandboxBroker : IDisposable
                 ApplyPolicy: item.TargetPolicyFileDescriptor < 0,
                 HasRunCgroup: hasRunCgroup);
 
-            // The launcher process is `unshare`, so `/proc/self/exe` there is `unshare`. Pass the running image as
-            // an inherited descriptor instead: the launcher executes `/proc/self/fd/<image>`, which is the exact
-            // inode of this scripts binary and cannot be replaced by a writable path.
             imageFileDescriptor = Libc.Open(
                 NativeText.ToNullTerminated(ProcessFileProbe.RunningImagePath),
                 Libc.OpenReadOnly | Libc.OpenCloseOnExec,

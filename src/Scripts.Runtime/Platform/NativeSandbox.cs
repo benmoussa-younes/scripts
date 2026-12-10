@@ -281,8 +281,6 @@ internal static partial class NativeSandbox
                 }
             }
 
-            // The interpreter exemption: a script child and the trusted self subcommands start the running
-            // scripts image. Grant the magic link execute so the parent's sandbox can spawn it.
             if (PathExists(ProcessFileProbe.RunningImagePath)
                 && !TryAddExecuteRule(rulesetFileDescriptor, ProcessFileProbe.RunningImagePath, handled, out reason))
             {

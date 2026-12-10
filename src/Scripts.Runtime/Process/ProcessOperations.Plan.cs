@@ -5,11 +5,6 @@ using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Processes;
 
-/// <summary>
-/// The launch plan of one process target. A target is classified once, at launch, from its resolved file: an ELF
-/// binary is a program, a `.scs` file (or a scripts shebang) is a script child of the running interpreter, and an
-/// interpreter target is refused. The plan owns the policy until the child is started.
-/// </summary>
 internal static partial class ProcessOperations
 {
     private enum ProcessTargetKind
@@ -47,7 +42,6 @@ internal static partial class ProcessOperations
 
         public int AuditFileDescriptor { get; set; } = -1;
 
-        /// <summary>True for a script child: the broker passes the policy descriptor to the target.</summary>
         public bool TargetPolicy { get; init; }
 
         public bool UseBroker { get; init; }
@@ -87,8 +81,6 @@ internal static partial class ProcessOperations
 
         if (context.AllowInterpretersForTests)
         {
-            // The runtime unit tests exercise the launch plumbing with `/bin/sh` and shebang fixtures; the
-            // language target rule is covered end to end by the App. The policy checks still run.
             var testResolved = ProgramResolver.ResolveForLaunch(program, workingDirectory, launchContext.EffectivePathVariable);
             if (context.Policy is { } testPolicy)
             {
@@ -100,8 +92,6 @@ internal static partial class ProcessOperations
                 redirectInput, redirectOutputs, ownProcessGroup, inputFileDescriptor, validateTarget: false);
         }
 
-        // A `.scs` target is a file path, never a PATH name: it is resolved against the effective working
-        // directory, exactly like the CLI's `run`. A non-.scs target is a program (PATH resolution).
         if (program.EndsWith(".scs", StringComparison.Ordinal))
         {
             var scriptPath = ResolveScriptPath(program, workingDirectory);
@@ -126,10 +116,6 @@ internal static partial class ProcessOperations
             : PlanBinary(context, program, arguments, resolvedPath, canonicalPath, workingDirectory, environment, redirectInput, redirectOutputs, ownProcessGroup, inputFileDescriptor);
     }
 
-    /// <summary>
-    /// The running `scripts` binary is the house interpreter, not a launcher. Its `run` mode is the script child;
-    /// its compiler and documentation modes run under the launcher-applied policy; every other mode is refused.
-    /// </summary>
     private static ProcessLaunchPlan PlanSelf(
         RuntimeContext context,
         string program,
@@ -181,10 +167,6 @@ internal static partial class ProcessOperations
             "the running scripts binary is a process target only through `run <script>`, `check`, `format`, `explain`, `describe`, `version` or `help`");
     }
 
-    /// <summary>
-    /// The running binary's `run` mode: parse the user's run options and the script path in the parent, so the
-    /// script is read under the policy and `run -` / `run -- -` cannot smuggle standard input as a child script.
-    /// </summary>
     private static ProcessLaunchPlan PlanRunScript(
         RuntimeContext context,
         string program,
@@ -272,10 +254,6 @@ internal static partial class ProcessOperations
             inputFileDescriptor);
     }
 
-    /// <summary>
-    /// A script child: the running interpreter receives `run` and a `.scs` path. Under a policy the parent
-    /// policy travels in the descriptor and the child applies it; without one the child has ambient authority.
-    /// </summary>
     private static ProcessLaunchPlan PlanScript(
         RuntimeContext context,
         string program,
@@ -382,7 +360,6 @@ internal static partial class ProcessOperations
         };
     }
 
-    /// <summary>A binary target: a pinned program under a policy, an ordinary exec without one.</summary>
     private static ProcessLaunchPlan PlanBinary(
         RuntimeContext context,
         string program,
@@ -445,7 +422,6 @@ internal static partial class ProcessOperations
         canonicalPath.EndsWith(".scs", StringComparison.Ordinal)
         || (ProcessFileProbe.TryReadShebang(canonicalPath, out var shebang) && ProcessLaunchGuard.IsScriptsShebang(shebang));
 
-    /// <summary>The `run` options written on a `.scs` shebang line; the policy options are never accepted there.</summary>
     private static IReadOnlyList<string> ShebangRunOptions(string canonicalPath)
     {
         if (!ProcessFileProbe.TryReadShebang(canonicalPath, out var shebang))
