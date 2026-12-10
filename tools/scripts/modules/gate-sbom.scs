@@ -7,7 +7,11 @@ import "./sbom.scs" as sbom
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let manifest = repo.read_text(base, "packaging/DEPENDENCIES")
-    let rendered = match sbom.render(manifest) {
+    let version = sbom.version_from_control(repo.read_text(base, "packaging/debian/control"))
+    if version == "" {
+        return ["sbom: no Version in packaging/debian/control"]
+    }
+    let rendered = match sbom.render(manifest, version) {
         ok(text) => text
         error(reason) => {
             return ["sbom: {reason}"]

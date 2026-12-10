@@ -176,12 +176,12 @@ if [ -n "${built_from}" ]; then
     if [ -d "${project_root}/build-dependencies/core/.git" ]; then
         mkdir -p "${work}/core-tag"
         git -C "${project_root}/build-dependencies/core" archive HEAD | tar -x -C "${work}/core-tag"
-        if ! diff -r "${work}/core-tag" "${work}/source-archive/core" >/dev/null; then
+        if ! diff -r "${work}/core-tag" "${work}/source-archive/build-dependencies/core" >/dev/null; then
             die "the source archive Core tree does not match ${core_commit}" 5
         fi
     fi
     rm -f "${work}/source-archive/VERSION" "${work}/source-archive/CORE-COMMIT.txt"
-    rm -rf "${work}/source-archive/core"
+    rm -rf "${work}/source-archive/build-dependencies"
     if ! diff -r "${work}/source-tag" "${work}/source-archive" >/dev/null; then
         die "the source archive does not match the whole tree of ${built_from}" 5
     fi

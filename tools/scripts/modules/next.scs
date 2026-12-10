@@ -93,12 +93,11 @@ public function update_changelog_markdown(text: string, current: string, request
             unreleased_index = index
         }
     }
-    if unreleased_index < 0 {
-        return error("CHANGELOG.md: no '[Unreleased]:' link reference")
-    }
-    lines[unreleased_index] = lines[unreleased_index].replace("v{current}...HEAD", "v{requested}...HEAD")
-    if not lines[unreleased_index].contains("v{requested}...HEAD") {
-        return error("CHANGELOG.md: the Unreleased link does not compare from v{current}")
+    if unreleased_index >= 0 {
+        lines[unreleased_index] = lines[unreleased_index].replace("v{current}...HEAD", "v{requested}...HEAD")
+        if not lines[unreleased_index].contains("v{requested}...HEAD") {
+            return error("CHANGELOG.md: the Unreleased link does not compare from v{current}")
+        }
     }
     let mutable has_link = false
     for line in lines {
@@ -108,14 +107,18 @@ public function update_changelog_markdown(text: string, current: string, request
     }
     if not has_link {
         let link = "[{requested}]: {release.REPOSITORY_ADDRESS}/compare/v{current}...v{requested}"
-        let mutable updated: list<string> = []
-        for index in range(0, lines.length()) {
-            updated.append(lines[index])
-            if index == unreleased_index {
-                updated.append(link)
+        if unreleased_index >= 0 {
+            let mutable updated: list<string> = []
+            for index in range(0, lines.length()) {
+                updated.append(lines[index])
+                if index == unreleased_index {
+                    updated.append(link)
+                }
             }
+            lines = updated
+        } else {
+            lines.append(link)
         }
-        lines = updated
     }
     return ok(lines.join("\n"))
 }

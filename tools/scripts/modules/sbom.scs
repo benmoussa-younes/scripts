@@ -17,7 +17,17 @@ function creation_time() -> string {
     }
 }
 
-public function render(manifest: string) -> result<string, string> {
+public function version_from_control(control: string) -> string {
+    for line in control.split("\n") {
+        let trimmed = line.trim_whitespace()
+        if trimmed.starts_with("Version:") {
+            return trimmed.strip_prefix("Version:").trim_whitespace()
+        }
+    }
+    return ""
+}
+
+public function render(manifest: string, release_version: string) -> result<string, string> {
     let mutable packages: list<string> = []
     for line in manifest.split("\n") {
         let trimmed = line.trim_whitespace()
@@ -37,7 +47,7 @@ public function render(manifest: string) -> result<string, string> {
     if packages.length() == 0 {
         return error("DEPENDENCIES: no dependency declared")
     }
-    let header = "SPDXVersion: SPDX-2.3\nDataLicense: CC0-1.0\nSPDXID: SPDXRef-DOCUMENT\nDocumentName: scripts-dependencies\nDocumentNamespace: https://github.com/benmoussa-younes/scripts/sbom/dependencies\nCreator: Tool: scripts-sbom\nCreated: {creation_time()}"
+    let header = "SPDXVersion: SPDX-2.3\nDataLicense: CC0-1.0\nSPDXID: SPDXRef-DOCUMENT\nDocumentName: scripts-dependencies\nDocumentNamespace: https://github.com/benmoussa-younes/scripts/sbom/dependencies/{release_version}\nCreator: Tool: scripts-sbom\nCreated: {creation_time()}"
     let body = packages.join("\n\n")
     return ok("{header}\n\n{body}\n")
 }

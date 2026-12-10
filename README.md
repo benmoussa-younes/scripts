@@ -1,6 +1,6 @@
 # Scripts (scripts)
 
-[![Release](https://img.shields.io/badge/release-0.7.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.7.0)
+[![Release](https://img.shields.io/badge/release-0.7.1-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.7.1)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -30,7 +30,7 @@ Linux x86-64-v3 (AVX2, Haswell 2013+), glibc 2.34 or newer; no ARM64 and no musl
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.7.0_amd64.deb
+sudo apt install ./scripts_0.7.1_amd64.deb
 scripts --version
 ```
 
@@ -39,8 +39,8 @@ Upgrade with the same command; uninstall with `sudo apt remove scripts`. Verify 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.7.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.7.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.7.1_linux-x64.tar.gz
+sudo install -m 755 scripts-0.7.1/scripts /usr/local/bin/scripts
 scripts --version
 ```
 
@@ -56,7 +56,7 @@ git clone --branch "$(cat CORE_VERSION)" --depth 1 \
 dotnet publish src/Scripts.App/Scripts.App.csproj -c Release -r linux-x64 -m:1
 ```
 
-The binary is `src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts`; the gate is under [Build and test](#build-and-test). The complete source is published as `scripts_0.7.0_src.tar.gz`; that archive ships the pinned Core tree under `build-dependencies/core`.
+The binary is `src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts`; the gate is under [Build and test](#build-and-test). The complete source is published as `scripts_0.7.1_src.tar.gz`; that archive ships the pinned Core tree under `build-dependencies/core`.
 
 ### Verify the download
 
@@ -139,11 +139,11 @@ Exit codes: `0` success; `1` script failure; `250` usage, `251` static, `252` un
 
 The project follows `0.y.z`: the language and library may change between minor releases; the `describe` and policy schemas are versioned. Current line: 0.7.x, Linux x86-64-v3, glibc 2.34, `describe` schema 1, policy schema 2. The version is derived from git tags by `tools/scripts/binaries/version.sh`; a tagless clone reports `0.1.0+build.<hash>`. See [`CHANGELOG.md`](CHANGELOG.md).
 
-Scripts 0.7.0 is the current release.
+Scripts 0.7.1 is the current release.
 
 ## Limits
 
-No user-defined generics, exceptions, payload enums, operator overloading or threads; the HTTP client is HTTPS-only, with no proxy and no HTTP/2; `process.run_shell` was removed in 0.2.0; a policy is not a sandbox against a malicious policy owner. `scripts describe --format json` lists the supported surface, and `scripts check --effects` lists what a script can touch.
+No user-defined generics, exceptions, payload enums, operator overloading or threads; the HTTP client is HTTPS-only, with no proxy and no HTTP/2; `process.run_shell` was removed in 0.2.0; a policy is not a sandbox against a malicious policy owner. A hard link to a busybox/toybox applet is accepted under a non-launcher basename; a symlink applet is refused, and an applet that itself execs another program (`find -exec`, `time`, `chroot`) is outside the launcher guarantee. `scripts describe --format json` lists the supported surface, and `scripts check --effects` lists what a script can touch.
 
 ## Performance
 

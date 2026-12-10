@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-10
+
+### Changed
+
+- CI pins the Debian container image by digest, verifies the .NET installer,
+  uses the minimal container capabilities and runs the Landlock policy tests
+  instead of skipping them.
+- The man page is checked against `scripts --help`, and the dependency SBOM
+  namespace carries the release version.
+
+### Fixed
+
+- The gate creates its log and lock directories natively, so the release
+  benchmark runs on a host whose coreutils are hard-linked to a launcher.
+- The release evidence check reads the source archive Core at
+  `build-dependencies/core`, matching the archive layout.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added
@@ -545,7 +562,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...HEAD
+[0.7.1]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1

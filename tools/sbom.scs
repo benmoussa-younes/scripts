@@ -25,7 +25,19 @@ let manifest = match filesystem.read_file(manifest_path) {
         process.exit_with_code(1)
     }
 }
-let rendered = match sbom.render(manifest) {
+let control = match filesystem.read_file(root / "packaging" / "debian" / "control") {
+    ok(text) => text
+    error(failure) => {
+        io.write_standard_error_line("sbom: cannot read packaging/debian/control: {failure.kind}")
+        process.exit_with_code(1)
+    }
+}
+let version = sbom.version_from_control(control)
+if version == "" {
+    io.write_standard_error_line("sbom: no Version in packaging/debian/control")
+    process.exit_with_code(1)
+}
+let rendered = match sbom.render(manifest, version) {
     ok(text) => text
     error(message) => {
         io.write_standard_error_line("sbom: {message}")
