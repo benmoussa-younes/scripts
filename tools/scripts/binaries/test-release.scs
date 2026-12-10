@@ -311,5 +311,11 @@ match next.next_surfaces(unreleased, "9.8.8", "2026-12-05") {
     error(message) => fail("next dates an Unreleased heading", message, base)
 }
 
+let hand_written = "# Changelog\n\n## [9.8.8] - 2026-12-05\n\n### Changed\n\n- Fixture release.\n\n[9.8.8]: https://github.com/benmoussa-younes/scripts/compare/v9.8.7...v9.8.8\n"
+match next.update_changelog_markdown(hand_written, "9.8.7", "9.8.8", "2026-12-05") {
+    ok(markdown) => expect_text("next accepts a hand-written release without Unreleased", markdown, "## [9.8.8] - 2026-12-05", base)
+    error(message) => fail("next accepts a hand-written release without Unreleased", message, base)
+}
+
 cleanup(base)
 io.write_standard_output_line("test-release: PASS")

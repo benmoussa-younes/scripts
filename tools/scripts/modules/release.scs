@@ -127,9 +127,6 @@ public function metadata_findings(changelog: string, control: string, changelog_
     if not changelog_markdown.contains("[{version}]:") {
         findings.append("CHANGELOG.md: no link reference for [{version}]")
     }
-    if not changelog_markdown.contains("compare/v{version}...HEAD") {
-        findings.append("CHANGELOG.md: the Unreleased link does not compare from v{version}")
-    }
     let required_readme = [
         "release-{version}-blue",
         "releases/tag/v{version}",
