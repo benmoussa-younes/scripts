@@ -48,11 +48,7 @@ internal static class ProcessLaunchGuard
             && IsHardLinkToRefusedProgram(status, out var matchedLauncher))
         {
             var matchedName = matchedLauncher is null ? string.Empty : Path.GetFileName(matchedLauncher);
-            var multicallApplet = (string.Equals(matchedName, "busybox", StringComparison.Ordinal)
-                    || string.Equals(matchedName, "toybox", StringComparison.Ordinal))
-                && !ProcessProgramRules.IsRefusedProgramBaseName(baseName)
-                && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName);
-            if (!multicallApplet)
+            if (!IsMulticallApplet(matchedName, baseName, canonicalBaseName))
             {
                 throw ProcessFailureException.LauncherRefused(
                     program, "the program is a hard link to a launcher or the running scripts binary");
@@ -147,6 +143,14 @@ internal static class ProcessLaunchGuard
     }
 
     internal static bool IsScriptsShebang(string line) => TryParseScriptsShebang(line, out _);
+
+    internal static bool IsMulticallApplet(string matchedLauncherName, string baseName, string canonicalBaseName) =>
+        (string.Equals(matchedLauncherName, "busybox", StringComparison.Ordinal)
+            || string.Equals(matchedLauncherName, "toybox", StringComparison.Ordinal))
+        && !ProcessProgramRules.IsRefusedProgramBaseName(baseName)
+        && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName)
+        && !baseName.StartsWith(matchedLauncherName, StringComparison.Ordinal)
+        && !canonicalBaseName.StartsWith(matchedLauncherName, StringComparison.Ordinal);
 
     internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status) =>
         IsHardLinkToRefusedProgram(status, out _);

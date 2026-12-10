@@ -9,6 +9,19 @@ public sealed class ProcessLaunchGuardTests
     private static DirectoryInfo CreateScratch(string prefix) =>
         Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, prefix + Guid.NewGuid().ToString("N")));
 
+    private static string? BusyboxPath()
+    {
+        foreach (var candidate in new[] { "/bin/busybox", "/usr/bin/busybox", "/usr/local/bin/busybox" })
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     [Fact]
     public void A_legitimate_program_with_multiple_hard_links_is_allowed()
     {
@@ -67,35 +80,33 @@ public sealed class ProcessLaunchGuardTests
         Assert.True(ProcessLaunchGuard.IsHardLinkToRefusedProgram(status));
     }
 
-    [Fact]
-    public void A_multicall_applet_under_a_non_launcher_name_is_not_refused()
+    [Theory]
+    [InlineData("busybox", "cat", "cat", true)]
+    [InlineData("busybox", "sleep", "sleep", true)]
+    [InlineData("busybox", "busyboxx", "busyboxx", false)]
+    [InlineData("busybox", "busybox-applet", "busybox-applet", false)]
+    [InlineData("toybox", "cat", "cat", true)]
+    [InlineData("toybox", "toyboxx", "toyboxx", false)]
+    [InlineData("busybox", "sh", "sh", false)]
+    [InlineData("busybox", "env", "env", false)]
+    [InlineData("busybox", "busybox", "busybox", false)]
+    [InlineData("sh", "cat", "cat", false)]
+    public void The_multicall_exception_accepts_applets_and_refuses_multiplexer_aliases(
+        string matchedLauncher,
+        string baseName,
+        string canonicalBaseName,
+        bool accepted)
     {
-        var applet = File.Exists("/bin/cat") ? "/bin/cat" : "/usr/bin/cat";
-        Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(applet), followLinks: true, out var status));
-        if (!ProcessLaunchGuard.IsHardLinkToRefusedProgram(status, out var matched) || matched is null)
-        {
-            return;
-        }
-
-        var matchedName = Path.GetFileName(matched);
-        if (!string.Equals(matchedName, "busybox", StringComparison.Ordinal)
-            && !string.Equals(matchedName, "toybox", StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        ProcessLaunchGuard.Validate("cat", applet);
+        Assert.Equal(accepted, ProcessLaunchGuard.IsMulticallApplet(matchedLauncher, baseName, canonicalBaseName));
     }
 
     [Fact]
     public void The_multicall_launcher_is_preferred_over_the_first_applet()
     {
-        var busybox = File.Exists("/usr/bin/busybox")
-            ? "/usr/bin/busybox"
-            : File.Exists("/bin/busybox") ? "/bin/busybox" : null;
+        var busybox = BusyboxPath();
         if (busybox is null)
         {
-            return;
+            throw Xunit.Sdk.SkipException.ForSkip("busybox is not installed");
         }
 
         Assert.Equal(0, NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(busybox), followLinks: true, out var status));
