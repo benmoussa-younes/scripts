@@ -5,34 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.7.1] - 2026-12-10
-
-### Changed
-
-- The README follows the standard README structure and states the project's
-  positioning: a checked glue language for Linux automation, not a competitor
-  to Bash, Python, Go or Rust. Install, upgrade, uninstall, checksums, exit
-  codes, limits, compatibility and the source build are documented against the
-  shipped CLI.
-- The capability-policy, compatibility and process-target contracts are
-  summarised in the README and AGENTS.md.
-
-### Removed
-
-- The `docs/` directory (ADRs, policy, HTTP, crypto, release, governance and
-  the security audits) is removed from the repository and ignored. The records
-  remain only in the git history and the source archives of earlier releases;
-  future source archives no longer carry them.
-
-### Fixed
-
-- The MIT text is restored as `LICENSE.DOTNET`, and `util-linux` is listed in
-  `THIRD-PARTY`.
-- `scripts describe` no longer cites `docs/crypto.md`.
-- The documentation-truth test checks README, AGENTS and CHANGELOG, and refuses
-  a `describe` text that cites `docs/`.
-
-## [0.7.0] - 2026-12-09
+## [0.7.0] - 2026-12-10
 
 ### Added
 
@@ -68,6 +41,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/proc/self/exe`; the broker passes the running image to `unshare` as an
   inherited descriptor, so a writable binary path cannot be replaced before
   the launcher execs it.
+- The README follows the standard README structure and states the project's
+  positioning: a checked glue language for Linux automation, not a competitor
+  to Bash, Python, Go or Rust. Install, upgrade, uninstall, checksums, exit
+  codes, limits, compatibility and the source build are documented against the
+  shipped CLI.
+- The capability-policy, compatibility and process-target contracts are
+  summarised in the README and AGENTS.md.
+- `scripts <command> --help` prints the help; `explain` escapes control
+  characters and carries `exit_code` and `success` in its JSON document;
+  `--errors-json` and `--json-out` are documented as mutually exclusive.
+- The benchmark baseline is the public `v0.6.0` tag and clones its own pinned
+  Core; the release workflow runs the benchmark; the SBOM `Created` derives
+  from `SOURCE_DATE_EPOCH`; the source tarball ships Core under
+  `build-dependencies/core`.
 
 ### Removed
 
@@ -78,6 +65,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `aot-self-test`, `script-helpers`, `version` and `bench` are `.scs`; the
   local `reuse` check is a `.scs` licence check and the official `reuse lint`
   runs in CI.
+- The `docs/` directory (ADRs, policy, HTTP, crypto, release, governance and
+  the security audits) is removed from the repository and ignored. The records
+  remain only in the git history and the source archives of earlier releases;
+  future source archives no longer carry them.
 
 ### Fixed
 
@@ -90,6 +81,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   launcher name (`busyboxx`, `toyboxx`) is the multiplexer and is refused, as
   is a hard link to a shell, interpreter, the running `scripts` binary or the
   loader.
+- The MIT text is restored as `LICENSE.DOTNET`, and `util-linux` is listed in
+  `THIRD-PARTY`.
+- `scripts describe` no longer cites `docs/` or the deleted ADRs; the
+  documentation-truth test checks README, AGENTS and CHANGELOG.
+- The man page exit status says `1-255` like `--help`; the README no longer
+  claims shell/Python comparisons; the tarball comments match
+  `build-dependencies/core`.
 
 ## [0.6.0] - 2026-12-07
 
@@ -547,8 +545,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.1...HEAD
-[0.7.1]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...v0.7.1
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1
