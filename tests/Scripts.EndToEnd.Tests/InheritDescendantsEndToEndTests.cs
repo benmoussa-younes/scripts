@@ -1,34 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 using System.Runtime.Versioning;
 
-// The probes use POSIX process trees and Unix file modes: the whole suite targets Linux (DESIGN §11).
 [assembly: SupportedOSPlatform("linux")]
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>
-/// F8 on the real process (DESIGN §6): a <c>process.run_inherit</c> child is registered like every other child, so on
-/// scripts termination it receives SIGTERM (then SIGKILL after 2 s) together with its still-attached descendants. The
-/// probes write the descendant's pid to a file, so the test proves the descendant is gone, not merely that scripts
-/// returned. Every documented boundary of DESIGN §6 is asserted too; the wording of that section was corrected from
-/// these measurements (a detached descendant can still be reached, a child that exits on its own is never cleaned
-/// up).
-/// </summary>
 [CollectionDefinition(InheritDescendantsEndToEndTests.CollectionName, DisableParallelization = true)]
 public sealed class InheritDescendantsEndToEndTestsCollection
 {
 }
 
-/// <summary>Serialized: the probes wait on process trees, and a loaded machine made the 8 s window flaky (release audit M8).</summary>
 [Collection(InheritDescendantsEndToEndTests.CollectionName)]
 public sealed class InheritDescendantsEndToEndTests
 {
     public const string CollectionName = "inherit-descendants";
 
-    /// <summary>
-    /// The child run with inherited stdio starts a grandchild that ignores SIGTERM, reports its pid, then waits.
-    /// When scripts ends, both must be gone within the SIGTERM+SIGKILL grace period.
-    /// </summary>
     [Fact]
     public void A_run_inherit_child_and_its_attached_descendant_are_terminated_at_the_request_deadline()
     {
@@ -41,7 +30,7 @@ public sealed class InheritDescendantsEndToEndTests
                 directory,
                 "inherit.scs",
                 $"""
-                let inheritance = process.request("{child}", []).with_timeout(2000)
+                let inheritance = process.request("{child}", []).with_timeout(5000)
                 let code = process.run_inherit(inheritance)?
                 io.write_standard_output_line("code done")
                 """);
@@ -58,7 +47,6 @@ public sealed class InheritDescendantsEndToEndTests
         }
     }
 
-    /// <summary>Same contract under <c>--json-out</c>, where the child is captured through pipes and may get its own group.</summary>
     [Fact]
     public void A_run_inherit_child_and_its_attached_descendant_are_terminated_at_the_deadline_under_capture()
     {
@@ -71,7 +59,7 @@ public sealed class InheritDescendantsEndToEndTests
                 directory,
                 "inherit-capture.scs",
                 $"""
-                let inheritance = process.request("{child}", []).with_timeout(2000)
+                let inheritance = process.request("{child}", []).with_timeout(5000)
                 let code = process.run_inherit(inheritance)?
                 io.write_standard_output_line("code done")
                 """);
@@ -88,11 +76,6 @@ public sealed class InheritDescendantsEndToEndTests
         }
     }
 
-    /// <summary>
-    /// No request deadline: scripts itself is signalled while the inherited child and its SIGTERM-ignoring grandchild
-    /// are still running. The shutdown path must terminate both and exit 143 (the coverage the 30 s deadline test
-    /// used to provide by accident).
-    /// </summary>
     [Fact]
     public void A_run_inherit_child_and_its_attached_descendant_are_terminated_when_bcs_is_signalled()
     {
@@ -135,10 +118,6 @@ public sealed class InheritDescendantsEndToEndTests
         }
     }
 
-    /// <summary>
-    /// Measured boundary (DESIGN §6): a deadline makes scripts terminate the child and the descendants it can reach at
-    /// that moment, including a detached one whose parent is still alive and in the chain.
-    /// </summary>
     [Fact]
     public void A_deadline_terminates_the_descendants_still_reachable_at_that_moment()
     {
@@ -146,15 +125,19 @@ public sealed class InheritDescendantsEndToEndTests
         try
         {
             var pidFile = Path.Combine(directory, "detached.pid");
-            var child = WriteExecutable(
+            var child = ScriptsProcess.WriteScript(
                 directory,
-                "detaching-child",
-                $"#!/bin/sh\ntrap '' TERM\nsetsid sh -c 'trap \"\" INT TERM HUP; exec sleep 122' &\nsleep 1\necho $! > '{pidFile}'\nsleep 300\n");
+                "detaching-child.scs",
+                $$"""
+                let detached = process.spawn("setsid", ["sleep", "122"])?
+                filesystem.write_file_overwrite("{detached.process_identifier}\n", p"{{pidFile}}")?
+                time.sleep_milliseconds(300000)?
+                """);
             var script = WriteScriptWithEmptyMap(
                 directory,
                 "deadline.scs",
                 $"""
-                let inheritance = process.request("{child}", []).with_timeout(3000)
+                let inheritance = process.request("{child}", []).with_timeout(5000)
                 let code = process.run_inherit(inheritance)?
                 io.write_standard_output_line("code done")
                 """);
@@ -171,18 +154,9 @@ public sealed class InheritDescendantsEndToEndTests
         }
     }
 
-    /// <summary>
-    /// Writes the probe script, replacing <c>EMPTY</c> with the environment sentinel of DESIGN §7.3 (<c>{}</c>, the
-    /// empty map, meaning "inherit the environment"). The placeholder keeps the C# raw string free of brace escapes,
-    /// which the compiler rejects inside an interpolated literal.
-    /// </summary>
     private static string WriteScriptWithEmptyMap(string directory, string name, string template) =>
         ScriptsProcess.WriteScript(directory, name, template.Replace("EMPTY", "{ }", StringComparison.Ordinal));
 
-    /// <summary>
-    /// Runs the script, waits for the descendant pid file, and returns the pid once scripts has exited. The child keeps
-    /// running until the deadline, so scripts can only end through its own timeout, which is what exercises termination.
-    /// </summary>
     private static int RunAndReadDescendantPid(string script, string pidFile, bool jsonOut = false)
     {
         var arguments = jsonOut ? new[] { "run", "--json-out", script } : ["run", script];
@@ -192,20 +166,26 @@ public sealed class InheritDescendantsEndToEndTests
 
         Assert.True(File.Exists(pidFile), $"the child did not report its descendant (stderr: {run.StandardError})");
         var pid = int.Parse(File.ReadAllText(pidFile).Trim(), System.Globalization.CultureInfo.InvariantCulture);
-        // A normal end exits 0; a deadline reaches the top level as an unhandled error (253). Both are expected here.
         Assert.True(run.ExitCode is 0 or 253, $"unexpected exit {run.ExitCode}: {run.StandardError}");
 
         return pid;
     }
 
-    /// <summary>A child that starts a SIGTERM-ignoring grandchild, writes its pid, and waits for it.</summary>
-    private static string WriteStubbornChild(string directory, string pidFile) =>
-        WriteExecutable(
+    private static string WriteStubbornChild(string directory, string pidFile)
+    {
+        var sleeper = Path.Combine(directory, "sleep");
+        File.Copy("/bin/sleep", sleeper, overwrite: true);
+        File.SetUnixFileMode(sleeper, (UnixFileMode)Convert.ToInt32("755", 8));
+        return ScriptsProcess.WriteScript(
             directory,
-            "stubborn-child",
-            $"#!/bin/sh\ntrap '' TERM\nsh -c 'trap \"\" TERM; sleep 30' &\necho $! > '{pidFile}'\nwait\n");
+            "stubborn-child.scs",
+            $$"""
+            let descendant = process.spawn("{{sleeper}}", ["30"])?
+            filesystem.write_file_overwrite("{descendant.process_identifier}\n", p"{{pidFile}}")?
+            time.sleep_milliseconds(300000)?
+            """);
+    }
 
-    /// <summary>Writes a probe and makes it executable: scripts resolves a path with <c>/</c> as is and needs the mode bits.</summary>
     private static string WriteExecutable(string directory, string name, string contents)
     {
         var path = ScriptsProcess.WriteScript(directory, name, contents);

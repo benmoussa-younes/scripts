@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function compute(repository: path, search_path: string) -> result<string, string> {
+    let fallback = "0.1.0"
+    let version_file = repository / "VERSION"
+    if filesystem.path_exists(version_file) {
+        return match filesystem.read_file(version_file) {
+            ok(text) => ok(text.trim_whitespace())
+            error(failure) => error(failure.message)
+        }
+    }
+
+    let tool_environment = {"PATH": search_path}
+    let mutable describe = ""
+    let mutable git_unavailable = false
+    match process.run(
+        process.request("git", ["describe", "--tags", "--always", "--long"])
+            .with_working_directory(repository)
+            .with_environment(tool_environment)) {
+        ok(outcome) => {
+            if outcome.exit_code != 0 {
+                git_unavailable = true
+            } else {
+                describe = outcome.standard_output.trim_whitespace()
+            }
+        }
+        error(_) => {
+            git_unavailable = true
+        }
+    }
+    if git_unavailable or describe == "" {
+        return ok(fallback)
+    }
+
+    let mutable dirty = ""
+    match process.run(
+        process.request("git", ["status", "--porcelain", "--untracked-files=no"])
+            .with_working_directory(repository)
+            .with_environment(tool_environment)) {
+        ok(outcome) => {
+            for line in outcome.standard_output.lines() {
+                let path_text = line.substring(3, line.length() - 3).value_or("")
+                if path_text != "" and not is_artifact(path_text) {
+                    dirty = "_dirty"
+                }
+            }
+        }
+        error(_) => {}
+    }
+
+    let parts = describe.split("-")
+    if parts.length() == 3 and parts[0].starts_with("v") and parts[2].starts_with("g") {
+        let tag = parts[0].strip_prefix("v")
+        let commits = parts[1]
+        let hash = parts[2].strip_prefix("g")
+        if commits == "0" {
+            return ok("{tag}{dirty}")
+        }
+        return ok("{tag}+{commits}.{hash}{dirty}")
+    }
+
+    return ok("{fallback}+build.{describe}{dirty}")
+}
+
+function is_artifact(path_text: string) -> boolean {
+    let artifacts = [
+        "packaging/SHA256SUMS",
+        "packaging/tarballs.sha256",
+        "packaging/SHA256SUMS.asc",
+        "packaging/tarballs.sha256.asc",
+    ]
+    return artifacts.contains(path_text)
+}

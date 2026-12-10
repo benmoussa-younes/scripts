@@ -1,14 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Processes;
 
-/// <summary>
-/// The runtime half of the process restriction, applied when a policy is active: a program under
-/// /proc, a launcher/loader/libc basename (also through a symbolic link) and a shebang or a
-/// launcher ELF interpreter are refused before the sandbox grants or the kernel executes anything.
-/// Without a policy the script has ambient authority; the checker still refuses a literal launcher.
-/// </summary>
 internal static class ProcessLaunchGuard
 {
     private static readonly string[] LauncherDirectories = ["/bin", "/usr/bin", "/usr/local/bin"];
@@ -23,65 +20,83 @@ internal static class ProcessLaunchGuard
 
     public static void Validate(string program, string resolvedPath, bool refuseMultiLink = false)
     {
-        var canonicalPath = ResolveFinalPath(resolvedPath);
+        var canonicalPath = ResolveFinalPath(resolvedPath) ?? resolvedPath;
+        ValidateTarget(program, resolvedPath, canonicalPath);
+        ValidateMultiLink(program, canonicalPath, refuseMultiLink);
+    }
+
+    public static void ValidateTarget(string program, string resolvedPath, string canonicalPath)
+    {
         if (IsProcPath(resolvedPath) || IsProcPath(canonicalPath))
         {
             throw ProcessFailureException.LauncherRefused(program, "a program under `/proc` is refused");
         }
 
+        var requestedBaseName = Path.GetFileName(program);
         var baseName = Path.GetFileName(resolvedPath);
-        var canonicalBaseName = canonicalPath is null ? baseName : Path.GetFileName(canonicalPath);
-        if (ProcessProgramRules.IsRefusedProgramBaseName(baseName) || ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName))
+        var canonicalBaseName = Path.GetFileName(canonicalPath);
+        if (ProcessProgramRules.IsRefusedProgramBaseName(requestedBaseName)
+            || ProcessProgramRules.IsRefusedProgramBaseName(baseName)
+            || ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName)
+            || baseName == "scripts"
+            || canonicalBaseName == "scripts")
         {
             throw ProcessFailureException.LauncherRefused(
-                program,
-                "the program is an interpreter, a launcher, the dynamic loader or libc");
+                program, "the program is an interpreter, a launcher, the dynamic loader or libc");
         }
 
-        var probePath = canonicalPath ?? resolvedPath;
-        if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(probePath), followLinks: true, out var status) == 0
+        if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(canonicalPath), followLinks: true, out var status) == 0
             && status.IsRegularFile
-            && status.LinkCount > 1)
+            && status.LinkCount > 1
+            && IsHardLinkToRefusedProgram(status, out var matchedLauncher))
         {
-            if (IsHardLinkToRefusedProgram(status))
+            var matchedName = matchedLauncher is null ? string.Empty : Path.GetFileName(matchedLauncher);
+            if (!IsMulticallApplet(matchedName, baseName, canonicalBaseName))
             {
                 throw ProcessFailureException.LauncherRefused(
-                    program,
-                    "the program is a hard link to a launcher or the running scripts binary");
-            }
-
-            if (refuseMultiLink)
-            {
-                throw ProcessFailureException.LauncherRefused(
-                    program,
-                    "the program has multiple hard links and the policy has a write root; a writable alias could replace its content");
+                    program, "the program is a hard link to a launcher or the running scripts binary");
             }
         }
-        if (ProcessFileProbe.TryReadShebang(probePath, out var shebang))
+
+        if (ProcessFileProbe.TryReadShebang(canonicalPath, out var shebang))
         {
             throw ProcessFailureException.ScriptLauncherRefused(
-                program,
-                IsScriptsShebang(shebang)
-                    ? "a `.scs` program is run with `process.run_script`, not `process.run`"
-                    : "the shebang interpreter is not the scripts binary");
+                program, "only a `.scs` script or a binary is a process target");
         }
 
-        var interpreter = ProcessFileProbe.ReadElfInterpreter(probePath);
+        var interpreter = ProcessFileProbe.ReadElfInterpreter(canonicalPath);
         if (interpreter is not null && ProcessProgramRules.IsLauncherBaseName(Path.GetFileName(interpreter)))
         {
             throw ProcessFailureException.LauncherRefused(
-                program,
-                $"the ELF interpreter `{interpreter}` is a launcher");
+                program, $"the ELF interpreter `{interpreter}` is a launcher");
         }
     }
 
-    /// <summary>
-    /// Recognizes the scripts shebang forms for the refusal message: <c>scripts</c> directly,
-    /// <c>env scripts</c> and <c>env -S scripts run</c>. The CLI entry loader runs the <c>-S</c> and
-    /// the direct form (ADR 0004 D5); every other interpreter is refused.
-    /// </summary>
-    internal static bool IsScriptsShebang(string line)
+    public static void ValidatePolicy(string resolvedPath, ScriptsPolicy policy)
     {
+        var canonicalPath = ResolveFinalPath(resolvedPath) ?? resolvedPath;
+        ValidateMultiLink(resolvedPath, canonicalPath, policy.WritePaths.Count > 0);
+    }
+
+    private static void ValidateMultiLink(string program, string canonicalPath, bool refuseMultiLink)
+    {
+        if (!refuseMultiLink)
+        {
+            return;
+        }
+
+        if (NativeFileSystem.TryGetStatus(NativeFileSystem.ToNativePath(canonicalPath), followLinks: true, out var status) == 0
+            && status.IsRegularFile
+            && status.LinkCount > 1)
+        {
+            throw ProcessFailureException.LauncherRefused(
+                program, "the program has multiple hard links and the policy has a write root; a writable alias could replace its content");
+        }
+    }
+
+    internal static bool TryParseScriptsShebang(string line, out IReadOnlyList<string> runOptions)
+    {
+        runOptions = [];
         var text = line.StartsWith("#!", StringComparison.Ordinal) ? line[2..] : line;
         var parts = text.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)
@@ -89,31 +104,64 @@ internal static class ProcessLaunchGuard
             return false;
         }
 
+        var index = 0;
         if (string.Equals(Path.GetFileName(parts[0]), "scripts", StringComparison.Ordinal))
         {
-            return true;
+            index = 1;
         }
+        else if (string.Equals(Path.GetFileName(parts[0]), "env", StringComparison.Ordinal))
+        {
+            index = 1;
+            if (index >= parts.Length || parts[index] != "-S")
+            {
+                return false;
+            }
 
-        if (!string.Equals(Path.GetFileName(parts[0]), "env", StringComparison.Ordinal))
+            index++;
+            if (index >= parts.Length || !string.Equals(Path.GetFileName(parts[index]), "scripts", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            index++;
+        }
+        else
         {
             return false;
         }
 
-        var index = 1;
-        if (index < parts.Length && parts[index] == "-S")
+        if (index < parts.Length && parts[index] == "run")
         {
             index++;
         }
 
-        return index < parts.Length && string.Equals(Path.GetFileName(parts[index]), "scripts", StringComparison.Ordinal);
+        var options = new List<string>();
+        for (; index < parts.Length; index++)
+        {
+            options.Add(parts[index]);
+        }
+
+        runOptions = options;
+        return true;
     }
 
-    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status)
+    internal static bool IsScriptsShebang(string line) => TryParseScriptsShebang(line, out _);
+
+    internal static bool IsMulticallApplet(string matchedLauncherName, string baseName, string canonicalBaseName) =>
+        (string.Equals(matchedLauncherName, "busybox", StringComparison.Ordinal)
+            || string.Equals(matchedLauncherName, "toybox", StringComparison.Ordinal))
+        && !ProcessProgramRules.IsRefusedProgramBaseName(baseName)
+        && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName);
+
+    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status) =>
+        IsHardLinkToRefusedProgram(status, out _);
+
+    internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status, out string? matchedLauncher)
     {
-        if (Environment.ProcessPath is { Length: > 0 } running
-            && TryGetStatus(running, out var self)
-            && status.IsSameFileAs(self))
+        matchedLauncher = null;
+        if (TryGetStatus(ProcessFileProbe.RunningImagePath, out var self) && status.IsSameFileAs(self))
         {
+            matchedLauncher = ProcessFileProbe.RunningImagePath;
             return true;
         }
 
@@ -121,11 +169,20 @@ internal static class ProcessLaunchGuard
         {
             foreach (var name in ProcessProgramRules.LauncherBaseNames)
             {
-                if (TryGetStatus(Path.Combine(directory, name), out var launcher)
-                    && status.IsSameFileAs(launcher))
+                var path = Path.Combine(directory, name);
+                if (!TryGetStatus(path, out var launcher) || !status.IsSameFileAs(launcher))
                 {
+                    continue;
+                }
+
+                if (string.Equals(name, "busybox", StringComparison.Ordinal)
+                    || string.Equals(name, "toybox", StringComparison.Ordinal))
+                {
+                    matchedLauncher = path;
                     return true;
                 }
+
+                matchedLauncher ??= path;
             }
         }
 
@@ -133,11 +190,12 @@ internal static class ProcessLaunchGuard
         {
             if (TryGetStatus(library, out var launcher) && status.IsSameFileAs(launcher))
             {
+                matchedLauncher ??= library;
                 return true;
             }
         }
 
-        return false;
+        return matchedLauncher is not null;
     }
 
     private static bool TryGetStatus(string path, out NativeFileStatus status) =>

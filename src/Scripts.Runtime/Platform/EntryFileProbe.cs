@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime.Platform;
 
 /// <summary>What an entry script path resolves to when its final symbolic link is followed.</summary>

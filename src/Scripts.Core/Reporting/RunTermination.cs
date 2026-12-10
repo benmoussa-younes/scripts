@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Core.Reporting;
 
 /// <summary>How a <c>run --json-out</c> execution ended (DESIGN 8.4).</summary>

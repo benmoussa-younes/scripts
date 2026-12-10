@@ -1,6 +1,7 @@
 # ADR 0004 — process execution restriction and `process.run_script`
 
-Status: **accepted** (2026-12-06, owner decision)
+Status: **accepted** (2026-12-06, owner decision); D1, D3, D4 and D5 are
+superseded by ADR 0011, D2 and D6 are amended there.
 Supersedes: the drafted `PROCESS-ADR` premises corrected below.
 Scope: `process.run*`, `.scs` children, policy propagation, migration.
 

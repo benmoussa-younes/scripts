@@ -2,4 +2,8 @@ exit: 0
 stdout:
 Script `ENTREE`:
   declares the constant `path_value` = the path "/tmp/x"
-  evaluates a `match` on destructive operation: removes the directory `path_value` and all its contents
+  evaluates a `match` on the value that removes the directory `path_value` and all its contents
+    arm ok(`_`):
+      displays the string "supprimé" on the standard output
+    arm error(`_e`):
+      displays the string "échec" on the standard output

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # packaging — the release-metadata checks shared by check-packaging and release.
 #
 # The checks read packaging/debian/{changelog,control}, CHANGELOG.md, README.md,

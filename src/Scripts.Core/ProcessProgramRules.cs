@@ -1,10 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Core;
 
-/// <summary>
-/// The program basenames a script may never launch: interpreters and launchers turn their
-/// arguments into a program, the dynamic loader runs another program, and libc is not an
-/// executable. The check-time refusal and the runtime guard share this one list.
-/// </summary>
 public static class ProcessProgramRules
 {
     public static readonly IReadOnlySet<string> LauncherBaseNames = new HashSet<string>(StringComparer.Ordinal)
@@ -15,7 +13,6 @@ public static class ProcessProgramRules
         "ash",
         "zsh",
         "csh",
-        "scripts",
         "ksh",
         "mksh",
         "tcsh",
@@ -38,5 +35,7 @@ public static class ProcessProgramRules
     public static bool IsRefusedProgramBaseName(string name) =>
         IsLauncherBaseName(name)
         || name is "ld.so" or "libc.so.6"
-        || name.StartsWith("ld-linux", StringComparison.Ordinal);
+        || name.StartsWith("ld-linux", StringComparison.Ordinal)
+        || name.StartsWith("busybox", StringComparison.Ordinal)
+        || name.StartsWith("toybox", StringComparison.Ordinal);
 }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Text.Json;
 using Scripts.Core;
 using Scripts.Core.Reporting;
@@ -166,7 +169,6 @@ public sealed class DiagnosticReporterTests
 
         var rendered = DiagnosticReporter.RenderHuman(diagnostic);
 
-        // The three fields are one line each: the embedded separators became U+FFFD, not extra lines.
         Assert.Equal(4, rendered.Split('\n').Length);
         Assert.DoesNotContain("\r", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("\u2028", rendered, StringComparison.Ordinal);
@@ -198,7 +200,6 @@ public sealed class DiagnosticReporterTests
         Assert.Contains("lone \uFFFD and pair \U0001F600", human, StringComparison.Ordinal);
 
         var json = DiagnosticReporter.RenderDiagnosticJson(diagnostic);
-        // The JSON path keeps its own escaping; the human sanitizer never touches it.
         Assert.Contains("\\u000a", json, StringComparison.Ordinal);
         Assert.Contains("\\u000d", json, StringComparison.Ordinal);
         Assert.Contains("\\u2028", json, StringComparison.Ordinal);
@@ -206,11 +207,6 @@ public sealed class DiagnosticReporterTests
         Assert.Contains("\uFFFD", json, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// A generated or minified script can hold a single line of tens of thousands of code points. Echoing it in full
-    /// for every diagnostic made the rendering quadratic and ended in an internal error (254) instead of the
-    /// diagnostic; the quoted line is now a bounded window and the carets still land on the underlined character.
-    /// </summary>
     [Fact]
     public void A_very_long_line_is_quoted_as_a_bounded_window_around_the_underline()
     {
@@ -224,15 +220,11 @@ public sealed class DiagnosticReporterTests
         Assert.Contains("oops", quoted, StringComparison.Ordinal);
         Assert.StartsWith(" 1 | …", quoted, StringComparison.Ordinal);
         Assert.EndsWith("…", quoted, StringComparison.Ordinal);
-        // A single word on a huge line is underlined where it is in the window, not at the start of the row.
-        // The underlined region starts at the word and runs into the following letters, so the caret row is long
-        // on purpose; what matters is where it starts: under the word, in the window, never at column 1.
         var caretColumn = 4 + carets.IndexOf('^', StringComparison.Ordinal) - 4;
         Assert.Equal(quoted.IndexOf("oops", StringComparison.Ordinal), caretColumn);
         Assert.True(caretColumn > 3, $"the carets start at column {caretColumn}, not under the word");
     }
 
-    /// <summary>Measuring the rendering of a huge file must stay linear: 15 000 diagnostics on one long line.</summary>
     [Fact]
     public void Fifteen_thousand_diagnostics_on_one_long_line_render_quickly()
     {
@@ -248,9 +240,6 @@ public sealed class DiagnosticReporterTests
         stopwatch.Stop();
 
         Assert.Contains("error[SCRIPTS-TYPE-0012]", rendered, StringComparison.Ordinal);
-        // Before the bound this produced a ~1 GB string and an OutOfMemoryException (internal error, 254).
-        // The pre-bound implementation produced a ~1 GB string and an OOM; 30 s still catches that
-        // while tolerating a full-solution run where other test assemblies compete for the CPU.
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), $"rendering took {stopwatch.Elapsed}");
     }
 
@@ -413,7 +402,7 @@ public sealed class DiagnosticReporterTests
         var expected = Lines(
             "error[SCRIPTS-CLI-0002]: unknown command: `frobnicate`",
             "   = cause: " + diagnostic.Cause,
-            "   = suggestion: available commands: run, check, format, explain, describe, help");
+            "   = suggestion: available commands: run, check, format, explain, describe, version, help; `--version` and `--help` are the option forms");
         Assert.Equal(expected, DiagnosticReporter.RenderHuman(diagnostic));
     }
 
@@ -492,7 +481,7 @@ public sealed class DiagnosticReporterTests
     public void Errors_json_document_for_success_is_the_documented_literal()
     {
         Assert.Equal(
-            "{\"schema_version\":1,\"success\":true,\"errors\":[],\"warnings\":[]}",
+            "{\"schema_version\":1,\"exit_code\":0,\"success\":true,\"errors\":[],\"warnings\":[]}",
             DiagnosticReporter.RenderErrorsJsonDocument([], []));
     }
 
@@ -505,11 +494,11 @@ public sealed class DiagnosticReporterTests
         var document = DiagnosticReporter.RenderErrorsJsonDocument([error], [warning]);
 
         Assert.Equal(
-            "{\"schema_version\":1,\"success\":false,\"errors\":[" + DiagnosticReporter.RenderDiagnosticJson(error)
+            "{\"schema_version\":1,\"exit_code\":0,\"success\":false,\"errors\":[" + DiagnosticReporter.RenderDiagnosticJson(error)
             + "],\"warnings\":[" + DiagnosticReporter.RenderDiagnosticJson(warning) + "]}",
             document);
         using var parsed = JsonDocument.Parse(document);
-        Assert.Equal(["schema_version", "success", "errors", "warnings"], PropertyNames(parsed.RootElement));
+        Assert.Equal(["schema_version", "exit_code", "success", "errors", "warnings"], PropertyNames(parsed.RootElement));
         Assert.Single(parsed.RootElement.GetProperty("errors").EnumerateArray());
         Assert.Equal("warning", parsed.RootElement.GetProperty("warnings")[0].GetProperty("severity").GetString());
     }

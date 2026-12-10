@@ -1,7 +1,8 @@
 # ADR 0007 — offline certificate revocation
 
 Status: **accepted** (2026-12-07, owner decision: offline CRL only; no OCSP or
-online fetch)
+online fetch). Amended by ADR 0011: `process.run_script` is removed; a `.scs`
+child is the script target.
 Scope: `network.tls.revocation`, `network.tls.crl`,
 `network.tls.revocation_required`, the CRL parser and the HTTP TLS callback.
 

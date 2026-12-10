@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Runtime.InteropServices;
 using Scripts.Runtime.Processes;
 
@@ -15,6 +18,8 @@ internal static class SandboxLauncher
 
     public static int Run()
     {
+        Libc.Close(SandboxProtocol.ChildImageFileDescriptor);
+
         if (!SandboxProtocol.TryReadRequest(SandboxProtocol.ChildRequestFileDescriptor, out var request, out var reason)
             || request is null)
         {
@@ -35,7 +40,8 @@ internal static class SandboxLauncher
                 return 126;
             }
 
-            if (!policy.TryVerifyPinnedProgram(request.ResolvedPath, out reason))
+            if (!string.Equals(request.ResolvedPath, ProcessFileProbe.RunningImagePath, StringComparison.Ordinal)
+                && !policy.TryVerifyPinnedProgram(request.ResolvedPath, out reason))
             {
                 WriteFailure(reason);
                 return 126;

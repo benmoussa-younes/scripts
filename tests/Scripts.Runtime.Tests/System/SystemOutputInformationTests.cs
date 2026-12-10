@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.IO.Pipes;
 using System.Text;
 using Scripts.Runtime.Output;
@@ -274,7 +277,6 @@ public sealed class SystemCoverageTests
         "process.exit_with_code",
         "process.exit_with_message",
         "process.pipeline_to_file_overwrite",
-        "process.run_script", "process.run_script_inherit",
         "http.new_request", "http.header", "http.request", "http.get", "http.post",
         "http.put", "http.patch", "http.delete", "http.head", "http.options",
         "time.unix_seconds", "time.monotonic_milliseconds", "time.sleep_milliseconds", "time.to_utc_iso8601", "time.to_local_iso8601", "time.parse_iso8601",

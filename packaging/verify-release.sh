@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # packaging/verify-release.sh — re-derive the release evidence from the artefacts on disk.
 #
 # Usage: verify-release.sh [--write] [--require-tag] [--directory DIR]

@@ -1,4 +1,7 @@
 #!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Checks that the release metadata names one version before the tag is cut.
 # Run from anywhere: scripts run tools/scripts/binaries/check-packaging.scs
 #

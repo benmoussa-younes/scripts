@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Text.RegularExpressions;
 using Scripts.Core;
 using Scripts.Syntax;
@@ -117,9 +120,7 @@ public sealed class ConformanceTests
     public void The_corpus_has_one_case_per_semantic_code()
     {
         var expected = CheckerCases.SemanticCodes();
-        // Active semantic codes: TYPE 76 (78 minus the reserved SCRIPTS-TYPE-0060/0061),
-        // LINT 10 (14 minus the retired SCRIPTS-LINT-0001/0002/0008/0009), MODULE 5, PROCESS 1.
-        Assert.Equal(76 + 10 + 5 + 1, expected.Count);
+        Assert.Equal(76 + 9 + 5 + 1, expected.Count);
         Assert.Equal(expected, CheckerCases.AllNames());
     }
 

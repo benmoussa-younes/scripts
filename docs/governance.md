@@ -31,7 +31,7 @@ Before a tag:
 
 - `tools/scripts/binaries/gate.scs all` prints `VERDICT: PASS`;
 - `tools/scripts/binaries/gate.scs bench` passes;
-- `tools/scripts/binaries/aot-tests.sh --all` passes;
+- `tools/scripts/binaries/aot-tests.scs --all` passes;
 - `SCRIPTS_HEAVY_TESTS=1` on the runtime tests passes;
 - `reuse lint` passes;
 - `scripts run tools/scripts/binaries/check-packaging.scs` passes and the SBOM

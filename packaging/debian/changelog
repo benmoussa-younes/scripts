@@ -1,3 +1,22 @@
+scripts (0.7.0) unstable; urgency=medium
+
+  * Process target kinds (ADR 0011): a resolved target is a binary, a .scs
+    script or an interpreter. A .scs script runs as a child of the running
+    interpreter and carries the parent policy under a profile; an interpreter
+    is refused. SCRIPTS-LINT-0004 is retired and a computed target is
+    classified at launch.
+  * Remove process.run_script and process.run_script_inherit; the .scs target
+    is a request. The running scripts binary is the house interpreter: its
+    check/format/describe/version/help modes are trusted self modes.
+  * Apply the policy before the entry and its imports are read; start the
+    running image through /proc/self/exe (and an inherited descriptor through
+    unshare), so a writable binary path cannot be replaced.
+  * Port the gate tools (aot-tests, aot-self-test, script-helpers, bench) to
+    .scs; the local licence check is .scs and the official reuse lint runs in
+    CI.
+
+ -- Younes BENMOUSSA <younes.benmoussa@pm.me>  Wed, 09 Dec 2026 12:00:00 +0000
+
 scripts (0.6.0) unstable; urgency=medium
 
   * Add the typed HTTP client and the network policy: DNS pinned at policy

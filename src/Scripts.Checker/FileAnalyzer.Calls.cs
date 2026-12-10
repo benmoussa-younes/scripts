@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Globalization;
 using Scripts.Core;
 using CoreCallArgument = Scripts.Core.CallArgument;
@@ -858,17 +861,11 @@ internal sealed partial class FileAnalyzer
         }
 
         var firstArgument = first.Expression;
-        if (LintRules.StaticProgramBaseName(firstArgument) is { } baseName)
+        if (LintRules.StaticProgramBaseName(firstArgument) is { } baseName
+            && LintRules.IsRefusedProgramBaseName(baseName))
         {
-            if (LintRules.IsRefusedProgramBaseName(baseName))
-            {
-                var display = firstArgument is StringLiteral literal ? literal.Value : baseName;
-                Report(ErrorCodes.Process0001, firstArgument.Span, ("program", display));
-            }
-        }
-        else
-        {
-            Report(ErrorCodes.Lint0004, firstArgument.Span, ("program", TextOf(firstArgument.Span)));
+            var display = firstArgument is StringLiteral literal ? literal.Value : baseName;
+            Report(ErrorCodes.Process0001, firstArgument.Span, ("program", display));
         }
     }
 }

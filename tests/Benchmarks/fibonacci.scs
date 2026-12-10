@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 function fib(n: integer) -> integer {
     if n < 2 {
         return n

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime.Tests.InterpreterRuns;
 
 /// <summary>Fatal runtime failures: code, position (start of the executing statement), exit code and message placeholders.</summary>

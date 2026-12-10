@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Text;
 
 namespace Scripts.Runtime.Platform;
@@ -9,6 +12,8 @@ namespace Scripts.Runtime.Platform;
 /// </summary>
 internal static class ProcessFileProbe
 {
+    internal const string RunningImagePath = "/proc/self/exe";
+
     public static bool TryReadShebang(string path, out string line)
     {
         line = string.Empty;

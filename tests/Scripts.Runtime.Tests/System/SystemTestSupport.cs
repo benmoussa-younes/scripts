@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Scripts.Runtime;
@@ -70,8 +73,12 @@ public sealed class SystemTestWorkspace : IDisposable
 /// <summary>Calls stdlib implementations through the registry, like the interpreter does.</summary>
 public static class SystemCalls
 {
-    public static RuntimeContext NewContext(out CapturedOutput captured, params string[] scriptArguments) =>
-        RuntimeContext.CreateForCapture(scriptArguments, out captured, listenForSignals: false);
+    public static RuntimeContext NewContext(out CapturedOutput captured, params string[] scriptArguments)
+    {
+        var context = RuntimeContext.CreateForCapture(scriptArguments, out captured, listenForSignals: false);
+        context.AllowInterpretersForTests = true;
+        return context;
+    }
 
     public static RuntimeContext NewContext(params string[] scriptArguments) => NewContext(out _, scriptArguments);
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Core;
 
 /// <summary>Syntactic constant analysis of top-level let initializers (DESIGN 4.4); needs no types.</summary>

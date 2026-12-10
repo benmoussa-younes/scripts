@@ -1,13 +1,14 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 
 namespace Scripts.Cli;
 
-/// <summary>Texts printed by <c>--version</c>, <c>--help</c>, <c>help</c> and <c>scripts</c> without arguments.</summary>
 public static class HelpText
 {
     public static string VersionLine => $"{LanguageReference.LanguageName} {LanguageReference.Version}";
 
-    /// <summary>Complete help, every line at most 100 columns, terminated by a newline.</summary>
     public static string Full { get; } = BuildFullText();
 
     private static string BuildFullText()
@@ -22,9 +23,10 @@ public static class HelpText
         lines.Add("  scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix]");
         lines.Add("  [--module] [--effects] <script.scs>|-");
         lines.Add("  scripts explain [--json-out] <script.scs>");
-        lines.Add("  scripts format [--check] <script.scs>");
+        lines.Add("  scripts format [--check] <script.scs>|-");
         lines.Add("  scripts describe --format json [--name NAME] [--compact]");
         lines.Add("  scripts --version");
+        lines.Add("  scripts version");
         lines.Add("  scripts --help");
         lines.Add("  scripts help");
         lines.Add(string.Empty);
@@ -36,18 +38,21 @@ public static class HelpText
         lines.Add("            valid, 251 otherwise.");
         lines.Add("  format    Rewrites the script to the canonical layout and checks the result: LF, final");
         lines.Add("            newline, no BOM/tab/trailing space, four spaces per open brace. 0 on success,");
-        lines.Add("            251 when the file cannot be tokenized. With --check it reports the violations");
-        lines.Add("            and rewrites nothing.");
+        lines.Add("            251 when the source cannot be tokenized or, with --check, the layout is not");
+        lines.Add("            canonical. With --check it reports the violations and rewrites nothing; a");
+        lines.Add("            final symbolic link is refused when rewriting.");
         lines.Add("  explain   Checks the script (same diagnostics as check), then describes it in");
         lines.Add("            English, one sentence per statement; flags destructive operations.");
         lines.Add("            --json-out writes the same steps as one JSON document.");
         lines.Add("  describe  Writes the complete language description as JSON to stdout: keywords,");
         lines.Add("            types, functions, error codes, exit codes, limits, grammar.");
         lines.Add("  help      Prints this help (like --help).");
+        lines.Add("  version   Prints the version (like --version).");
         lines.Add(string.Empty);
         lines.Add("OPTIONS");
         lines.Add("  --errors-json   (run, check) Diagnostics as JSON on one line: check writes them to");
         lines.Add("                  stdout, run to stderr (last line, only if there is a diagnostic).");
+        lines.Add("                  Both documents carry exit_code; check adds applied when --fix wrote.");
         lines.Add("                  --compact keeps code, severity, message, file, line, column and");
         lines.Add("                  suggestion only; the full document is the default.");
         lines.Add("  --json-out      (run, explain) No human output: a single JSON document on stdout.");
@@ -55,6 +60,10 @@ public static class HelpText
         lines.Add("                  stderr, result, errors, warnings.");
         lines.Add("                  explain: schema_version, command, script, steps (depth, kind,");
         lines.Add("                  text, destructive, dangerous, line, column), errors, warnings.");
+        lines.Add("                  The error paths keep the same shape with an empty steps array.");
+        lines.Add("                  termination is normal, exit_script, static_error, runtime_error");
+        lines.Add("                  or signal; usage (250) and unreadable (252) both report");
+        lines.Add("                  static_error.");
         lines.Add("  --no-warnings   (run, check) No warning block on stderr; errors still print, and");
         lines.Add("                  the JSON documents keep the warnings. With --deny-warnings, the");
         lines.Add("                  denied warning is still printed.");
@@ -64,15 +73,18 @@ public static class HelpText
         lines.Add("                  the warning were a static error; the warning rendering is unchanged.");
         lines.Add("  --fix           (check) Applies the safe fixes carried by the diagnostics to the script");
         lines.Add("                  file (never to the standard input), then checks it again. A final");
-        lines.Add("                  symbolic link is refused.");
+        lines.Add("                  symbolic link is refused. Under --errors-json the document reports");
+        lines.Add("                  applied, the number of edits written.");
         lines.Add("  --module        (check) Checks the entry as a module: its `public` declarations and");
         lines.Add("                  imports are allowed. Without the flag, a file that declares `public` is");
         lines.Add("                  refused by check, run and explain.");
         lines.Add("  --effects       (check) Writes the transitive capability manifest as JSON on stdout;");
-        lines.Add("                  the script is not run.");
+        lines.Add("                  the script is not run. The manifest carries warning_count and");
+        lines.Add("                  denied_warnings; human warnings print only when --deny-warnings fails.");
         lines.Add("  --profile FILE  (run) Reads a JSON capability policy and enforces it with Landlock,");
         lines.Add("                  seccomp, rlimits and an environment allowlist. It fails closed.");
-        lines.Add("  --              (run) End of options; useful if the script is named -x.scs.");
+        lines.Add("  --              (run) End of options; useful if the script is named -x.scs. check,");
+        lines.Add("                  explain, format and describe reject it.");
         lines.Add("  -               (run, check, format --check) Reads the script from the standard input,");
         lines.Add("                  up to the end of the stream: scripts run - < script.scs. `format`");
         lines.Add("                  without --check needs a file to rewrite.");
@@ -81,9 +93,11 @@ public static class HelpText
         lines.Add("                  `format` rewrites the file to the canonical layout.");
         lines.Add("  --name NAME     (describe) Keeps the entries of a namespace, a module, a receiver type");
         lines.Add("                  or a fully qualified name: --name process, --name list,");
-        lines.Add("                  --name filesystem.read_file.");
+        lines.Add("                  --name filesystem.read_file. It filters functions only; types,");
+        lines.Add("                  groups and error codes stay complete. No match exits 0 with an");
+        lines.Add("                  empty functions array.");
         lines.Add("  --compact       (describe) Emits only the requested functions with their signatures,");
-        lines.Add("                  summary, effects and risk flags; no examples, grammar or error table.");
+        lines.Add("                  description, effects and risk flags; no examples, grammar or error table.");
         lines.Add("                  (run, check) Shortens each diagnostic of --errors-json to code,");
         lines.Add("                  severity, message, file, line, column and suggestion.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
@@ -92,11 +106,13 @@ public static class HelpText
         lines.Add("The entry script must be a regular file (or a character device such as /dev/null); a");
         lines.Add("pipe or process substitution is passed as -.");
         lines.Add(string.Empty);
-        lines.Add("Options precede the script. Everything after the script path is an argument of the");
-        lines.Add("script, including words starting with - (read with process.arguments()). A scripts option");
-        lines.Add("written after the script and before a possible -- is rejected; to pass an option name to the");
-        lines.Add("script, write: scripts run script.scs -- --json-out (the -- is itself an argument). A shebang is");
-        lines.Add("\"#!/usr/bin/env -S scripts run\", or \"#!/usr/bin/scripts run\" for the packaged binary.");
+        lines.Add("Options precede the script. run passes everything after the script path to the script,");
+        lines.Add("including words starting with - (read with process.arguments()); a run option written");
+        lines.Add("after the script and before a possible -- is rejected. check and explain accept no");
+        lines.Add("argument after the script; format accepts --check before or after it. To pass an option");
+        lines.Add("name to a run script, write: scripts run script.scs -- --json-out (the -- is itself an");
+        lines.Add("argument). A shebang is \"#!/usr/bin/env -S scripts run\", or \"#!/usr/bin/scripts run\"");
+        lines.Add("for the packaged binary.");
         lines.Add(string.Empty);
         lines.Add("EXIT CODES");
         foreach (var exitCode in LanguageReference.ExitCodeTable)

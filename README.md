@@ -1,6 +1,6 @@
 # Scripts
 
-[![Release](https://img.shields.io/badge/release-0.6.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.6.0)
+[![Release](https://img.shields.io/badge/release-0.7.0-blue)](https://github.com/benmoussa-younes/scripts/releases/tag/v0.7.0)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/scripts/actions/workflows/ci.yml)
 
@@ -13,9 +13,10 @@ no build step for the script.
 
 - **Data is never re-parsed as code.** A program is launched only through an
   explicit request, `process.run(process.request(program, arguments))`, never a
-  shell string, so the injection class of shell scripts disappears. A launcher
-  basename is refused at check time; a helper runs as a `.scs` child with
-  `process.run_script`.
+  shell string, so the injection class of shell scripts disappears. A literal
+  launcher basename is refused at check time; a computed target is classified
+  at launch: a binary runs, a `.scs` script runs as a child of the running
+  interpreter, and an interpreter is refused.
 - **Static types, explicit failures.** `result<T, E>` and `?` propagate errors;
   `option<T>` and `or exit` handle absence; the checker rejects a discarded
   value and an unreachable branch, and warns on a binding that is never read
@@ -41,13 +42,14 @@ no build step for the script.
 
 ## Requirements
 
-Linux x86-64, glibc 2.34 or newer. The binary links against libc and libm;
+Linux x86-64-v3 (AVX2, Haswell 2013+), glibc 2.34 or newer. A pre-AVX2 CPU is
+refused at startup. The binary links against libc and libm;
 Argon2id and XChaCha20 use the system `libsodium.so.23` (Debian
 `libsodium23`); the .NET cryptography uses the system OpenSSL
 (`libcrypto.so.3`; Debian bookworm `libssl3`, trixie `libssl3t64`); no .NET
 runtime is needed at run time. Policy child launches also require `util-linux`
 (`unshare`) and unprivileged user namespaces; a host without them fails a
-policy launch closed. Building from source needs the .NET SDK 10.0.404 (see
+policy launch closed. Building from source needs the .NET SDK 10.0.405 (see
 `global.json`), clang and zlib1g-dev.
 
 ## Install
@@ -56,7 +58,7 @@ Download the assets from the
 [latest release](https://github.com/benmoussa-younes/scripts/releases/latest)
 and verify them with `sha256sum -c SHA256SUMS`. The checksum proves integrity,
 not origin. Releases carry no detached OpenPGP signature of it: 0.1.2 had one,
-0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0, 0.5.1 and 0.6.0 have none, and the release workflow
+0.2.0, 0.2.1, 0.2.2, 0.3.0, 0.3.3, 0.4.0, 0.5.0, 0.5.1, 0.6.0 and 0.7.0 have none, and the release workflow
 produces none.
 
 Origin rests on two facts. `v0.3.3` is the first release signed with the
@@ -84,15 +86,15 @@ gh attestation verify scripts_<version>_amd64.deb \
 ### Debian/Ubuntu package
 
 ```sh
-sudo apt install ./scripts_0.6.0_amd64.deb
+sudo apt install ./scripts_0.7.0_amd64.deb
 scripts --version
 ```
 
 ### Binary tarball
 
 ```sh
-tar -xzf scripts_0.6.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.6.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.7.0_linux-x64.tar.gz
+sudo install -m 755 scripts-0.7.0/scripts /usr/local/bin/scripts
 ```
 
 ### From source
@@ -154,16 +156,16 @@ io.write_standard_output_line(outcome.standard_output)
 
 | Command | What it does |
 |---|---|
-| `scripts run [--no-warnings] <file> [argument…]` | check, then run; `--no-warnings` hides the human warning block only |
-| `scripts check [--module] <file>` | static analysis without running; `--fix` applies the safe fixes; `--module` checks a module on its own |
-| `scripts explain <file>` | check, then explain each statement in English |
-| `scripts format [--check] <file>` | rewrite the canonical layout, or with `--check` report whether it is canonical |
-| `scripts describe --format json` | the machine-readable language reference |
-| `scripts --version`, `scripts --help` | version and usage |
+| `scripts run [--errors-json] [--json-out] [--no-warnings] [--brief] [--profile FILE] [--] <script.scs>\|- [argument…]` | check, then run; `--no-warnings` hides the human warning block only |
+| `scripts check [--errors-json] [--deny-warnings] [--no-warnings] [--brief] [--fix] [--module] [--effects] <script.scs>\|-` | static analysis without running; `--fix` applies the safe fixes; `--module` checks a module on its own |
+| `scripts explain [--json-out] <script.scs>` | check, then explain each statement in English |
+| `scripts format [--check] <script.scs>\|-` | rewrite the canonical layout, or with `--check` report whether it is canonical |
+| `scripts describe --format json [--name NAME] [--compact]` | the machine-readable language reference |
+| `scripts --version`, `scripts version`, `scripts --help`, `scripts help` | version and usage |
 
 ## Project status
 
-Scripts 0.6.0 is the current release. The language is usable; as a `0.y.z`
+Scripts 0.7.0 is the current release. The language is usable; as a `0.y.z`
 release its API may still change. The project is maintained by one author; no
 support contract, service level or warranty, express or implied, is provided
 beyond the licences.
@@ -193,7 +195,7 @@ tools/scripts/binaries/gate.scs all
 ```
 
 Tests run only as Native AOT executables, published by
-`tools/scripts/binaries/aot-tests.sh`; there is no `dotnet test` path. The
+`tools/scripts/binaries/aot-tests.scs`; there is no `dotnet test` path. The
 gate is `.scs` and runs the `csharp-app` mandatory checks: tree, secrets, build,
 format, analyzers, unit tests, integration tests, helpers, AOT publish and
 self-test, packaging, SBOM, Core pin, reuse, shellcheck, bench and self.
@@ -201,9 +203,10 @@ self-test, packaging, SBOM, Core pin, reuse, shellcheck, bench and self.
 `gate.scs <check>` runs one check. `all` and `self` skip `bench` unless
 `--bench`; `gate.scs bench` is the mandatory interpreter benchmark. It prints
 one `VERDICT` line and does not change tracked files. `reuse` 5.0.2 is
-needed for the licence step, and `shellcheck` for the shell step; the gate
-itself runs on a released `scripts` binary, so CI installs the pinned `v0.5.1`
-asset with its SHA-256.
+needed for the licence step, and `shellcheck` for the shell step. CI and the
+release workflow publish the checkout's app in a clean Debian container, drop
+to the runner user and run the gate with that app first on `PATH`; no
+released binary is bootstrapped.
 
 `reuse lint` scans the whole tree; the undecodable-name fixture used by the
 filesystem corpus is generated at test time.

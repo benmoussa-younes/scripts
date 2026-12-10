@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -281,11 +284,8 @@ internal static partial class NativeSandbox
                 }
             }
 
-            // The interpreter exemption: process.run_script starts the running scripts binary with the
-            // parent policy. Grant it execute so the parent's sandbox can spawn it; process.run of the
-            // interpreter is refused by ProcessLaunchGuard.
-            if (Environment.ProcessPath is { } runningBinary && PathExists(runningBinary)
-                && !TryAddExecuteRule(rulesetFileDescriptor, runningBinary, handled, out reason))
+            if (PathExists(ProcessFileProbe.RunningImagePath)
+                && !TryAddExecuteRule(rulesetFileDescriptor, ProcessFileProbe.RunningImagePath, handled, out reason))
             {
                 return false;
             }

@@ -41,16 +41,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install the pinned scripts interpreter
-        run: |
-          bootstrap="${RUNNER_TEMP}/scripts-bootstrap"
-          mkdir -p "${bootstrap}"
-          cd "${bootstrap}"
-          curl -fsSLO https://github.com/benmoussa-younes/scripts/releases/download/v0.5.1/scripts_0.5.1_linux-x64.tar.gz
-          echo "75ce266909ab294860944398d313da55672736217b8376fab35bbcc85c7f3d67  scripts_0.5.1_linux-x64.tar.gz" | sha256sum -c -
-          tar -xzf scripts_0.5.1_linux-x64.tar.gz
-          sudo install -m 0755 scripts-0.5.1/scripts /usr/local/bin/scripts
-
       - name: Core dependency
         run: |
           pin="$(cat CORE_VERSION)"
@@ -73,8 +63,32 @@ jobs:
           pipx install reuse==5.0.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Gate (csharp-app mandatory checks)
-        run: tools/scripts/binaries/gate.scs all
+      - name: Gate in a clean Debian container with the checkout app
+        run: |
+          set -o pipefail
+          mkdir -p "$HOME/.nuget/packages"
+          docker run --rm --privileged \
+            -v "$PWD:/work" \
+            -v "$HOME/.nuget/packages:/home/ci/.nuget/packages" \
+            -e CI_UID="$(id -u)" \
+            -e CI_GID="$(id -g)" \
+            -w /work \
+            debian:trixie bash -lc '
+              set -euo pipefail
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl git clang zlib1g-dev shellcheck libsodium23 libssl3t64 util-linux libicu76 gnupg procps python3
+              curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+              bash /tmp/dotnet-install.sh --version 10.0.405 --install-dir /usr/share/dotnet
+              ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+              install -d -o "$CI_UID" -g "$CI_GID" /home/ci /home/ci/.nuget
+              getent group "$CI_GID" >/dev/null || printf "ci:x:%s:\n" "$CI_GID" >> /etc/group
+              getent passwd "$CI_UID" >/dev/null || printf "ci:x:%s:%s:ci:/home/ci:/bin/bash\n" "$CI_UID" "$CI_GID" >> /etc/passwd
+              as_user() { setpriv --reuid="$CI_UID" --regid="$CI_GID" --clear-groups env HOME=/home/ci DOTNET_CLI_HOME=/home/ci NUGET_PACKAGES=/home/ci/.nuget/packages DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 "$@"; }
+              as_user git config --global --add safe.directory /work
+              as_user git config --global --add safe.directory /work/build-dependencies/core
+              as_user /usr/local/bin/dotnet publish src/Scripts.App/Scripts.App.csproj -c Release -r linux-x64 -m:1
+              as_user env PATH="/work/src/Scripts.App/bin/Release/net10.0/linux-x64/publish:/usr/local/bin:/usr/bin:/bin" tools/scripts/binaries/gate.scs all
+            ' 2>&1 | tee gate.log
 
       - name: Verify tag matches the version
         run: |

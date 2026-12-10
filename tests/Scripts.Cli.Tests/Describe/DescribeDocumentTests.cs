@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Text.Json;
 using Scripts.Core;
 using Scripts.Core.Reporting;
@@ -103,7 +106,7 @@ public sealed class DescribeDocumentTests
         static int Count(string name) =>
             JsonDocument.Parse(DescribeDocument.Render(name)).RootElement.GetProperty("functions").GetArrayLength();
 
-        Assert.Equal(18, Count("process"));
+        Assert.Equal(16, Count("process"));
         Assert.Equal(4, Count("cli"));
         Assert.Equal(43, Count("filesystem"));
         Assert.Equal(27, Count("list"));
@@ -239,8 +242,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var functions = document.RootElement.GetProperty("functions").EnumerateArray().ToList();
 
-        Assert.Equal(312, StdlibCatalog.All.Count);
-        Assert.Equal(312, functions.Count);
+        Assert.Equal(310, StdlibCatalog.All.Count);
+        Assert.Equal(310, functions.Count);
         Assert.Equal(
             StdlibCatalog.All.Select(entry => entry.QualifiedName),
             functions.Select(item => item.GetProperty("qualified_name").GetString()!));
@@ -299,9 +302,7 @@ public sealed class DescribeDocumentTests
             var item = functions[entryIndex];
             var semantics = item.GetProperty("semantics").GetString()!;
             Assert.False(string.IsNullOrWhiteSpace(semantics), entry.QualifiedName);
-            // `description` is the first sentence of `semantics` (DESIGN 10, contract).
             Assert.StartsWith(entry.Summary, semantics, StringComparison.Ordinal);
-            // Collapsed to one line: no line break, tab or double space survives.
             Assert.DoesNotContain('\n', semantics);
             Assert.DoesNotContain('\r', semantics);
             Assert.DoesNotContain('\t', semantics);
@@ -325,8 +326,6 @@ public sealed class DescribeDocumentTests
             Assert.Contains("`", semantics, StringComparison.Ordinal);
         }
 
-        // Measured on the binary: the micro-semantics of `format` (`{{`, `}}`, `invalid_format`) is
-        // beyond the index sentence.
         var format = byName["string.format_template"].GetProperty("semantics").GetString()!;
         Assert.Contains("`{{`", format, StringComparison.Ordinal);
         Assert.Contains("invalid_format", format, StringComparison.Ordinal);
@@ -336,18 +335,14 @@ public sealed class DescribeDocumentTests
     public void Function_kinds_receivers_and_error_types_are_derived_from_the_signatures()
     {
         using var document = Parse();
-        // `qualified_name` is unique across the catalogue (DESIGN §10), so the stable key is
-        // `(kind, qualified_name)`.
         var byName = document.RootElement.GetProperty("functions").EnumerateArray()
             .ToDictionary(item => item.GetProperty("kind").GetString() + ":" + item.GetProperty("qualified_name").GetString()!);
-        // The pair `(kind, qualified_name)` is unique: no collision in the construction above.
-        Assert.Equal(312, byName.Count);
+        Assert.Equal(310, byName.Count);
 
         Assert.Equal(JsonValueKind.Null, byName["module_function:filesystem.read_file"].GetProperty("receiver").ValueKind);
         Assert.Equal("module_function", byName["module_function:filesystem.read_file"].GetProperty("kind").GetString());
         Assert.Equal(["error"], Strings(byName["module_function:filesystem.read_file"].GetProperty("error_types")));
         Assert.Equal(["error"], Strings(byName["module_function:process.run"].GetProperty("error_types")));
-        // The four exec* globals are gone; process.request + process.run/run_inherit replace them.
         foreach (var removed in new[] { "exec", "exec_with_input", "exec_with_timeout", "exec_inherit" })
         {
             Assert.DoesNotContain("function:" + removed, byName.Keys);
@@ -355,13 +350,11 @@ public sealed class DescribeDocumentTests
         Assert.Contains("module_function:process.run", byName.Keys);
         Assert.Contains("module_function:process.run_inherit", byName.Keys);
         Assert.DoesNotContain("module_function:process.run_shell", byName.Keys);
-        // The global directory calls are gone: the names now belong to the filesystem namespace only.
         foreach (var removed in new[] { "function:list_directory", "function:walk_directory" })
         {
             Assert.DoesNotContain(removed, byName.Keys);
         }
 
-        // The former namespace names are gone too, replaced by the merged list/walk entries.
         foreach (var removed in new[]
         {
             "module_function:filesystem.list_directory_entries",
@@ -375,14 +368,12 @@ public sealed class DescribeDocumentTests
         Assert.Contains("module_function:filesystem.list_directory", byName.Keys);
         Assert.Contains("module_function:filesystem.walk_directory", byName.Keys);
         Assert.Empty(byName["module_function:io.write_standard_output_line"].GetProperty("error_types").EnumerateArray());
-        // `assert` is a global function returning unit: no error type, no effect.
         Assert.Equal("unit", byName["function:assert"].GetProperty("returns").GetString());
         Assert.Empty(byName["function:assert"].GetProperty("error_types").EnumerateArray());
         Assert.Equal(["none"], Strings(byName["function:assert"].GetProperty("effects")));
         Assert.Equal("module_function", byName["module_function:environment.get_variable"].GetProperty("kind").GetString());
         Assert.Equal(["error"], Strings(byName["module_function:environment.get_variable"].GetProperty("error_types")));
         Assert.Equal("module_function", byName["module_function:filesystem.sha256_file"].GetProperty("kind").GetString());
-        // The five `path.*` counterparts of the methods are gone: only the method forms remain.
         foreach (var removed in new[] { "path.base_name", "path.extension", "path.parent", "path.to_string", "path.is_absolute" })
         {
             Assert.DoesNotContain("module_function:" + removed, byName.Keys);
@@ -391,7 +382,6 @@ public sealed class DescribeDocumentTests
 
         Assert.Equal("path", byName["method:path.base_name"].GetProperty("receiver").GetString());
         Assert.Empty(byName["method:path.base_name"].GetProperty("parameters").EnumerateArray());
-        // `json.encode` replaces the three `to_json` delegations.
         foreach (var removed in new[] { "string.to_json", "list<T>.to_json", "map<K,V>.to_json" })
         {
             Assert.DoesNotContain("method:" + removed, byName.Keys);
@@ -423,8 +413,8 @@ public sealed class DescribeDocumentTests
         using var document = Parse();
         var errorCodes = document.RootElement.GetProperty("error_codes").EnumerateArray().ToList();
 
-        Assert.Equal(204, ErrorCatalog.All.Count);
-        Assert.Equal(204, errorCodes.Count);
+        Assert.Equal(205, ErrorCatalog.All.Count);
+        Assert.Equal(205, errorCodes.Count);
         for (var errorIndex = 0; errorIndex < errorCodes.Count; errorIndex++)
         {
             var expected = ErrorCatalog.All[errorIndex];
@@ -479,11 +469,6 @@ public sealed class DescribeDocumentTests
             limits.EnumerateObject().Select(property => property.Name));
     }
 
-    /// <summary>
-    ///, "Placeholders of a suggestion (DocGen)": the DocGen validator warns when a suggestion names a
-    /// placeholder the message does not show. Those 32 names are the documented contextual ones and must not grow
-    /// unnoticed (`docgen check` only warns and still exits 0), so the count is pinned here, with the exact rule.
-    /// </summary>
     [Fact]
     public void Suggestion_placeholders_absent_from_the_message_are_the_documented_thirty_three()
     {
@@ -497,7 +482,6 @@ public sealed class DescribeDocumentTests
                 .Distinct(StringComparer.Ordinal)
                 .Where(name => !messageNames.Contains(name))
                 .Select(name => error.Code + ":" + name)
-                // PARSE-0059 shows the literal string `"\{x\}"` in its suggestion: an example, not a placeholder.
                 .Where(entry => entry != ErrorCodes.Parse0059 + ":x"));
         }
 

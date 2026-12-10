@@ -8,8 +8,8 @@ match bad.require_success() {
     ok(result) => io.write_standard_output_line("succès {result.exit_code}")
     error(e) => io.write_standard_output_line("{e.kind} subject={e.subject} message={e.message}")
 }
-let shell = "/bin/sh"
-let noisy = process.run(process.request(shell, ["-c", "echo boom >&2; exit 3"]))?
+filesystem.write_file_overwrite("io.write_standard_error_line(\"boom\")\nprocess.exit_with_code(3)\n", "process_child_failure.scs".to_path())?
+let noisy = process.run(process.request("process_child_failure.scs", []))?
 match noisy.require_success() {
     ok(result) => io.write_standard_output_line("succès {result.exit_code}")
     error(e) => io.write_standard_output_line("{e.kind} subject={e.subject} message={e.message}")

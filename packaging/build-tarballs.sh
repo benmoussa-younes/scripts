@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # packaging/build-tarballs.sh — release tarballs of scripts: the binary and the sources.
 #
 # Produces, in this directory:

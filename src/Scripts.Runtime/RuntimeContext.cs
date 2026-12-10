@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 using Scripts.Runtime.Http;
 using Scripts.Runtime.Platform;
@@ -22,6 +25,10 @@ public sealed partial class RuntimeContext
 
     /// <summary>The capability policy of the run, or null when the script runs with ambient authority.</summary>
     public ScriptsPolicy? Policy { get; set; }
+
+    public int ScriptDepth { get; set; }
+
+    internal bool AllowInterpretersForTests { get; set; }
 
     public PolicyAudit? PolicyAudit { get; set; }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 
 namespace Scripts.Cli.Tests.CommandLine;
@@ -75,7 +78,7 @@ public sealed class CommandLineParserTests
 
         Assert.Equal("SCRIPTS-CLI-0002", diagnostic.Code);
         Assert.Equal($"unknown command: `{firstArgument}`", diagnostic.Message);
-        Assert.Equal("available commands: run, check, format, explain, describe, help", diagnostic.Suggestion);
+        Assert.Equal("available commands: run, check, format, explain, describe, version, help; `--version` and `--help` are the option forms", diagnostic.Suggestion);
     }
 
     [Fact]
@@ -332,8 +335,8 @@ public sealed class CommandLineParserTests
         var diagnostic = Rejected(commandLineArguments);
 
         Assert.Equal("SCRIPTS-CLI-0011", diagnostic.Code);
-        Assert.Equal("`--errors-json` and `--json-out` cannot be combined", diagnostic.Message);
-        Assert.Equal("keep one of the two flags", diagnostic.Suggestion);
+        Assert.Equal("`--errors-json` cannot be combined with another machine-readable output (`--json-out` or `--effects`)", diagnostic.Message);
+        Assert.Equal("keep one machine-readable output (`--errors-json`, `--json-out` or `--effects`)", diagnostic.Suggestion);
     }
 
     [Fact]
@@ -373,7 +376,6 @@ public sealed class CommandLineParserTests
     [Fact]
     public void A_dash_after_the_options_double_dash_is_the_standard_input_and_the_rest_are_arguments()
     {
-        // `--` ends the options for run, so a `-` there is the standard input too, never the file named `-`.
         var command = Assert.IsType<RunCommand>(Accepted("run", "--", "-", "-x.scs"));
 
         Assert.True(command.StandardInput);
@@ -467,7 +469,7 @@ public sealed class CommandLineParserTests
         Assert.False(Assert.IsType<RunCommand>(Accepted("run", "s.scs")).Compact);
         Assert.Equal("SCRIPTS-CLI-0017", Rejected("check", "--compact", "s.scs").Code);
         Assert.Equal("SCRIPTS-CLI-0017", Rejected("run", "--compact", "s.scs").Code);
-        Assert.Equal("SCRIPTS-CLI-0017", Rejected("check", "--effects", "--compact", "s.scs").Code);
+        Assert.Equal("SCRIPTS-CLI-0019", Rejected("check", "--effects", "--compact", "s.scs").Code);
     }
 
     [Fact]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 using System.Text;
 
@@ -151,6 +154,20 @@ public static class ScriptsProcess
         startInfo.WorkingDirectory = workingDirectory;
         using var process = Process.Start(startInfo)!;
         return Complete(process, standardInput);
+    }
+
+    public static ScriptsProcessResult RunInDirectoryWithEnvironment(
+        string workingDirectory, IReadOnlyDictionary<string, string> environment, params string[] arguments)
+    {
+        var startInfo = CreateStartInfo(arguments);
+        startInfo.WorkingDirectory = workingDirectory;
+        foreach (var (name, value) in environment)
+        {
+            startInfo.Environment[name] = value;
+        }
+
+        using var process = Process.Start(startInfo)!;
+        return Complete(process, standardInput: null);
     }
 
     private static ProcessStartInfo CreateStartInfo(IReadOnlyList<string> arguments)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 
 namespace Scripts.EndToEnd.Tests;
@@ -219,15 +222,23 @@ public sealed class ParallelEndToEndTests
         try
         {
             var marker = $"scripts-parallel-{Guid.NewGuid():N}";
+            var sleeper = ScriptsProcess.WriteScript(
+                directory,
+                "sleeper.scs",
+                """
+                let marker = process.arguments()[0]
+                time.sleep_milliseconds(30000)?
+                io.write_standard_output_line(marker)
+                """);
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "signal.scs",
                 $$"""
                 let mutable sleepers: list<run_request> = []
                 let mutable index = 0
-                let shell = "sh"
+                let sleeper = "{{sleeper}}"
                 while index < 6 {
-                    sleepers.append(process.request(shell, ["-c", "sleep 30 # {{marker}}"]))
+                    sleepers.append(process.request(sleeper, ["{{marker}}"]))
                     index += 1
                 }
                 match parallel.run_all(sleepers, 6) {

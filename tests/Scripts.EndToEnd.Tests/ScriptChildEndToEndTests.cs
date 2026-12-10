@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
@@ -6,10 +9,10 @@ using static Scripts.EndToEnd.Tests.HttpTestFiles;
 
 namespace Scripts.EndToEnd.Tests;
 
-public sealed class RunScriptEndToEndTests
+public sealed class ScriptChildEndToEndTests
 {
     [Fact]
-    public void Run_script_captures_output_arguments_stdin_and_the_audit_digest()
+    public void A_script_captures_output_arguments_stdin_and_the_audit_digest()
     {
         var workspace = CreateWorkspace();
         try
@@ -26,7 +29,7 @@ public sealed class RunScriptEndToEndTests
                 """);
             var script = Write(workspace, "parent.scs", """
                 let request = process.request("child.scs", ["alpha", "--profile", "/etc/passwd"]).with_standard_input("input-text")
-                match process.run_script(request) {
+                match process.run(request) {
                     ok(result) => {
                         io.write_standard_output_line("{result.exit_code}")
                         io.write_standard_output_line(result.standard_output.trim_whitespace())
@@ -37,7 +40,7 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("0\nchild:alpha|--profile|/etc/passwd\nstdin:input-text\nerr:alpha\nchild.scs\n", result.StandardOutput);
@@ -53,7 +56,7 @@ public sealed class RunScriptEndToEndTests
             {
                 using var document = JsonDocument.Parse(line);
             }
-            Assert.Contains("run_script", auditText, StringComparison.Ordinal);
+            Assert.Contains("script", auditText, StringComparison.Ordinal);
             Assert.Contains(child, auditText, StringComparison.Ordinal);
         }
         finally
@@ -63,23 +66,23 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_requires_a_profile()
+    public void A_script_runs_without_a_profile()
     {
         var workspace = CreateWorkspace();
         try
         {
             Write(workspace, "child.scs", """io.write_standard_output_line("child-ran")""");
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
-                    ok(_) => io.write_standard_output_line("unexpected")
+                match process.run(process.request("child.scs", [])) {
+                    ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal("invalid_argument\n", result.StandardOutput);
+            Assert.Equal("child-ran\n", result.StandardOutput);
         }
         finally
         {
@@ -88,28 +91,28 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_refuses_a_missing_or_non_scs_child()
+    public void A_script_refuses_a_missing_or_non_scs_child()
     {
         var workspace = CreateWorkspace();
         try
         {
             var policy = WriteRunPolicy(workspace);
-            Write(workspace, "tool.txt", "not a script\n");
+            Write(workspace, "tool.txt", "#!/usr/bin/env bash\necho not-a-script\n");
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("missing.scs", [])) {
+                match process.run(process.request("missing.scs", [])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line("missing:{failure.kind}")
                 }
-                match process.run_script(process.request("tool.txt", [])) {
+                match process.run(process.request("./tool.txt", [])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line("extension:{failure.kind}")
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.Equal("missing:not_found\nextension:invalid_argument\n", result.StandardOutput);
+            Assert.Equal("missing:not_found\nextension:script_launcher_refused\n", result.StandardOutput);
         }
         finally
         {
@@ -118,7 +121,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_refuses_a_child_outside_the_read_roots()
+    public void A_script_refuses_a_child_outside_the_read_roots()
     {
         var workspace = CreateWorkspace();
         var outside = Directory.CreateTempSubdirectory("scripts-run-script-outside-");
@@ -128,13 +131,13 @@ public sealed class RunScriptEndToEndTests
             var childPath = Path.Combine(outside.FullName, "child.scs");
             var policy = WriteRunPolicy(workspace);
             var script = Write(workspace, "parent.scs", $$"""
-                match process.run_script(process.request("{{childPath}}", [])) {
+                match process.run(process.request("{{childPath}}", [])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("permission_denied\n", result.StandardOutput);
@@ -147,7 +150,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_child_uses_the_parent_allowlist()
+    public void A_script_child_uses_the_parent_allowlist()
     {
         var workspace = CreateWorkspace();
         try
@@ -161,13 +164,13 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("ran:child-allowlist\n", result.StandardOutput);
@@ -179,7 +182,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_child_cannot_escape_the_parent_allowlist()
+    public void A_script_child_cannot_escape_the_parent_allowlist()
     {
         var workspace = CreateWorkspace();
         try
@@ -194,13 +197,13 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("permission_denied\n", result.StandardOutput);
@@ -228,7 +231,7 @@ public sealed class RunScriptEndToEndTests
                 """);
             var script = Write(workspace, "parent.scs", """
                 time.sleep_milliseconds(1000)?
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
@@ -239,6 +242,7 @@ public sealed class RunScriptEndToEndTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
+                WorkingDirectory = workspace,
             };
             startInfo.ArgumentList.Add("run");
             startInfo.ArgumentList.Add("--no-warnings");
@@ -277,7 +281,7 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("too_large\n", result.StandardOutput);
@@ -304,7 +308,7 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("too_large\n", result.StandardOutput);
@@ -335,7 +339,7 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("too_large\n", result.StandardOutput);
@@ -365,7 +369,7 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("too_large\n", result.StandardOutput);
@@ -377,7 +381,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void A_run_script_child_over_the_output_limit_is_too_large()
+    public void A_script_child_over_the_output_limit_is_too_large()
     {
         var workspace = CreateWorkspace();
         try
@@ -387,13 +391,13 @@ public sealed class RunScriptEndToEndTests
                 io.write_standard_output_line("x".repeat(1000000)?)
                 """);
             var script = Write(workspace, "parent-big.scs", """
-                match process.run_script(process.request("child-big.scs", [])) {
+                match process.run(process.request("child-big.scs", [])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("too_large\n", result.StandardOutput);
@@ -405,7 +409,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void A_run_script_chain_reaches_the_depth_limit()
+    public void A_script_chain_reaches_the_depth_limit()
     {
         var workspace = CreateWorkspace();
         try
@@ -413,19 +417,19 @@ public sealed class RunScriptEndToEndTests
             var audit = Path.Combine(workspace, "audit.jsonl");
             var policy = WriteRunPolicy(workspace, audit: audit);
             var script = Write(workspace, "recursive.scs", """
-                match process.run_script(process.request("recursive.scs", [])) {
+                match process.run(process.request("recursive.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("invalid_argument", result.StandardOutput, StringComparison.Ordinal);
             var runScriptAllows = File.ReadAllLines(audit)
                 .Count(line => line.Contains("\"decision\":\"allow\"", StringComparison.Ordinal)
-                    && line.Contains("\"target\":\"run_script ", StringComparison.Ordinal));
+                    && line.Contains("\"target\":\"script ", StringComparison.Ordinal));
             Assert.Equal(8, runScriptAllows);
         }
         finally
@@ -436,7 +440,7 @@ public sealed class RunScriptEndToEndTests
 
 
     [Fact]
-    public void Run_script_child_inherits_the_network_policy()
+    public void A_script_child_inherits_the_network_policy()
     {
         var workspace = CreateWorkspace();
         var certificate = LocalCertificateAuthority.CreateServerCertificate(workspace, out var authorityPath);
@@ -454,13 +458,14 @@ public sealed class RunScriptEndToEndTests
                 }
                 """);
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.RunWithEnvironment(
+            var result = ScriptsProcess.RunInDirectoryWithEnvironment(
+                workspace,
                 new Dictionary<string, string> { ["SSL_CERT_FILE"] = authorityPath },
                 "run",
                 "--no-warnings",
@@ -480,7 +485,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_inherit_shares_the_streams()
+    public void A_script_inherit_shares_the_streams()
     {
         var workspace = CreateWorkspace();
         try
@@ -488,13 +493,13 @@ public sealed class RunScriptEndToEndTests
             var policy = WriteRunPolicy(workspace);
             Write(workspace, "child.scs", """io.write_standard_output_line("inherit-child")""");
             var script = Write(workspace, "parent.scs", """
-                match process.run_script_inherit(process.request("child.scs", [])) {
+                match process.run_inherit(process.request("child.scs", [])) {
                     ok(exitCode) => io.write_standard_output_line("exit:{exitCode}")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("inherit-child", result.StandardOutput, StringComparison.Ordinal);
@@ -507,7 +512,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_child_exit_code_is_data()
+    public void A_script_child_exit_code_is_data()
     {
         var workspace = CreateWorkspace();
         try
@@ -515,13 +520,13 @@ public sealed class RunScriptEndToEndTests
             var policy = WriteRunPolicy(workspace);
             Write(workspace, "child.scs", "process.exit_with_code(7)");
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line("{result.exit_code}")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("7\n", result.StandardOutput);
@@ -533,7 +538,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_nested_child_keeps_the_audit_outside_the_write_roots()
+    public void A_script_nested_child_keeps_the_audit_outside_the_write_roots()
     {
         var workspace = CreateWorkspace();
         var auditDirectory = Directory.CreateTempSubdirectory("scripts-run-script-audit-");
@@ -543,19 +548,19 @@ public sealed class RunScriptEndToEndTests
             var policy = WriteRunPolicy(workspace, audit: audit);
             Write(workspace, "grandchild.scs", """io.write_standard_output_line("grandchild-ran")""");
             Write(workspace, "child.scs", """
-                match process.run_script(process.request("grandchild.scs", [])) {
+                match process.run(process.request("grandchild.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
             var script = Write(workspace, "parent.scs", """
-                match process.run_script(process.request("child.scs", [])) {
+                match process.run(process.request("child.scs", [])) {
                     ok(result) => io.write_standard_output_line(result.standard_output.trim_whitespace())
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("grandchild-ran\n", result.StandardOutput);
@@ -574,7 +579,7 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Run_script_refuses_a_nul_argument()
+    public void A_script_refuses_a_nul_argument()
     {
         var workspace = CreateWorkspace();
         try
@@ -583,13 +588,13 @@ public sealed class RunScriptEndToEndTests
             Write(workspace, "child.scs", """io.write_standard_output_line("child-ran")""");
             var script = Write(workspace, "parent.scs", """
                 let request = process.request("child.scs", ["a\0b"])
-                match process.run_script(request) {
+                match process.run(request) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("invalid_argument\n", result.StandardOutput);
@@ -610,7 +615,7 @@ public sealed class RunScriptEndToEndTests
             var policy = WriteRunPolicy(workspace);
             var script = Write(workspace, "parent.scs", """io.write_standard_output_line("should-not-run")""");
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, "--audit-fd", "999", script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, "--audit-fd", "999", script);
 
             Assert.Equal(253, result.ExitCode);
             Assert.Contains("SCRIPTS-RUNTIME-0023", result.StandardError, StringComparison.Ordinal);
@@ -624,24 +629,118 @@ public sealed class RunScriptEndToEndTests
     }
 
     [Fact]
-    public void Process_run_refuses_the_interpreter_that_run_script_uses()
+    public void Process_run_refuses_a_computed_interpreter()
     {
         var workspace = CreateWorkspace();
         try
         {
             var policy = WriteRunPolicy(workspace);
-            var script = Write(workspace, "parent.scs", $$"""
-                let interpreter = "{{ScriptsProcess.Binary}}"
+            var script = Write(workspace, "parent.scs", """
+                let interpreter = "bash"
                 match process.run(process.request(interpreter, [])) {
                     ok(_) => io.write_standard_output_line("unexpected")
                     error(failure) => io.write_standard_output_line(failure.kind)
                 }
                 """);
 
-            var result = ScriptsProcess.Run("run", "--no-warnings", "--profile", policy, script);
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
 
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("launcher_refused\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_running_scripts_run_route_runs_a_script_child()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            Write(workspace, "child.scs", """
+                let arguments = process.arguments()
+                io.write_standard_output_line("child:{arguments.join("|")}")
+                """);
+            var script = Write(workspace, "parent.scs", """
+                let program = filesystem.read_link("/proc/self/exe".to_path())?.to_string()
+                let child = (process.script_path().parent() / "child.scs").to_string()
+                match process.run(process.request(program, ["run", child, "alpha", "-data"])) {
+                    ok(result) => io.write_standard_output_line("{result.exit_code} {result.standard_output.trim_whitespace()}")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("0 child:alpha|-data\n", result.StandardOutput);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_running_scripts_run_route_refuses_standard_input_as_a_script()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var script = Write(workspace, "parent.scs", """
+                let program = filesystem.read_link("/proc/self/exe".to_path())?.to_string()
+                match process.run(process.request(program, ["run", "--", "-"])) {
+                    ok(_) => io.write_standard_output_line("unexpected")
+                    error(failure) => io.write_standard_output_line(failure.kind)
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "io.write_standard_output_line(\"stdin-ran\")\n", "run", "--no-warnings", script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("invalid_argument\n", result.StandardOutput);
+            Assert.DoesNotContain("stdin-ran", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public void The_running_scripts_compiler_modes_run_under_a_policy()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var policy = WriteRunPolicy(workspace);
+            Write(workspace, "target.scs", "io.write_standard_output_line(\"target-ran\")\n");
+            var script = Write(workspace, "parent.scs", $$"""
+                let program = "{{ScriptsProcess.Binary}}"
+                let target = (process.script_path().parent() / "target.scs").to_string()
+                match process.run(process.request(program, ["check", "--deny-warnings", target])) {
+                    ok(result) => io.write_standard_output_line("check {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("check error {failure.kind}")
+                }
+                match process.run(process.request(program, ["format", "--check", target])) {
+                    ok(result) => io.write_standard_output_line("format {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("format error {failure.kind}")
+                }
+                match process.run(process.request(program, ["check", "--deny-warnings", "/etc/hostname"])) {
+                    ok(result) => io.write_standard_output_line("outside {result.exit_code}")
+                    error(failure) => io.write_standard_output_line("outside error {failure.kind}")
+                }
+                """);
+
+            var result = ScriptsProcess.RunInDirectoryWithStandardInput(workspace, "", "run", "--no-warnings", "--profile", policy, script);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("check 0", result.StandardOutput);
+            Assert.Contains("format 0", result.StandardOutput);
+            Assert.Contains("outside 252", result.StandardOutput);
         }
         finally
         {

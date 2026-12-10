@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime;
 
 /// <summary>Ordering (ordinal UTF-16) and structural equality of values, shared by the operators, sorted and contains.</summary>

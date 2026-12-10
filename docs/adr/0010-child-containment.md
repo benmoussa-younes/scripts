@@ -1,9 +1,10 @@
 # ADR 0010 — per-child containment for policy processes
 
 Status: **accepted** (2026-12-08, owner validated the F17 goal; the broker
-thread and the `util-linux` launcher are the implementation)
+thread and the `util-linux` launcher are the implementation). Amended by ADR
+0011: `process.run_script` is removed; a `.scs` child is the script target.
 Scope: `process.run`, `process.run_inherit`, `process.spawn`, pipelines,
-`process.run_script`, the policy sandbox.
+the policy sandbox.
 
 ## Context
 

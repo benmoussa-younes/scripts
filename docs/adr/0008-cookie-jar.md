@@ -2,7 +2,8 @@
 
 Status: **accepted** (2026-12-07, owner decision: off by default; exact
 scheme/host/port; bounded memory-only jar; default path aligned to RFC 6265 on
-2026-12-08)
+2026-12-08). Amended by ADR 0011: `process.run_script` is removed; a `.scs`
+child is the script target.
 Scope: `network.cookies`, the `CookieJar`, the `Cookie` request header and the
 HTTP audit redaction.
 

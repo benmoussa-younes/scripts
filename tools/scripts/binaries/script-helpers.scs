@@ -1,0 +1,28 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let repository = process.script_path().parent().parent().parent().parent()
+let mutable failures = 0
+
+for helper in ["tools/scripts/binaries/test-scripts.scs", "tools/scripts/binaries/test-release.scs"] {
+    let target = (repository / helper).to_string()
+    let request = process.request(target, []).with_working_directory(repository).with_timeout(600000)
+    match process.run_inherit(request) {
+        ok(exit_code) => {
+            if exit_code != 0 {
+                io.write_standard_error_line("script-helpers: {helper} exited {exit_code}")
+                failures = failures + 1
+            }
+        }
+        error(failure) => {
+            io.write_standard_error_line("script-helpers: cannot run {helper}: {failure.message}")
+            failures = failures + 1
+        }
+    }
+}
+
+if failures > 0 {
+    process.exit_with_code(1)
+}
+io.write_standard_output_line("script-helpers: PASS")

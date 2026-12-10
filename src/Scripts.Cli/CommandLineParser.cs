@@ -1,11 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 
 namespace Scripts.Cli;
 
-/// <summary>
-/// Command-line parser of DESIGN 9. Reports the first violation in reading order; absences
-/// (missing script, missing <c>--format json</c>) are reported after all arguments were read.
-/// </summary>
 public static class CommandLineParser
 {
     private const string ErrorsJsonOption = "--errors-json";
@@ -19,6 +18,8 @@ public static class CommandLineParser
     private const string ProfileOption = "--profile";
     private const string PolicyDescriptorOption = "--policy-fd";
     private const string AuditDescriptorOption = "--audit-fd";
+    private const string ScriptChildOption = "--script-child";
+    private const string RunScriptDepthOption = "--run-script-depth";
     private const string EffectsOption = "--effects";
     private const string FormatOption = "--format";
     private const string CheckOption = "--check";
@@ -27,7 +28,7 @@ public static class CommandLineParser
     private const string StandardInputPath = "-";
     private const string MissingValueText = "<missing>";
 
-    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption, PolicyDescriptorOption, AuditDescriptorOption];
+    private static readonly string[] RunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption, PolicyDescriptorOption, AuditDescriptorOption, ScriptChildOption, RunScriptDepthOption];
     private static readonly string[] DocumentedRunOptions = [ErrorsJsonOption, JsonOutOption, NoWarningsOption, BriefOption, ProfileOption, CompactOption];
     private static readonly string[] CheckOptions = [ErrorsJsonOption, DenyWarningsOption, NoWarningsOption, BriefOption, FixOption, ModuleOption, EffectsOption, CompactOption];
     private static readonly string[] ExplainOptions = [JsonOutOption];
@@ -47,6 +48,7 @@ public static class CommandLineParser
             "explain" => ParseScriptCommand(commandLineArguments, "explain", ExplainOptions),
             "describe" => ParseDescribe(commandLineArguments),
             "format" => ParseFormat(commandLineArguments),
+            "version" => ParseStandalone(commandLineArguments, new VersionCommand()),
             "--version" => ParseStandalone(commandLineArguments, new VersionCommand()),
             "--help" or "help" => ParseStandalone(commandLineArguments, new HelpCommand()),
             _ => Reject(ErrorCodes.Cli0002, ("command", commandName)),
@@ -63,6 +65,8 @@ public static class CommandLineParser
         string? policyPath = null;
         int? policyFileDescriptor = null;
         int? auditFileDescriptor = null;
+        var scriptChild = false;
+        var scriptDepth = 0;
         var nextPosition = 1;
         while (nextPosition < commandLineArguments.Count && scriptPath is null)
         {
@@ -81,7 +85,6 @@ public static class CommandLineParser
             }
             else if (token == StandardInputPath && AcceptsStandardInput(commandName))
             {
-                // DESIGN §9: `-` is the standard input for run and check only (explain keeps SCRIPTS-CLI-0003).
                 scriptPath = token;
             }
             else if (token == ProfileOption && acceptedOptions.Contains(ProfileOption))
@@ -133,6 +136,32 @@ public static class CommandLineParser
                 auditFileDescriptor = descriptor;
                 nextPosition++;
             }
+            else if (token == RunScriptDepthOption && acceptedOptions.Contains(RunScriptDepthOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                if (nextPosition == commandLineArguments.Count
+                    || !int.TryParse(commandLineArguments[nextPosition], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var depth)
+                    || depth < 0)
+                {
+                    return Reject(ErrorCodes.Cli0013, ("option", token));
+                }
+
+                scriptDepth = depth;
+                nextPosition++;
+            }
+            else if (token == ScriptChildOption && acceptedOptions.Contains(ScriptChildOption))
+            {
+                if (!seenOptions.Add(token))
+                {
+                    return Reject(ErrorCodes.Cli0008, ("option", token));
+                }
+
+                scriptChild = true;
+            }
             else if (token.StartsWith('-'))
             {
                 if (!acceptedOptions.Contains(token))
@@ -161,6 +190,11 @@ public static class CommandLineParser
             return Reject(ErrorCodes.Cli0011);
         }
 
+        if (seenOptions.Contains(EffectsOption) && seenOptions.Contains(CompactOption))
+        {
+            return Reject(ErrorCodes.Cli0019);
+        }
+
         if (seenOptions.Contains(CompactOption) && !seenOptions.Contains(ErrorsJsonOption))
         {
             return Reject(ErrorCodes.Cli0017);
@@ -186,7 +220,7 @@ public static class CommandLineParser
 
         if (commandName == "run")
         {
-            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, policyFileDescriptor, auditFileDescriptor, trailingArguments);
+            return ParseRunTrailingArguments(seenOptions, scriptPath, standardInput, policyPath, policyFileDescriptor, auditFileDescriptor, scriptChild, scriptDepth, trailingArguments);
         }
 
         if (trailingArguments.Count > 0)
@@ -210,10 +244,8 @@ public static class CommandLineParser
             : Accept(new ExplainCommand(scriptPath, seenOptions.Contains(JsonOutOption)));
     }
 
-    /// <summary>DESIGN §9: only <c>run</c> and <c>check</c> read the script from the standard input.</summary>
     private static bool AcceptsStandardInput(string commandName) => commandName is "run" or "check";
 
-    // Script arguments are verbatim, except that a scripts option written before any `--` is a misplaced option, not a script argument.
     private static CommandLineParseResult ParseRunTrailingArguments(
         HashSet<string> seenOptions,
         string scriptPath,
@@ -221,11 +253,11 @@ public static class CommandLineParser
         string? policyPath,
         int? policyFileDescriptor,
         int? auditFileDescriptor,
+        bool scriptChild,
+        int scriptDepth,
         List<string> trailingArguments)
     {
-        // An inherited-policy child has no options after the script: its arguments are script
-        // arguments verbatim, including a literal --profile, which cannot change the inherited policy.
-        if (policyFileDescriptor is null && auditFileDescriptor is null)
+        if (policyFileDescriptor is null && auditFileDescriptor is null && !scriptChild)
         {
             foreach (var trailingArgument in trailingArguments)
             {
@@ -252,13 +284,11 @@ public static class CommandLineParser
             seenOptions.Contains(BriefOption),
             seenOptions.Contains(CompactOption),
             policyFileDescriptor,
-            auditFileDescriptor));
+            auditFileDescriptor,
+            scriptChild,
+            scriptDepth));
     }
 
-    /// <summary>
-    /// <c>scripts format --check script|-</c> (P9c): the layout check takes one script or the standard input and the
-    /// mandatory <c>--check</c>; it never rewrites the file.
-    /// </summary>
     private static CommandLineParseResult ParseFormat(IReadOnlyList<string> commandLineArguments)
     {
         var checkSeen = false;
@@ -278,6 +308,10 @@ public static class CommandLineParser
             else if (token == StandardInputPath && scriptPath is null)
             {
                 scriptPath = token;
+            }
+            else if (token == EndOfOptions)
+            {
+                return Reject(ErrorCodes.Cli0007, ("argument", token));
             }
             else if (token.StartsWith('-'))
             {
@@ -306,9 +340,6 @@ public static class CommandLineParser
         return Accept(new FormatCommand(scriptPath, scriptPath == StandardInputPath, checkSeen));
     }
 
-    /// <summary>
-    /// <c>scripts describe --format json [--name NAME]</c>: a machine document, one format, at most one name.
-    /// </summary>
     private static CommandLineParseResult ParseDescribe(IReadOnlyList<string> commandLineArguments)
     {
         var formatSeen = false;
@@ -352,8 +383,6 @@ public static class CommandLineParser
                 }
 
                 nameSeen = true;
-                // A value option without a value is a usage error, not "the whole catalogue" (audit M5);
-                // an option-like token is not swallowed as a query either.
                 if (position == commandLineArguments.Count
                     || commandLineArguments[position].StartsWith('-'))
                 {

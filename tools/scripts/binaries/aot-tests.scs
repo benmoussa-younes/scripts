@@ -1,0 +1,134 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let repository = process.script_path().parent().parent().parent().parent()
+let app_binary = repository / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
+let path_value = match environment.get_variable("PATH") {
+    ok(value) => value
+    error(_) => "/usr/local/bin:/usr/bin:/bin"
+}
+let suite_path = "{app_binary.parent().to_string()}:{path_value}"
+let arguments = process.arguments()
+
+let mutable fast = false
+for argument in arguments {
+    if argument == "--fast" {
+        fast = true
+    } else if argument != "--all" {
+        io.write_standard_error_line("usage: aot-tests.scs [--all|--fast]")
+        process.exit_with_code(2)
+    }
+}
+
+function fail(message: string) -> unit {
+    io.write_standard_error_line("aot-tests: {message}")
+    process.exit_with_code(1)
+}
+
+function publish(repository: path, project: string) -> boolean {
+    io.write_standard_output_line("== {project}: dotnet publish (Native AOT)")
+    let request = process.request("dotnet", ["publish", project, "-c", "Release", "-r", "linux-x64", "-m:1"])
+        .with_working_directory(repository)
+    match process.run_inherit(request) {
+        ok(exit_code) => {
+            return exit_code == 0
+        }
+        error(failure) => {
+            io.write_standard_error_line("aot-tests: cannot run dotnet publish: {failure.message}")
+            return false
+        }
+    }
+}
+
+let fast_projects = ["Scripts.Syntax.Tests", "Scripts.Checker.Tests", "Scripts.Cli.Tests"]
+let all_projects = [
+    "Scripts.Syntax.Tests",
+    "Scripts.Checker.Tests",
+    "Scripts.Cli.Tests",
+    "Scripts.EndToEnd.Tests",
+    "Scripts.Runtime.Tests",
+    "Scripts.Corpus.Tests",
+]
+let mutable projects = all_projects
+if fast {
+    projects = fast_projects
+}
+
+if not fast {
+    if not filesystem.path_exists(app_binary) {
+        io.write_standard_output_line("== AOT app: dotnet publish src/Scripts.App")
+        let request = process.request("dotnet", ["publish", "src/Scripts.App/Scripts.App.csproj", "-c", "Release", "-r", "linux-x64", "-m:1"])
+            .with_working_directory(repository)
+        match process.run_inherit(request) {
+            ok(exit_code) => {
+                if exit_code != 0 {
+                    fail("the AOT app publish failed")
+                }
+            }
+            error(failure) => fail("cannot run dotnet publish: {failure.message}")
+        }
+    }
+}
+
+for project in projects {
+    let project_file = "tests/{project}/{project}.csproj"
+    if not publish(repository, project_file) {
+        fail("{project}: publish failed")
+    }
+
+    let executable = repository / "tests" / project / "bin/Release/net10.0/linux-x64/publish" / project
+    if not filesystem.path_exists(executable) {
+        fail("AOT test executable not found: {executable}")
+    }
+
+    io.write_standard_output_line("== {project}: run")
+    let request = process.request(executable.to_string(), [])
+        .with_working_directory(repository)
+        .with_environment({
+            "SCRIPTS_E2E_BINARY": app_binary.to_string(),
+            "SCRIPTS_CORPUS_BINARY": app_binary.to_string(),
+            "PATH": suite_path,
+        })
+    match process.run(request) {
+        ok(completed) => {
+            if completed.standard_output != "" {
+                io.write_standard_output(completed.standard_output)
+            }
+            if completed.standard_error != "" {
+                io.write_standard_error(completed.standard_error)
+            }
+            if completed.exit_code != 0 {
+                io.write_standard_error(completed.standard_output)
+                let summary = failure_summary(completed.standard_output)
+                if summary != "" {
+                    io.write_standard_error_line(summary)
+                }
+                fail("{project}: the suite failed with exit {completed.exit_code}")
+            }
+        }
+        error(failure) => fail("{project}: cannot run the suite: {failure.message}")
+    }
+}
+
+function failure_summary(text: string) -> string {
+    let lines = text.lines()
+    let mutable index = 0
+    while index < lines.length() {
+        if lines[index].contains("Assert.") {
+            let title = lines[index].trim_whitespace()
+            let mutable next = index + 1
+            while next < lines.length() and lines[next].trim_whitespace() == "" {
+                next += 1
+            }
+            if next < lines.length() {
+                return "{title} {lines[next].trim_whitespace()}"
+            }
+            return title
+        }
+        index += 1
+    }
+    return ""
+}
+
+io.write_standard_output_line("aot-tests: PASS ({projects.length()} projects, Native AOT)")

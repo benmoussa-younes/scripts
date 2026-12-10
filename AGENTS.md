@@ -31,19 +31,23 @@ skip `bench` unless `--bench` is given; `gate.scs bench` and
 prints one `VERDICT` line. The log is
 `$TMPDIR/opencode/scripts/logs/gate.log` unless `--log` names another path.
 Tests run only as Native AOT executables
-(`tools/scripts/binaries/aot-tests.sh`, six projects); there is no
-`dotnet test`/VSTest path. CI installs the pinned released `scripts` binary
-(`v0.5.1` with its SHA-256) and runs `gate.scs all`; `reuse lint` scans the
-whole tree and the undecodable-name fixture is generated at test time.
+(`tools/scripts/binaries/aot-tests.scs`, six projects); there is no
+`dotnet test`/VSTest path. CI publishes the app from the checkout inside a
+clean `debian:trixie` container, drops to the runner user, and runs
+`gate.scs all` with that app first on `PATH`; the release workflow uses the
+same container gate. `reuse lint` scans the whole tree and the
+undecodable-name fixture is generated at test time.
 
 ## Conventions
 
+- No comment: a code file carries only its two SPDX header lines; a `.scs` file
+  keeps its shebang. A reason lives in the commit body, the test name or `docs/`.
 - Sources are `.scs`; the command is `scripts`; error codes are `SCRIPTS-*`.
-- A program's basename must be syntactically determinable: a program that is
-  not a string literal and is not an interpolated string with a literal,
-  non-empty basename after its last `/` emits `SCRIPTS-LINT-0004`; a known
-  launcher basename is refused with `SCRIPTS-PROCESS-0001`. A constant binding
-  is not propagated (`"{prefix}ash"` with `prefix = "b"` still warns).
+- A literal program basename that is a known interpreter or launcher is
+  refused with `SCRIPTS-PROCESS-0001`; a literal `scripts` is accepted. A
+  computed target is classified at launch: an ELF binary runs, a `.scs` file
+  runs as a child of the running interpreter, and an interpreter is refused.
+  `SCRIPTS-LINT-0004` is retired; a constant binding is not propagated.
 - The tree is `src/`, `tests/`, `tools/scripts/` and `packaging/`; no samples.
 - `tests/Scripts.Corpus.Tests` runs the corpus in xUnit, with the four
   black-box axes (fuzz, semantics, JSON, system) in the same project.
@@ -51,6 +55,9 @@ whole tree and the undecodable-name fixture is generated at test time.
 
 ## Repository facts
 
+- Source `.cs` and `.scs` files carry the two inline SPDX lines; the
+  `tests/Corpus/**/*.scs` fixtures are annotated in `REUSE.toml` because their
+  line positions are part of the expected diagnostics (`divide_by_zero.scs:2:1`).
 - Scripts is `GPL-3.0-or-later`; Core is consumed as source from the pinned
   `build-dependencies/core` checkout (`CORE_VERSION`, `CORE_COMMIT`, fetched by
   `tools/scripts/binaries/core-dependency.scs`) and is `LGPL-3.0-or-later`; the

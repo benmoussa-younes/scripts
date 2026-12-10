@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Checker.Tests;
 
 /// <summary>SCRIPTS-TYPE-0065: an empty literal separator of split/split_regex is a static error.</summary>

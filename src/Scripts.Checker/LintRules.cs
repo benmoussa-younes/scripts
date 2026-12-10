@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 
 namespace Scripts.Checker;
@@ -48,11 +51,6 @@ internal static class LintRules
     public static bool IsParallelLambdaHost(StdlibEntry entry) =>
         entry.Kind == StdlibKind.ModuleFunction && ParallelLambdaHosts.Contains(entry.QualifiedName);
 
-    /// <summary>
-    /// The basename of a program argument when it is written literally: a string literal, or an interpolated string
-    /// whose literal tail contains a <c>/</c> and a non-empty basename after it. Null when the basename is not
-    /// statically known (SCRIPTS-LINT-0004).
-    /// </summary>
     public static string? StaticProgramBaseName(Expression programArgument)
     {
         if (programArgument is StringLiteral literal)

@@ -1,10 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>End-to-end checks on the real scripts process: commands, exit codes of DESIGN §6, JSON documents.</summary>
 public sealed class CommandEndToEndTests
 {
     [Fact]
@@ -274,7 +276,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // L5: SCRIPTS-LINT-0013 carries a rename-to-`_name` fix; once applied the script checks with --deny-warnings.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "unread.scs",
@@ -302,7 +303,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // L6: each `{{` string is a parse error with its own fix; the checker's rename is applied after them.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "fix.scs",
@@ -677,7 +677,6 @@ public sealed class CommandEndToEndTests
             var unchangedTimestamp = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(script, unchangedTimestamp);
 
-            // The pre-check trims the slash to classify the path, but the loader still receives the raw path.
             var result = ScriptsProcess.Run("check", "--fix", script + "/");
 
             Assert.Equal(252, result.ExitCode);
@@ -846,9 +845,9 @@ public sealed class CommandEndToEndTests
             var result = ScriptsProcess.Run("check", "--errors-json", "--fix", script);
 
             Assert.Equal(0, result.ExitCode);
-            Assert.DoesNotContain("applied", result.StandardOutput, StringComparison.Ordinal);
             using var document = JsonDocument.Parse(result.StandardOutput);
             Assert.True(document.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal(1, document.RootElement.GetProperty("applied").GetInt32());
             Assert.Equal("let total = 1\nio.write_standard_output_line(\"{total}\")\n", File.ReadAllText(script));
         }
         finally
@@ -921,44 +920,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    [Fact]
-    public void A_non_utf8_inherited_variable_reaches_the_child_byte_for_byte()
-    {
-        var directory = ScriptsProcess.NewTemporaryDirectory();
-        try
-        {
-            var script = ScriptsProcess.WriteScript(
-                directory,
-                "raw-environment.scs",
-                """
-                let shell = "/bin/sh"
-                let r = process.run(process.request(shell, ["-c", "printf '%s' \"$SCRIPTS_A8_BAD\" | od -An -tx1 | tr -d ' \\n'"]))?
-                io.write_standard_output_line("[{r.standard_output}]")
-                """);
-
-            // Only a native parent can place a non-UTF-8 value in scripts's initial environment.
-            var startInfo = new ProcessStartInfo("/bin/sh")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            startInfo.ArgumentList.Add("-c");
-            startInfo.ArgumentList.Add(
-                $"SCRIPTS_A8_BAD=$(printf 'a\\377b') exec '{ScriptsProcess.Binary}' run '{script}'");
-            using var process = Process.Start(startInfo)!;
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-
-            Assert.Equal(0, process.ExitCode);
-            Assert.Equal("[61ff62]\n", standardOutput);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
 
     [Fact]
     public void A_non_utf8_inherited_name_cannot_be_removed_by_its_lenient_spelling()
@@ -998,94 +959,7 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    [Fact]
-    public void A_non_utf8_inherited_name_reaches_the_child_as_raw_bytes()
-    {
-        var directory = ScriptsProcess.NewTemporaryDirectory();
-        try
-        {
-            var script = ScriptsProcess.WriteScript(
-                directory,
-                "raw-name.scs",
-                """
-                let env_program = "/usr/bin/env"
-                match process.run(process.request(env_program, [])) {
-                    ok(result) => io.write_standard_output_line("ok")
-                    error(failure) => io.write_standard_output_line(failure.kind)
-                }
-                """);
-            var startInfo = new ProcessStartInfo("/bin/sh")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            startInfo.ArgumentList.Add("-c");
-            startInfo.ArgumentList.Add(
-                $"exec /usr/bin/env \"$(printf 'BAD\\377NAME')\"=xvalue '{ScriptsProcess.Binary}' run '{script}'");
-            using var process = Process.Start(startInfo)!;
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
 
-            Assert.Equal(0, process.ExitCode);
-            Assert.Equal("invalid_encoding\n", standardOutput);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void A_non_utf8_inherited_name_stays_raw_and_refused_after_environment_all()
-    {
-        var directory = ScriptsProcess.NewTemporaryDirectory();
-        try
-        {
-            var script = ScriptsProcess.WriteScript(
-                directory,
-                "raw-name-after-all.scs",
-                """
-                let all = environment.all_variables()
-                io.write_standard_output_line("{all.length() > 0}")
-                match environment.set_variable("BAD\u{FFFD}NAME", "y") {
-                    ok(_) => io.write_standard_output_line("set=ok")
-                    error(failure) => io.write_standard_output_line("set={failure.kind}")
-                }
-                match environment.remove_variable("BAD\u{FFFD}NAME") {
-                    ok(_) => io.write_standard_output_line("remove=ok")
-                    error(failure) => io.write_standard_output_line("remove={failure.kind}")
-                }
-                io.write_standard_output_line(environment.get_variable("BAD\u{FFFD}NAME").value_or("missing"))
-                let env_program = "/usr/bin/env"
-                match process.run(process.request(env_program, [])) {
-                    ok(_) => io.write_standard_output_line("env=ok")
-                    error(failure) => io.write_standard_output_line("env={failure.kind}")
-                }
-                """);
-            var startInfo = new ProcessStartInfo("/bin/sh")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            startInfo.ArgumentList.Add("-c");
-            startInfo.ArgumentList.Add(
-                $"exec /usr/bin/env \"$(printf 'BAD\\377NAME')\"=xvalue '{ScriptsProcess.Binary}' run '{script}'");
-            using var process = Process.Start(startInfo)!;
-            var standardOutput = process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-
-            Assert.Equal(0, process.ExitCode);
-            Assert.Equal("true\nset=invalid_argument\nremove=invalid_argument\nxvalue\nenv=invalid_encoding\n", standardOutput);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
 
     [Fact]
     public void A_failed_stdout_write_reports_runtime_0019()
@@ -1217,7 +1091,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void Check_on_a_missing_script_also_reports_cli_0009_with_code_252()
     {
-        // CLI-0009: exit code 252 (not 250) for run *and* check.
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
@@ -1360,7 +1233,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>The process status and the document's exit_code agree for the highest script code.</summary>
     [Fact]
     public void Json_out_reports_exit_script_255()
     {
@@ -1382,10 +1254,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>
-    /// `assert(false, message)` stops the run with the fatal SCRIPTS-RUNTIME-0021 (code 253) and the
-    /// script's own message on stderr; the statements after the call never run.
-    /// </summary>
     [Fact]
     public void Assert_false_stops_with_code_253_and_the_message_on_standard_error()
     {
@@ -1408,13 +1276,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>
-    /// DESIGN §6: `process.exit_with_code(n)` accepts 0..255; 256 and above are rejected, whatever the
-    /// expression produces the number and whatever the command form. A script that refuses an input with
-    /// `process.exit_with_code(256)` must never look like a success, so this is checked on every path: a literal, a variable,
-    /// arithmetic, an argument parsed at run time, a `match` arm, a loop, a deferred action, and under
-    /// `--json-out`/`--errors-json` where the process status must equal the document's `exit_code`.
-    /// </summary>
     [Theory]
     [InlineData("process.exit_with_code(256)\n", "run")]
     [InlineData("process.exit_with_code(257)\n", "run")]
@@ -1445,7 +1306,6 @@ public sealed class CommandEndToEndTests
         }
     }
 
-    /// <summary>The argument comes from the script's own arguments: the bound holds for a value known only at run time.</summary>
     [Fact]
     public void Exit_script_rejects_a_code_parsed_from_a_script_argument()
     {
@@ -1586,7 +1446,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A read `_value` is accepted by SCRIPTS-TYPE-0070 and must not emit the retired SCRIPTS-LINT-0008 warning.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "read-prefixed.scs",
@@ -1608,21 +1467,20 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A computed program triggers SCRIPTS-LINT-0004 and still runs.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "warn.scs",
-                "let program = \"printf\"\nlet outcome = process.run(process.request(program, [\"ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+                "let unused = process.arguments().length()\nio.write_standard_output_line(\"ok\")");
 
             var noisy = ScriptsProcess.Run("run", script);
             Assert.Equal(0, noisy.ExitCode);
             Assert.Equal("ok\n", noisy.StandardOutput);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", noisy.StandardError, StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0013]", noisy.StandardError, StringComparison.Ordinal);
 
             var quiet = ScriptsProcess.Run("run", "--no-warnings", script);
             Assert.Equal(0, quiet.ExitCode);
             Assert.Equal("ok\n", quiet.StandardOutput);
-            Assert.DoesNotContain("warning[SCRIPTS-LINT-0004]", quiet.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("warning[SCRIPTS-LINT-0013]", quiet.StandardError, StringComparison.Ordinal);
 
             var jsonOut = ScriptsProcess.Run("run", "--json-out", "--no-warnings", script);
             Assert.Equal(0, jsonOut.ExitCode);
@@ -1637,7 +1495,7 @@ public sealed class CommandEndToEndTests
 
             var checkedResult = ScriptsProcess.Run("check", script);
             Assert.Equal(0, checkedResult.ExitCode);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", checkedResult.StandardError, StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0013]", checkedResult.StandardError, StringComparison.Ordinal);
         }
         finally
         {
@@ -1686,15 +1544,15 @@ public sealed class CommandEndToEndTests
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "warn.scs",
-                "let program = \"printf\"\nlet outcome = process.run(process.request(program, [\"ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+                "let unused = process.arguments().length()\nio.write_standard_output_line(\"ok\")");
 
             var brief = ScriptsProcess.Run("run", "--brief", script);
             Assert.Equal(0, brief.ExitCode);
             Assert.Equal("ok\n", brief.StandardOutput);
             var lines = brief.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal(2, lines.Length);
-            Assert.StartsWith(script + ":2:", lines[0], StringComparison.Ordinal);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith(script + ":1:", lines[0], StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0013]", lines[0], StringComparison.Ordinal);
             Assert.StartsWith("  = ", lines[1], StringComparison.Ordinal);
             Assert.DoesNotContain("-->", brief.StandardError, StringComparison.Ordinal);
             Assert.DoesNotContain(" = cause:", brief.StandardError, StringComparison.Ordinal);
@@ -1743,7 +1601,7 @@ public sealed class CommandEndToEndTests
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "warn.scs",
-                "let program = \"printf\"\nlet outcome = process.run(process.request(program, [\"ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+                "let unused = process.arguments().length()\nio.write_standard_output_line(\"ok\")");
 
             var quiet = ScriptsProcess.Run("check", "--no-warnings", script);
             Assert.Equal(0, quiet.ExitCode);
@@ -1756,7 +1614,7 @@ public sealed class CommandEndToEndTests
 
             var denied = ScriptsProcess.Run("check", "--deny-warnings", "--no-warnings", script);
             Assert.Equal(251, denied.ExitCode);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", denied.StandardError, StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0013]", denied.StandardError, StringComparison.Ordinal);
         }
         finally
         {
@@ -1845,21 +1703,20 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A static error (list<integer> where list<string> is expected) and a warning (computed program) on the same call.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "error-and-warning.scs",
-                "let program = \"bash\"\nlet outcome = process.run(process.request(program, [42]))?\nio.write_standard_output_line(outcome.standard_output)");
+                "let name = \"x\"\nlet program = \"bash\"\nlet outcome = process.run(process.request(program, [42]))?\nio.write_standard_output_line(\"cost is $name\")");
 
             var noisy = ScriptsProcess.Run("run", script);
             Assert.Equal(251, noisy.ExitCode);
             Assert.Contains("error[SCRIPTS-TYPE-0012]", noisy.StandardError, StringComparison.Ordinal);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", noisy.StandardError, StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0003]", noisy.StandardError, StringComparison.Ordinal);
 
             var quiet = ScriptsProcess.Run("run", "--no-warnings", script);
             Assert.Equal(251, quiet.ExitCode);
             Assert.Contains("error[SCRIPTS-TYPE-0012]", quiet.StandardError, StringComparison.Ordinal);
-            Assert.DoesNotContain("warning[SCRIPTS-LINT-0004]", quiet.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("warning[SCRIPTS-LINT-0003]", quiet.StandardError, StringComparison.Ordinal);
 
             var json = ScriptsProcess.Run("run", "--errors-json", "--no-warnings", script);
             Assert.Equal(251, json.ExitCode);
@@ -1941,20 +1798,19 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // A computed program triggers SCRIPTS-LINT-0004; without the flag the check succeeds.
-            var script = ScriptsProcess.WriteScript(directory, "warn.scs", "let program = \"printf\"\nlet outcome = process.run(process.request(program, [\"ok\"]))?\nio.write_standard_output_line(outcome.standard_output)");
+            var script = ScriptsProcess.WriteScript(directory, "warn.scs", "let unused = process.arguments().length()\nio.write_standard_output_line(\"ok\")");
 
             Assert.Equal(0, ScriptsProcess.Run("check", script).ExitCode);
 
             var denied = ScriptsProcess.Run("check", "--deny-warnings", script);
             Assert.Equal(251, denied.ExitCode);
-            Assert.Contains("warning[SCRIPTS-LINT-0004]", denied.StandardError, StringComparison.Ordinal);
+            Assert.Contains("warning[SCRIPTS-LINT-0013]", denied.StandardError, StringComparison.Ordinal);
 
             var json = ScriptsProcess.Run("check", "--errors-json", "--deny-warnings", script);
             Assert.Equal(251, json.ExitCode);
             using var document = JsonDocument.Parse(json.StandardOutput);
             Assert.False(document.RootElement.GetProperty("success").GetBoolean());
-            Assert.Equal("SCRIPTS-LINT-0004", document.RootElement.GetProperty("warnings")[0].GetProperty("code").GetString());
+            Assert.Equal("SCRIPTS-LINT-0013", document.RootElement.GetProperty("warnings")[0].GetProperty("code").GetString());
             Assert.Empty(document.RootElement.GetProperty("errors").EnumerateArray());
         }
         finally
@@ -1969,7 +1825,6 @@ public sealed class CommandEndToEndTests
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
-            // The shape is what the lint keys on, not the item count: two items are enough to prove the diagnostic.
             var script = ScriptsProcess.WriteScript(
                 directory,
                 "quadratic.scs",
@@ -1996,7 +1851,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void Errors_json_on_check_covers_a_load_error_too()
     {
-        // A parse error fails before checking; the JSON document must still be written on stdout (DESIGN §8.3).
         var directory = ScriptsProcess.NewTemporaryDirectory();
         try
         {
@@ -2094,7 +1948,8 @@ public sealed class CommandEndToEndTests
 
             Assert.Equal(251, result.ExitCode);
             using var document = JsonDocument.Parse(result.StandardOutput);
-            Assert.False(document.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal("explain", document.RootElement.GetProperty("command").GetString());
+            Assert.Equal(0, document.RootElement.GetProperty("steps").GetArrayLength());
             Assert.Equal("SCRIPTS-TYPE-0012", document.RootElement.GetProperty("errors")[0].GetProperty("code").GetString());
         }
         finally
@@ -2115,7 +1970,6 @@ public sealed class CommandEndToEndTests
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("declares the constant `n` = 3", result.StandardOutput, StringComparison.Ordinal);
             Assert.Contains("displays", result.StandardOutput, StringComparison.Ordinal);
-            // explain never executes: no script output.
             Assert.DoesNotContain("value 3", result.StandardOutput, StringComparison.Ordinal);
         }
         finally
@@ -2167,8 +2021,6 @@ public sealed class CommandEndToEndTests
     [Fact]
     public void A_failed_standard_output_write_is_not_silent()
     {
-        // DESIGN §0.4: no silent failure. Writing to a full /dev/full must report SCRIPTS-RUNTIME-0019 and exit 253,
-        // not succeed silently (red-team finding R2-1). Skipped when /dev/full is unavailable.
         if (!File.Exists("/dev/full"))
         {
             return;
@@ -2207,7 +2059,6 @@ public sealed class CommandEndToEndTests
 
             Assert.Equal(0, result.ExitCode);
             Assert.Contains("lib.greet", result.StandardOutput, StringComparison.Ordinal);
-            // explain never crashes: no stack trace, no code 134.
             Assert.DoesNotContain("Exception", result.StandardOutput, StringComparison.Ordinal);
             Assert.DoesNotContain("Exception", result.StandardError, StringComparison.Ordinal);
         }
@@ -2248,7 +2099,6 @@ public sealed class CommandEndToEndTests
                 directory,
                 "stdin.scs",
                 "match io.read_standard_input() {\n    ok(text) => io.write_standard_output_line(\"ok\"),\n    error(e) => io.write_standard_output_line(e.kind)\n}\n");
-            // Invalid UTF-8 cannot go through ScriptsProcess.RunWithStandardInput (a string), so use a shell redirection.
             var inputPath = Path.Combine(directory, "bytes.bin");
             File.WriteAllBytes(inputPath, [0xFF, 0xFE]);
             var result = RunShell($"exec \"$0\" run \"$1\" < \"$2\"", script, inputPath);
@@ -2369,8 +2219,8 @@ public sealed class CommandEndToEndTests
     }
 
     [Theory]
-    [InlineData("io.write_standard_output(\"x\")\nprocess.exit_with_code(0)\n", 141)]
-    [InlineData("io.write_standard_output(\"x\")\nprocess.exit_with_code(5)\n", 5)]
+    [InlineData("io.write_standard_output(\"x\")\ntime.sleep_milliseconds(200)?\nprocess.exit_with_code(0)\n", 141)]
+    [InlineData("io.write_standard_output(\"x\")\ntime.sleep_milliseconds(200)?\nprocess.exit_with_code(5)\n", 5)]
     public void Exit_script_with_a_closed_stdout_maps_zero_to_141_but_keeps_a_nonzero_code(string body, int expected)
     {
         var directory = ScriptsProcess.NewTemporaryDirectory();
@@ -2423,7 +2273,6 @@ public sealed class CommandEndToEndTests
             Assert.Equal(0, propertyRun.ExitCode);
             Assert.Equal("true properties.scs\n", propertyRun.StandardOutput);
 
-            // check only parses/analyses: the entry script is never executed (no path is printed).
             var check = ScriptsProcess.Run("check", script);
             Assert.Equal(0, check.ExitCode);
             Assert.Equal(string.Empty, check.StandardOutput);

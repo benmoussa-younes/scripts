@@ -1,28 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Core;
 
 public sealed record OperatorInfo(string Symbol, string Category, string Description);
 
-/// <summary>One row of the precedence table (DESIGN 2.1); associativity is left, right, none or prefix.</summary>
 public sealed record PrecedenceLevel(int Level, IReadOnlyList<string> Symbols, string Associativity);
 
 public sealed record TypeDescription(string Name, string Syntax, string Category, string Description);
 
-/// <summary>Exit code or inclusive range of exit codes (LastCode equals Code for a single code).</summary>
 public sealed record ExitCodeInfo(int Code, int LastCode, string Name, string Meaning);
 
 public sealed record LimitInfo(string Name, long Value);
 
-/// <summary>
-/// Static reference tables of the language (DESIGN 1.7, 2.1, 3.1, 5.8, 6) shared by describe and the help text.
-/// <see cref="Version"/> is the one member not declared here: it is generated at build time from git
-/// (see <c>Directory.Build.targets</c> and <c>obj/Generated/BuildVersion.g.cs</c>).
-/// </summary>
 public static partial class LanguageReference
 {
-    /// <summary>Canonical language name printed by <c>--version</c>, <c>describe</c> and the help text.</summary>
     public const string LanguageName = "scripts";
 
-    /// <summary>Product name shown next to the language name in the help text.</summary>
     public const string ProductName = "Scripts";
 
     public const int SchemaVersion = 1;
@@ -99,7 +93,7 @@ public static partial class LanguageReference
         new(1, ExitCodes.MaximumScriptExitCode, "exit_script", "code chosen by the script with process.exit_with_code(n)"),
         new(ExitCodes.Usage, ExitCodes.Usage, "usage", "command line usage error"),
         new(ExitCodes.StaticError, ExitCodes.StaticError, "static_error", "static error (syntax, types, modules; or a warning under --deny-warnings)"),
-        new(ExitCodes.ScriptUnreadable, ExitCodes.ScriptUnreadable, "script_unreadable", "unreadable or missing script"),
+        new(ExitCodes.ScriptUnreadable, ExitCodes.ScriptUnreadable, "script_unreadable", "unreadable or missing script, or a rewrite failure"),
         new(ExitCodes.RuntimeFailure, ExitCodes.RuntimeFailure, "runtime_failure", "fatal runtime error or unhandled error at top level"),
         new(ExitCodes.InternalError, ExitCodes.InternalError, "internal_error", "internal error"),
         new(ExitCodes.Hangup, ExitCodes.Hangup, "hangup", "interrupted by SIGHUP"),

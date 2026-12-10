@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# repo — root, file access and the literal-program command helpers.
 
 public function root_from(script: path) -> path {
     return script.parent().parent().parent().parent()
@@ -103,6 +102,9 @@ public function problems_from(label: string, outcome: result<process_result, err
                 let lines = output.lines()
                 return ["{label}: exit {completed.exit_code}: {lines[lines.length() - 1]}"]
             }
+            if label == "integration" {
+                return ["{label}: exit {completed.exit_code}: {detail}"]
+            }
             let hint = failure_hint(detail)
             if hint != "" {
                 return ["{label}: exit {completed.exit_code}: {hint}"]
@@ -152,7 +154,7 @@ public function log_path(root: path, override: string) -> path {
 
 public function script_helpers_problems(base: path, label: string, overrides: map<string, string>) -> list<string> {
     return problems_from(label, process.run(
-        process.request("tools/scripts/binaries/script-helpers.sh", []).with_working_directory(base).with_environment(overrides)))
+        process.request("tools/scripts/binaries/script-helpers.scs", []).with_working_directory(base).with_environment(overrides)))
 }
 
 public function git_files(base: path) -> result<list<string>, string> {

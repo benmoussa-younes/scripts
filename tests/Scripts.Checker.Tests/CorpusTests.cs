@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core;
 using Scripts.Syntax;
 
@@ -69,7 +72,5 @@ public sealed partial class CorpusTests
             $"{signature}: {Checking.Describe(result)}");
     }
 
-    // `03-exit-status.scs` passes the program as a parameter (`process.request(program, …)`), the computed-program
-    // case of SCRIPTS-LINT-0004.
-    private static readonly string[] ExpectedMigrationWarnings = ["03-exit-status.scs: SCRIPTS-LINT-0004 5:47"];
+    private static readonly string[] ExpectedMigrationWarnings = [];
 }

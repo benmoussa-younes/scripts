@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Runtime.Processes;
 
 internal sealed class SpawnedProcess(ChildProcess child, BufferingSink standardOutput, BufferingSink standardError, string program)

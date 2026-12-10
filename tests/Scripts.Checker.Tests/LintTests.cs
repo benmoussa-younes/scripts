@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace Scripts.Checker.Tests;
 
 public sealed class LintTests
@@ -9,7 +12,7 @@ public sealed class LintTests
     [InlineData("ash")]
     [InlineData("zsh")]
     [InlineData("csh")]
-    [InlineData("scripts")]
+
     [InlineData("ksh")]
     [InlineData("mksh")]
     [InlineData("tcsh")]
@@ -52,20 +55,26 @@ public sealed class LintTests
         Checking.AssertMarked(
             "let _request = process.request(‸\"sh\", [\"-c\", \"x\"])",
             "SCRIPTS-PROCESS-0001");
-        Checking.AssertMarkedWarnings(
-            "let program = \"true\"\nlet _request = process.request(‸program, [])",
-            "SCRIPTS-LINT-0004");
+        Checking.AssertClean(
+            "let program = \"true\"\nlet _request = process.request(program, [])");
     }
 
     [Theory]
-    [InlineData("let program = \"ls\"\nlet outcome = process.run(process.request(‸program, []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let name = \"ba\"\nlet outcome = process.run(process.request(‸\"{name}sh\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let program = \"ls\"\nlet request = process.request(‸program, [])\nio.write_standard_output_line(request.program)")]
-    [InlineData("let program = \"ls\"\nlet handle = process.spawn(‸program, [])?\nio.write_standard_output_line(\"{handle.process_identifier}\")")]
-    public void Computed_program_names_are_flagged(string source)
+    [InlineData("let program = \"ls\"\nlet outcome = process.run(process.request(program, []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let name = \"ba\"\nlet outcome = process.run(process.request(\"{name}sh\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let program = \"ls\"\nlet request = process.request(program, [])\nio.write_standard_output_line(request.program)")]
+    [InlineData("let program = \"ls\"\nlet handle = process.spawn(program, [])?\nio.write_standard_output_line(\"{handle.process_identifier}\")")]
+    public void Computed_program_names_are_accepted(string source)
     {
-        var result = Checking.AssertMarkedWarnings(source, "SCRIPTS-LINT-0004");
-        Assert.Contains("computed", result.Warnings[0].Message, StringComparison.Ordinal);
+        var result = Checking.AssertClean(source);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void A_literal_scripts_program_is_the_house_interpreter()
+    {
+        var result = Checking.AssertClean("let _request = process.request(\"scripts\", [\"check\", \"x.scs\"])");
+        Assert.Empty(result.Warnings);
     }
 
     [Fact]
@@ -86,15 +95,15 @@ public sealed class LintTests
     }
 
     [Theory]
-    [InlineData("let prefix = \"b\"\nlet outcome = process.run(process.request(‸\"{prefix}ash\", [\"-c\", \"true\"]))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let dir = \"/tmp\"\nlet outcome = process.run(process.request(‸\"{dir}/\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let dir = \"/tmp\"\nlet name = \"tool\"\nlet outcome = process.run(process.request(‸\"{dir}/{name}\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let dir = \"/tmp\"\nlet name = \"sh\"\nlet outcome = process.run(process.request(‸\"{dir}/ba{name}\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    [InlineData("let dir = \"/tmp\"\nlet name = \"tool\"\nlet outcome = process.run(process.request(‸\"{dir}/\" + name, []))?\nio.write_standard_output_line(outcome.standard_output)")]
-    public void An_interpolated_program_without_a_decidable_basename_is_flagged(string source)
+    [InlineData("let prefix = \"b\"\nlet outcome = process.run(process.request(\"{prefix}ash\", [\"-c\", \"true\"]))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let dir = \"/tmp\"\nlet outcome = process.run(process.request(\"{dir}/\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let dir = \"/tmp\"\nlet name = \"tool\"\nlet outcome = process.run(process.request(\"{dir}/{name}\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let dir = \"/tmp\"\nlet name = \"sh\"\nlet outcome = process.run(process.request(\"{dir}/ba{name}\", []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    [InlineData("let dir = \"/tmp\"\nlet name = \"tool\"\nlet outcome = process.run(process.request(\"{dir}/\" + name, []))?\nio.write_standard_output_line(outcome.standard_output)")]
+    public void An_interpolated_program_without_a_decidable_basename_is_accepted(string source)
     {
-        var result = Checking.AssertMarkedWarnings(source, "SCRIPTS-LINT-0004");
-        Assert.Contains("computed", result.Warnings[0].Message, StringComparison.Ordinal);
+        var result = Checking.AssertClean(source);
+        Assert.Empty(result.Warnings);
     }
 
     [Fact]
@@ -118,11 +127,10 @@ public sealed class LintTests
     }
 
     [Fact]
-    public void A_mixed_file_flags_only_the_undecidable_program()
+    public void A_mixed_file_accepts_the_undecidable_program()
     {
-        Checking.AssertMarkedWarnings(
-            "let dir = \"/tmp\"\nlet _known = process.request(\"{dir}/example-tool\", [])\nlet program = \"ls\"\nlet _unknown = process.request(‸program, [])",
-            "SCRIPTS-LINT-0004");
+        Checking.AssertClean(
+            "let dir = \"/tmp\"\nlet _known = process.request(\"{dir}/example-tool\", [])\nlet program = \"ls\"\nlet _unknown = process.request(program, [])");
     }
 
     [Theory]
@@ -233,8 +241,8 @@ public sealed class LintTests
     public void Warnings_are_ordered_and_never_count_as_errors()
     {
         var result = Checking.AssertMarkedWarnings(
-            "let name = \"echo\"\nlet a = process.run(process.request(‸name, []))?\nio.write_standard_output_line(a.standard_output)\nio.write_standard_output_line(\"cost is ‸$name\")",
-            "SCRIPTS-LINT-0004",
+            "let name = \"echo\"\nlet a = process.run(process.request(\"echo\", []).with_standard_input(‸\"/tmp\"))?\nio.write_standard_output_line(a.standard_output)\nio.write_standard_output_line(\"cost is ‸$name\")",
+            "SCRIPTS-LINT-0005",
             "SCRIPTS-LINT-0003");
         Assert.Empty(result.Errors);
     }
@@ -333,9 +341,9 @@ public sealed class LintTests
     [Fact]
     public void Warnings_are_still_reported_next_to_errors()
     {
-        var result = Checking.Check("let program = \"echo\"\nlet a = process.run(process.request(program, []))?\nlet n: integer = \"a\"\nio.write_standard_output_line(a.standard_output)");
-        Assert.Equal(["SCRIPTS-TYPE-0012 3:18"], Checking.ErrorPositions(result));
-        Assert.Equal(["SCRIPTS-LINT-0004 2:37"], Checking.WarningPositions(result));
+        var result = Checking.Check("let name = \"echo\"\nlet a = process.run(process.request(\"echo\", []))?\nio.write_standard_output_line(a.standard_output)\nlet n: integer = \"a\"\nio.write_standard_output_line(\"cost is $name\")");
+        Assert.Equal(["SCRIPTS-TYPE-0012 4:18"], Checking.ErrorPositions(result));
+        Assert.Equal(["SCRIPTS-LINT-0003 5:40"], Checking.WarningPositions(result));
     }
 
     [Fact]

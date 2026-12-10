@@ -1,17 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using Scripts.Core.Json;
 
 namespace Scripts.Core.Reporting;
 
-/// <summary>
-/// <c>scripts describe --format json</c> (DESIGN 10): one compact single-line JSON document followed by a newline, generated from the
-/// shared catalogs in catalog order, so two runs are byte-identical. Top-level key order: language, version, schema_version,
-/// query (only with a name filter), keywords, reserved_identifiers, future_reserved, operators, precedence, types,
-/// functions, error_codes, exit_codes, limits, grammar_ebnf. Every type (primitives, generics, records, `error`) lives in the single `types` array,
-/// each tagged with a `category`.
-/// </summary>
 public static class DescribeDocument
 {
-    /// <summary>Renders the document; <paramref name="name"/> keeps only the matching entries (a qualified name, a namespace, a module or a receiver type).</summary>
     public static string Render(string? name = null, bool compact = false)
     {
         if (compact)
@@ -26,7 +21,6 @@ public static class DescribeDocument
         writer.WriteProperty("schema_version", LanguageReference.SchemaVersion);
         if (name is not null)
         {
-            // Echo the request so a machine client can correlate an empty result with the filter (P9).
             writer.WriteProperty("query", name);
         }
 
@@ -138,7 +132,6 @@ public static class DescribeDocument
         writer.EndArray();
     }
 
-    // "kinds" lists the closed value set of the kind field (empty when the type has none).
     private static void WriteStructuredType(JsonWriter writer, string typeName)
     {
         writer.BeginObject();
@@ -208,7 +201,6 @@ public static class DescribeDocument
         writer.EndArray();
     }
 
-    /// <summary>`--name`: an exact qualified name, a namespace prefix (`process`), a module or a receiver type (`list`, `list<T>`).</summary>
     private static bool Matches(StdlibEntry entry, string? name)
     {
         if (name is null)
@@ -230,7 +222,13 @@ public static class DescribeDocument
             return true;
         }
 
-        // `list.append` is the method `list<T>.append` without its type parameters.
+        if (name.EndsWith("<T>", StringComparison.Ordinal)
+            && entry.ReceiverTypeText is { } genericReceiver
+            && string.Equals(genericReceiver.Split('<')[0], name[..^3], StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         var dot = name.LastIndexOf('.');
         return dot > 0
             && string.Equals(entry.Name, name[(dot + 1)..], StringComparison.Ordinal)
@@ -238,7 +236,6 @@ public static class DescribeDocument
             && string.Equals(methodReceiver.Split('<')[0], name[..dot], StringComparison.Ordinal);
     }
 
-    /// <summary>The rules common to a module or a receiver type: they belong to no single entry.</summary>
     private static void WriteGroups(JsonWriter writer)
     {
         writer.WriteName("groups");
@@ -268,8 +265,6 @@ public static class DescribeDocument
             writer.WriteProperty("cause", error.Cause);
             writer.WriteProperty("suggestion", error.Suggestion);
             writer.WriteProperty("position", error.Position);
-            // Optional key (stability policy): `reserved` codes are catalogued for numbering and never emitted,
-            // so an agent must not generate their syntax.
             if (error.Status != "active")
             {
                 writer.WriteProperty("status", error.Status);
@@ -318,8 +313,6 @@ public static class DescribeDocument
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    // The category of a structured type entry: the error type, an opaque type (methods but no
-    // exposed field, DESIGN §10), or a record (DESIGN §3.4).
     private static string CategoryOf(string typeName) => typeName switch
     {
         _ when ScriptTypes.IsErrorTypeName(typeName) => "error",
@@ -327,7 +320,6 @@ public static class DescribeDocument
         _ => "record",
     };
 
-    // Concrete error types named anywhere in the return type, in order of first appearance.
     private static List<string> CollectErrorTypeNames(string returnTypeText)
     {
         var names = new List<string>();

@@ -67,31 +67,38 @@ directory when the script is read from standard input.
   granted for execution but absent from the runnable set would let an allowed
   program execute it (for example `find -exec`); the policy is refused. A
   multi-hardlink allowed program is refused at launch when the policy has a
-  write root, for the same reason. The example above shows a zero digest as a
-  placeholder; compute the real digest with `sha256sum <path>`.
-- With a policy, the runtime refuses a program under `/proc`, a basename that
-  is a launcher, an interpreter, the dynamic loader or libc (also when a
-  symbolic link resolves to it), a hard link to a known launcher or the running scripts binary, a
-  `#!` program (run a `.scs` child with `process.run_script`) and an ELF whose
-  `PT_INTERP` is a launcher. Without a policy the script has ambient authority;
-  the checker still refuses a literal launcher.
-- `process.run_script(request)` runs a `.scs` child with the same binary and
-  the parent policy carried in an inherited descriptor: the child path is
-  resolved against the parent script's directory, must exist, be readable
-  under the policy and end in `.scs`; the child receives the request's
-  arguments, directory, environment and standard input, and its stdout/stderr
-  are captured (`process.run_script_inherit` shares them). A nested chain
-  deeper than 8 is `invalid_argument`, so a self-recursive child cannot
-  exhaust the process limit. Under a capability policy, the interpreter is
-  runnable only through this call: a literal `scripts` in `process.run` (or
-  another launch form) is `SCRIPTS-PROCESS-0001` at check time, and a computed
-  `scripts` is refused at run time under a policy.
+  write root, for the same reason. A `.scs` script is code, not a capability:
+  it needs no `process.allow` entry and is not added to `filesystem.execute`.
+  The example above shows a zero digest as a placeholder; compute the real
+  digest with `sha256sum <path>`.
+- The runtime classifies the resolved target on every launch: an ELF binary is
+  a program, a `.scs` file (or a scripts shebang) is a script child of the
+  running interpreter, and an interpreter is refused. With a policy, the
+  runtime refuses a program under `/proc`, a basename that is a launcher, an
+  interpreter, the dynamic loader or libc (also when a symbolic link resolves
+  to it), a hard link to a known launcher or the running scripts binary, and an
+  ELF whose `PT_INTERP` is a launcher. A non-scripts `#!` program is
+  `script_launcher_refused` with or without a policy; a literal interpreter or
+  launcher basename is `SCRIPTS-PROCESS-0001` at check time. Without a policy
+  the script has ambient authority; the checker still refuses a literal
+  launcher.
+- A `.scs` target is a script child with the same binary; under a policy the
+  parent policy travels in an inherited descriptor, the parent must be able to
+  read the script (a `filesystem.read` root or a write root), and the child
+  receives the request's arguments, directory, environment and standard input;
+  `process.run` captures its streams and `process.run_inherit` shares them. A
+  nested chain deeper than 8 is `invalid_argument`, so a self-recursive child
+  cannot exhaust the process limit. The running `scripts` binary is the house
+  interpreter, recognised by file identity: a literal `scripts` is accepted,
+  its `run` mode is the script child, and its `check`, `format`, `explain`,
+  `describe`, `version` and `help` modes execute no program and run under the
+  launcher-applied policy. A copied `scripts` binary is refused.
 - Every child under a policy runs in a per-child user + PID namespace. A trusted
   broker thread, started before Landlock/seccomp, spawns util-linux `unshare`;
   the hidden launcher is namespace PID 1, applies the policy and exits with the
   target, so the kernel kills every descendant even when it left the process
-  group. `process.run_inherit`, `process.run`, `spawn`, pipelines and
-  `run_script` share the boundary; a missing `unshare` or a failed namespace
+  group. `process.run_inherit`, `process.run`, `spawn`, pipelines and a `.scs`
+  script child share the boundary; a missing `unshare` or a failed namespace
   creation is a process error, not a process-group fallback. See ADR 0010.
 - `environment.allow` is the only environment visible to the script and to
   child processes. `all_variables` omits every other name.
