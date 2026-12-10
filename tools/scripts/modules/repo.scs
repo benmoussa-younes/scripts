@@ -117,14 +117,10 @@ public function problems_from(label: string, outcome: result<process_result, err
     }
 }
 
-public function mkdir(base: path, directory: string) -> boolean {
-    match process.run(process.request("mkdir", ["-p", directory]).with_working_directory(base)) {
-        ok(completed) => {
-            return completed.exit_code == 0
-        }
-        error(_) => {
-            return false
-        }
+public function mkdir(directory: string) -> boolean {
+    return match filesystem.make_directory_tree(directory.to_path()) {
+        ok(_) => true
+        error(_) => false
     }
 }
 

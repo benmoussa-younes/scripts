@@ -218,7 +218,7 @@ let temp_root = match environment.get_variable("TMPDIR") {
     error(_) => "/tmp"
 }
 let log_target = repo.log_path(base, log_argument)
-if not repo.mkdir(base, log_target.parent().to_string()) {
+if not repo.mkdir(log_target.parent().to_string()) {
     io.write_standard_error_line("gate: cannot create the log directory for `{log_target}`")
     process.exit_with_code(2)
 }
@@ -235,7 +235,7 @@ let lock_directory = match environment.get_variable("SCRIPTS_GATE_LOCK_DIRECTORY
     ok(value) => value
     error(_) => "{temp_root}/scripts-gate"
 }
-if not repo.mkdir(base, lock_directory) {
+if not repo.mkdir(lock_directory) {
     io.write_standard_error_line("gate: cannot create the lock directory `{lock_directory}`")
     process.exit_with_code(2)
 }
