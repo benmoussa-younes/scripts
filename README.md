@@ -147,7 +147,7 @@ No user-defined generics, exceptions, payload enums, operator overloading or thr
 
 ## Performance
 
-Startup is a few milliseconds; the release budget is 50 ms. `scripts` is glue, not a compute engine: `gate.scs bench` (eleven workloads, 5% and 2 ms tolerance) and the shell/Python comparisons are release evidence, not a claim that the interpreter replaces a compiled language.
+Startup is a few milliseconds; the release budget is 50 ms. `scripts` is glue, not a compute engine: `gate.scs bench` (eleven workloads against `v0.6.0`, 5% and 2 ms tolerance) is the release evidence, not a claim that the interpreter replaces a compiled language.
 
 ## Documentation
 

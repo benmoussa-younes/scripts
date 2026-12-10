@@ -75,8 +75,9 @@ if [ -n "$(git -C "${project_root}" status --porcelain --untracked-files=all -- 
 fi
 
 # The source archive is the complete corresponding source of the binary: the
-# pinned Core checkout (build-dependencies/core) is archived under core/ and the
-# pin is recorded in CORE-COMMIT.txt, because the checkout is not tracked.
+# pinned Core checkout (build-dependencies/core) is archived under
+# build-dependencies/core/ and the pin is recorded in CORE-COMMIT.txt, because
+# the checkout is not tracked.
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/scripts-tarballs.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT
@@ -121,7 +122,7 @@ fi
 git -C "${project_root}/build-dependencies/core" archive --format=tar.gz \
     --prefix="${source_prefix}/build-dependencies/core/" HEAD -o "${work}/core-src.tar.gz"
 # Normalize the archive members (owner, group, timestamps) so two runs give the same bytes,
-# and merge the pinned Core source under core/ with a CORE-COMMIT.txt at the root.
+# and merge the pinned Core source under build-dependencies/core/ with a CORE-COMMIT.txt at the root.
 python3 - "${work}/scripts-src.tar.gz" "${work}/core-src.tar.gz" "${script_directory}/${source_archive}" \
     "${stamp}" "${source_prefix}" "${release_version}" "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" <<'PYNORMALIZE'
 import gzip, io, sys, tarfile
