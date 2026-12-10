@@ -85,6 +85,10 @@ types, functions, groups, error codes, exit codes, limits and grammar.
 .B help
 Prints the usage text, like
 .BR \-\-help .
+.TP
+.B version
+Prints the version, like
+.BR \-\-version .
 .SH OPTIONS
 Every command also accepts
 .B \-\-help
@@ -178,6 +182,17 @@ Required: the output is one JSON document.
 .B describe )
 Keeps the function entries of a namespace, a module, a receiver type or a
 fully qualified name.
+.TP
+.B \-\-compact
+(
+.B describe )
+Emits only the requested functions with their signatures, description, effects
+and risk flags; no examples, grammar or error table. With
+.BR \-\-errors\-json
+(
+.BR run ,
+.BR check )
+shortens each diagnostic.
 .TP
 .B \-\-
 (
