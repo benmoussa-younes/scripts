@@ -67,17 +67,19 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$HOME/.nuget/packages"
-          docker run --rm --privileged \
+          docker run --rm --cap-add=SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
             -v "$PWD:/work" \
             -v "$HOME/.nuget/packages:/home/ci/.nuget/packages" \
+            -v /sys/kernel/security:/sys/kernel/security:ro \
             -e CI_UID="$(id -u)" \
             -e CI_GID="$(id -g)" \
             -w /work \
-            debian:trixie bash -lc '
+            debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 bash -lc '
               set -euo pipefail
               apt-get update
               apt-get install -y --no-install-recommends ca-certificates curl git clang zlib1g-dev shellcheck libsodium23 libssl3t64 util-linux libicu76 gnupg procps python3
               curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+              echo "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e  /tmp/dotnet-install.sh" | sha256sum -c -
               bash /tmp/dotnet-install.sh --version 10.0.405 --install-dir /usr/share/dotnet
               ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
               install -d -o "$CI_UID" -g "$CI_GID" /home/ci /home/ci/.nuget
@@ -105,6 +107,9 @@ jobs:
         run: |
           bash packaging/build-deb.sh
           bash packaging/build-tarballs.sh --skip-deb
+
+      - name: Verify the source archive builds
+        run: bash packaging/verify-source-build.sh
 
       - name: Verify release evidence against the signed tag
         run: |
