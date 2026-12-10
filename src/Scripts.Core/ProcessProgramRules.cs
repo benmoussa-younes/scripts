@@ -32,5 +32,7 @@ public static class ProcessProgramRules
     public static bool IsRefusedProgramBaseName(string name) =>
         IsLauncherBaseName(name)
         || name is "ld.so" or "libc.so.6"
-        || name.StartsWith("ld-linux", StringComparison.Ordinal);
+        || name.StartsWith("ld-linux", StringComparison.Ordinal)
+        || name.StartsWith("busybox", StringComparison.Ordinal)
+        || name.StartsWith("toybox", StringComparison.Ordinal);
 }

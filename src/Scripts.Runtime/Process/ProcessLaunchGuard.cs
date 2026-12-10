@@ -148,9 +148,7 @@ internal static class ProcessLaunchGuard
         (string.Equals(matchedLauncherName, "busybox", StringComparison.Ordinal)
             || string.Equals(matchedLauncherName, "toybox", StringComparison.Ordinal))
         && !ProcessProgramRules.IsRefusedProgramBaseName(baseName)
-        && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName)
-        && !baseName.StartsWith(matchedLauncherName, StringComparison.Ordinal)
-        && !canonicalBaseName.StartsWith(matchedLauncherName, StringComparison.Ordinal);
+        && !ProcessProgramRules.IsRefusedProgramBaseName(canonicalBaseName);
 
     internal static bool IsHardLinkToRefusedProgram(NativeFileStatus status) =>
         IsHardLinkToRefusedProgram(status, out _);

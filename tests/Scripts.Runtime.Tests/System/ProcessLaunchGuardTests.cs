@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Scripts.Core;
 using Scripts.Runtime.Platform;
 using Scripts.Runtime.Processes;
 
@@ -98,6 +99,19 @@ public sealed class ProcessLaunchGuardTests
         bool accepted)
     {
         Assert.Equal(accepted, ProcessLaunchGuard.IsMulticallApplet(matchedLauncher, baseName, canonicalBaseName));
+    }
+
+    [Theory]
+    [InlineData("busybox", true)]
+    [InlineData("busyboxx", true)]
+    [InlineData("busybox-tool", true)]
+    [InlineData("toybox", true)]
+    [InlineData("toyboxx", true)]
+    [InlineData("ld-linux-x86-64.so.2", true)]
+    [InlineData("cat", false)]
+    public void A_basename_that_begins_with_a_multicall_launcher_name_is_refused(string name, bool refused)
+    {
+        Assert.Equal(refused, ProcessProgramRules.IsRefusedProgramBaseName(name));
     }
 
     [Fact]
