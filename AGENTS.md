@@ -34,8 +34,9 @@ Tests run only as Native AOT executables
 (`tools/scripts/binaries/aot-tests.scs`, six projects); there is no
 `dotnet test`/VSTest path. CI publishes the app from the checkout inside a
 clean `debian:trixie` container, drops to the runner user, and runs
-`gate.scs all` with that app first on `PATH`; `reuse lint` scans the whole
-tree and the undecodable-name fixture is generated at test time.
+`gate.scs all` with that app first on `PATH`; the release workflow uses the
+same container gate. `reuse lint` scans the whole tree and the
+undecodable-name fixture is generated at test time.
 
 ## Conventions
 
