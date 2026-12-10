@@ -43,7 +43,9 @@ when the requested and resolved basenames are not launcher names, because the
 applet dispatches by its basename, not to a shell. A basename that begins with
 the launcher name (`busyboxx`, `toyboxx`) reaches the multiplexer and is
 refused. A hard link to `sh`, `bash`, the running `scripts` binary, an
-interpreter or the loader is still refused.
+interpreter or the loader is still refused. An applet that itself execs
+another program (`find -exec`, `time`, `chroot`, …) is a program that execs
+another file and is outside this ADR's guarantee (D5).
 
 The classification is in the existing launch funnel, not in `process.request`:
 `with_working_directory` and `with_environment` can change resolution after the

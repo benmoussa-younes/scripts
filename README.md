@@ -203,9 +203,10 @@ self-test, packaging, SBOM, Core pin, reuse, shellcheck, bench and self.
 `gate.scs <check>` runs one check. `all` and `self` skip `bench` unless
 `--bench`; `gate.scs bench` is the mandatory interpreter benchmark. It prints
 one `VERDICT` line and does not change tracked files. `reuse` 5.0.2 is
-needed for the licence step, and `shellcheck` for the shell step; the gate
-itself runs on a released `scripts` binary, so CI installs the pinned `v0.5.1`
-asset with its SHA-256.
+needed for the licence step, and `shellcheck` for the shell step. CI publishes
+the checkout's app in a clean Debian container, drops to the runner user and
+runs the gate with that app first on `PATH`; the release workflow still
+bootstraps the pinned `v0.5.1` asset with its SHA-256.
 
 `reuse lint` scans the whole tree; the undecodable-name fixture used by the
 filesystem corpus is generated at test time.
