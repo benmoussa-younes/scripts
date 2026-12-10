@@ -34,16 +34,16 @@ public sealed class DocumentationTruthTests
     public void The_help_text_cites_no_deleted_document()
     {
         var help = Scripts.Cli.HelpText.Full;
-        foreach (var document in new[] { "DESIGN.md", "REFERENCE.md", "ERRORS.md", "ERROR-CODES.md", "MIGRATION.md" })
+        foreach (var document in new[] { "DESIGN.md", "REFERENCE.md", "ERRORS.md", "ERROR-CODES.md", "MIGRATION.md", "docs/" })
         {
             Assert.DoesNotContain(document, help, StringComparison.Ordinal);
         }
     }
 
     [Fact]
-    public void The_target_kind_invariant_is_stated_in_the_policy_the_adr_the_agent_guide_and_the_changelog()
+    public void The_target_kind_invariant_is_stated_in_the_readme_the_agent_guide_and_the_changelog()
     {
-        foreach (var relativePath in new[] { "docs/policy.md", "docs/adr/0011-target-kinds.md", "docs/agents.md", "CHANGELOG.md" })
+        foreach (var relativePath in new[] { "README.md", "AGENTS.md", "CHANGELOG.md" })
         {
             var text = File.ReadAllText(RepoFile(relativePath));
             Assert.Contains("interpreter", text, StringComparison.OrdinalIgnoreCase);
@@ -52,6 +52,13 @@ public sealed class DocumentationTruthTests
                 System.Text.RegularExpressions.Regex.IsMatch(text, @"process\.run(?!_)"),
                 $"{relativePath} must name a refusal of `process.run` of an interpreter target.");
         }
+    }
+
+    [Fact]
+    public void The_describe_text_cites_no_deleted_document()
+    {
+        var describe = Scripts.Core.Reporting.DescribeDocument.Render();
+        Assert.DoesNotContain("docs/", describe, StringComparison.Ordinal);
     }
 
     private static string RepoFile(string relativePath)

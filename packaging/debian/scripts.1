@@ -1,6 +1,6 @@
 .\" Man page for scripts(1); the commands, options and exit codes match
 .\" `scripts --help` and `scripts describe --format json`, generated from the same tables.
-.TH SCRIPTS 1 "2026-11-26" "scripts" "User Commands"
+.TH SCRIPTS 1 "2026-12-10" "scripts" "User Commands"
 .SH NAME
 scripts \- statically typed system scripting language
 .SH SYNOPSIS
@@ -29,6 +29,7 @@ scripts \- statically typed system scripting language
 .B describe
 .B \-\-format json
 .RI [ \-\-name " NAME" ]
+.RI [ \-\-compact ]
 .br
 .B scripts
 .B \-\-version
@@ -85,19 +86,19 @@ types, functions, groups, error codes, exit codes, limits and grammar.
 Prints the usage text, like
 .BR \-\-help .
 .SH OPTIONS
+Every command also accepts
+.B \-\-help
+as its first argument and prints this help.
 .TP
 .B \-\-no\-warnings
 (
-.BR run )
+.BR run ,
+.BR check )
 No warning block on standard error; errors still print, and
 .B \-\-json\-out
 and
 .B \-\-errors\-json
-keep the warnings. The launcher lints
-.B SCRIPTS\-LINT\-0001
-and
-.B SCRIPTS\-LINT\-0004
-are hidden too.
+keep the warnings.
 .TP
 .B \-\-errors\-json
 (
@@ -112,7 +113,10 @@ on standard error for
 (
 .BR run ,
 .BR explain )
-No human output; a single JSON document on standard output.
+No human output; a single JSON document on standard output. Mutually exclusive
+with
+.BR \-\-errors\-json ,
+whose diagnostics the document already carries.
 .TP
 .B \-\-deny\-warnings
 (
@@ -123,7 +127,25 @@ Exit 251 as soon as the script has a warning.
 (
 .BR check )
 Applies the safe fixes carried by the diagnostics to the script; a fix that
-cannot be applied safely is not offered.
+cannot be applied safely is not offered, and standard input is refused because
+the rewrite needs a file.
+.TP
+.B \-\-brief
+(
+.BR run ,
+.BR check )
+One line per human diagnostic, with the suggestion line kept.
+.TP
+.B \-\-effects
+(
+.B check )
+Writes the transitive capability manifest as JSON on standard output.
+.TP
+.B \-\-profile " FILE"
+(
+.B run )
+Reads a JSON capability policy and enforces it with Landlock, seccomp and
+rlimits; a policy that cannot be enforced fails closed.
 .TP
 .B \-\-module
 (
@@ -172,12 +194,9 @@ Prints the usage text and exits.
 .B 0
 Success.
 .TP
-.B 1\-255
+.B 1\-249
 The code the script passed to
-.BR process.exit_with_code ;
-when
-.B scripts
-itself fails it uses 250\-254.
+.BR process.exit_with_code .
 .TP
 .B 250
 Command-line usage error.
@@ -195,6 +214,12 @@ Fatal runtime error, or an unhandled error at the top level.
 .B 254
 Internal error: a defect in
 .BR scripts .
+.PP
+A script may pass 0\-255 to
+.BR process.exit_with_code ,
+so 250\-254 are not distinguishable from a
+.B scripts
+failure by the code alone.
 .TP
 .B 129, 130, 143
 Interrupted by SIGHUP, SIGINT or SIGTERM.

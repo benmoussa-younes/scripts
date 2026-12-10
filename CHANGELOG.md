@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-10
+
+### Changed
+
+- The README follows the standard README structure and states the project's
+  positioning: a checked glue language for Linux automation, not a competitor
+  to Bash, Python, Go or Rust. Install, upgrade, uninstall, checksums, exit
+  codes, limits, compatibility and the source build are documented against the
+  shipped CLI.
+- The capability-policy, compatibility and process-target contracts are
+  summarised in the README and AGENTS.md.
+
+### Removed
+
+- The `docs/` directory (ADRs, policy, HTTP, crypto, release, governance and
+  the security audits) is removed from the repository and ignored. The records
+  remain only in the git history and the source archives of earlier releases;
+  future source archives no longer carry them.
+
+### Fixed
+
+- The MIT text is restored as `LICENSE.DOTNET`, and `util-linux` is listed in
+  `THIRD-PARTY`.
+- `scripts describe` no longer cites `docs/crypto.md`.
+- The documentation-truth test checks README, AGENTS and CHANGELOG, and refuses
+  a `describe` text that cites `docs/`.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
@@ -35,7 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entry and its imports are read; a parse-error excerpt cannot print a file
   outside the read roots.
 - The native binary targets the x86-64-v3 baseline (AVX2, Haswell 2013+); a
-  pre-AVX2 CPU is refused at startup. The compatibility table states the floor.
+  pre-AVX2 CPU is refused at startup. The README compatibility section states
+  the floor.
 - The namespace broker, the script child and the cgroup janitor start
   `/proc/self/exe`; the broker passes the running image to `unshare` as an
   inherited descriptor, so a writable binary path cannot be replaced before
@@ -519,7 +547,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/benmoussa-younes/scripts/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/benmoussa-younes/scripts/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/benmoussa-younes/scripts/compare/v0.5.0...v0.5.1
