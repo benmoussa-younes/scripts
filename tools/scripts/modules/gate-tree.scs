@@ -34,7 +34,7 @@ public function check(base: path, options: map<string, string>) -> list<string> 
 
     match repo.git_files(base) {
         ok(files) => {
-            let allowed_root_markdown = ["README.md", "AGENTS.md", "CHANGELOG.md", "SECURITY.md", "TRADEMARK.md"]
+            let allowed_root_markdown = ["README.md", "AGENTS.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "TRADEMARK.md"]
             for raw in files {
                 let file = raw.trim_whitespace()
                 if file.ends_with(".md") and not file.contains("/") and not allowed_root_markdown.contains(file) {

@@ -27,13 +27,14 @@ Gate profile: csharp-app + bench
 - Sources are `.scs`; the command is `scripts`; error codes are `SCRIPTS-*`.
 - No new comment: a code file carries its shebang and the two SPDX lines; remove a comment when you touch the file. A reason lives in the commit body or the test name.
 - Every tracked file is covered by inline SPDX or `REUSE.toml`; source `.cs`/`.scs` carry the two lines, and `tests/Corpus` fixtures are annotated because their line positions are expected diagnostics.
-- Tree: `src/`, `tests/`, `tools/scripts/` (gate, release, SBOM), `packaging/`; `build-dependencies/` is external and ignored. Root markdown is `README.md`, `AGENTS.md`, `CHANGELOG.md`, `SECURITY.md`.
+- Tree: `src/`, `tests/`, `tools/scripts/` (gate, release, SBOM), `packaging/`; `build-dependencies/` is external and ignored. Root markdown is `README.md`, `AGENTS.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `TRADEMARK.md`.
 - `docs/` is deleted and ignored: do not add it back, and do not cite a deleted page.
 - Licence: Scripts GPL-3.0-or-later; Core LGPL-3.0-or-later; prose CC-BY-SA-4.0.
 
 ## Commits, releases, versioning
 
 - One branch `work/<slug>` and one pull request per task; signed commits; English imperative subject; one concern per commit.
+- Delegated under the skill gates: branch push, auto-merge after a fresh review bound to the head sha with all checks green, signed-tag release and pending-deployment approval per `OWNER.md`; any missing precondition stops for the owner.
 - Version is derived from `git describe` by `tools/scripts/binaries/version.sh`; there is no root `VERSION`; a tag is the release marker. `tools/release.scs next X.Y.Z` moves the release surfaces.
 - Release: `gate.scs all` + `gate.scs bench` + `aot-tests.scs --all` + `reuse lint` + packaging/SBOM. The benchmark is a local maintainer check; the release workflow does not run it. The tag, the release and the release key are the owner's acts.
 - Release key `5E8FE6CD18C9BAA30D41DA83E732797757001785` (`packaging/maintainer-key.asc`); commits and tags are signed.
