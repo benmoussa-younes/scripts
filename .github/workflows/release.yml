@@ -30,14 +30,14 @@ jobs:
       attestations: write
     steps:
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.inputs.tag || github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up .NET (global.json)
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           global-json-file: global.json
 
@@ -104,13 +104,13 @@ jobs:
           bash packaging/build-tarballs.sh --skip-deb
 
       - name: Verify the source archive builds
-        run: bash packaging/verify-source-build.sh
+        run: packaging/verify-source-build.scs
 
       - name: Verify release evidence against the signed tag
         run: |
           gpg --batch --import packaging/maintainer-key.asc
-          bash packaging/verify-release.sh --write
-          bash packaging/verify-release.sh --require-tag
+          packaging/verify-release.scs --write
+          packaging/verify-release.scs --require-tag
 
       - name: Smoke-test the package
         run: bash packaging/smoke-test.sh
@@ -124,12 +124,12 @@ jobs:
           pipx run reuse==5.0.2 spdx > artifacts/scripts.spdx
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: artifacts/*
 
       - name: Upload release assets
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: release-assets
           if-no-files-found: error
@@ -143,7 +143,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.inputs.tag || github.ref_name }}
           fetch-depth: 0
@@ -157,7 +157,7 @@ jobs:
           git merge-base --is-ancestor "$head" "origin/main"
 
       - name: Download release assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: release-assets
           path: artifacts

@@ -1,0 +1,139 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let packaging_directory = process.script_path().parent()
+
+function fail(message: string) -> unit {
+    io.write_standard_error_line(message)
+    process.exit_with_code(1)
+}
+
+function newest_source_archive(directory: path) -> string {
+    match filesystem.list_directory(directory) {
+        ok(entries) => {
+            let mutable selected = ""
+            let mutable selected_modified = -1
+            for entry in entries {
+                if entry.kind == "file" and entry.path.base_name().starts_with("scripts_") and entry.path.base_name().ends_with("_src.tar.gz") {
+                    match filesystem.get_path_status(entry.path) {
+                        ok(status) => {
+                            if status.modified_unix_seconds > selected_modified {
+                                selected_modified = status.modified_unix_seconds
+                                selected = entry.path.to_string()
+                            }
+                        }
+                        error(_) => {
+                        }
+                    }
+                }
+            }
+            return selected
+        }
+        error(failure) => {
+            fail("verify-source-build: cannot list {directory.to_string()}: {failure.kind}")
+            return ""
+        }
+    }
+}
+
+function archive_version(archive: string) -> string {
+    let name = archive.to_path().base_name()
+    match name.capture_groups("^scripts_(.+)_src\\.tar\\.gz$") {
+        ok(groups) => {
+            return groups.get_at_index(1).value_or(name)
+        }
+        error(_) => {
+            return name
+        }
+    }
+}
+
+let explicit_archive = process.arguments().get_at_index(0).value_or("")
+let mutable archive = explicit_archive
+if archive == "" {
+    archive = newest_source_archive(packaging_directory)
+}
+if archive == "" or not filesystem.path_exists(archive.to_path()) {
+    fail("verify-source-build: no source archive found")
+}
+match filesystem.get_path_status(archive.to_path()) {
+    ok(status) => {
+        if status.kind != "file" {
+            fail("verify-source-build: no source archive found")
+        }
+    }
+    error(_) => fail("verify-source-build: no source archive found")
+}
+
+let version = archive_version(archive)
+let work = match filesystem.make_temporary_directory("scripts-source-build-") {
+    ok(directory) => directory
+    error(failure) => {
+        fail("verify-source-build: make temporary directory: {failure.kind}")
+        p"."
+    }
+}
+process.defer(() => filesystem.remove_directory_tree(work).ignore_error())
+
+match process.run(process.request("tar", ["-xzf", archive, "-C", work.to_string(), "--strip-components=1"])) {
+    ok(completed) => {
+        if completed.exit_code != 0 {
+            fail("verify-source-build: tar extraction failed: {completed.standard_error.trim_whitespace()}")
+        }
+    }
+    error(failure) => fail("verify-source-build: tar: {failure.kind}: {failure.message}")
+}
+let core = work / "build-dependencies/core"
+let mutable core_present = false
+match filesystem.get_path_status(core) {
+    ok(status) => {
+        if status.kind == "directory" {
+            core_present = true
+        }
+    }
+    error(_) => {
+    }
+}
+if not core_present {
+    fail("verify-source-build: the archive has no build-dependencies/core")
+}
+
+let publish_request = process.request("dotnet", ["publish", "src/Scripts.App/Scripts.App.csproj", "-c", "Release", "-r", "linux-x64", "-m:1"]).with_working_directory(work)
+match process.run_inherit(publish_request) {
+    ok(exit_code) => {
+        if exit_code != 0 {
+            process.exit_with_code(exit_code)
+        }
+    }
+    error(failure) => fail("verify-source-build: dotnet publish: {failure.kind}: {failure.message}")
+}
+
+function published_version(binary: path) -> string {
+    match process.run(process.request(binary.to_string(), ["--version"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                fail("verify-source-build: the published binary exited {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+            }
+            return completed.standard_output.trim_end()
+        }
+        error(failure) => {
+            fail("verify-source-build: cannot run the published binary: {failure.kind}")
+            return ""
+        }
+    }
+}
+
+let binary = work / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
+let runner = work / "verify-scripts"
+match filesystem.copy_file_overwrite(source_path = binary, destination_path = runner) {
+    ok(_) => {
+    }
+    error(failure) => fail("verify-source-build: copy the published binary: {failure.kind}")
+}
+let reported = published_version(runner)
+if reported != "scripts {version}" {
+    io.write_standard_error_line("verify-source-build: the binary reports « {reported} », expected « scripts {version} »")
+    process.exit_with_code(1)
+}
+io.write_standard_output_line("verify-source-build: {reported}")

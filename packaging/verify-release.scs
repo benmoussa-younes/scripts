@@ -1,0 +1,523 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let packaging_directory = process.script_path().parent()
+let project_root = packaging_directory.parent()
+let mutable release_directory = packaging_directory
+let mutable write_evidence = false
+let mutable require_tag = false
+
+function usage_text() -> string {
+    return "usage: verify-release.scs [--write] [--require-tag] [--directory DIR]"
+}
+
+function die(message: string, status: integer) -> unit {
+    io.write_standard_error_line("verify-release: {message}")
+    process.exit_with_code(status)
+}
+
+function read_or_die(target: path, label: string, status: integer) -> string {
+    match filesystem.read_file(target) {
+        ok(content) => {
+            return content
+        }
+        error(failure) => {
+            die("{label}: {failure.kind}", status)
+            return ""
+        }
+    }
+}
+
+function regular_file(target: path) -> boolean {
+    match filesystem.get_path_status(target) {
+        ok(status) => {
+            return status.kind == "file" or status.kind == "symlink"
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function directory_exists(target: path) -> boolean {
+    match filesystem.get_path_status(target) {
+        ok(status) => {
+            return status.kind == "directory"
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function second_field(line: string) -> string {
+    let mutable index = 0
+    for part in line.split(" ") {
+        let trimmed = part.trim_whitespace()
+        if trimmed != "" {
+            if index == 1 {
+                return trimmed
+            }
+            index += 1
+        }
+    }
+    return ""
+}
+
+function find_archive_name(checksums: string, suffix: string) -> string {
+    for line in checksums.split("\n") {
+        let name = second_field(line)
+        if name.ends_with(suffix) {
+            return name
+        }
+    }
+    return ""
+}
+
+function verify_checksum_file(checksums: string, directory: path, label: string) -> unit {
+    for line in checksums.split("\n") {
+        let trimmed = line.trim_whitespace()
+        if trimmed == "" {
+            continue
+        }
+        let fields = trimmed.split(" ")
+        let expected = fields.get_at_index(0).value_or("").trim_whitespace()
+        let name = second_field(trimmed)
+        if expected == "" or name == "" {
+            die("{label}: malformed checksum line: {trimmed}", 4)
+        }
+        let target = directory / name
+        if not regular_file(target) {
+            die("{label}: missing file {name}", 4)
+        }
+        let actual = match filesystem.sha256_file(target) {
+            ok(digest) => digest
+            error(failure) => {
+                die("{label}: {name}: {failure.kind}", 4)
+                ""
+            }
+        }
+        if actual != expected {
+            die("{label}: checksum mismatch for {name}", 4)
+        }
+    }
+}
+
+function git_text(arguments: list<string>) -> string {
+    let root = process.script_path().parent().parent()
+    match process.run(process.request("git", arguments).with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return completed.standard_output.trim_whitespace()
+            }
+            return ""
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function git_succeeds(arguments: list<string>) -> boolean {
+    let root = process.script_path().parent().parent()
+    match process.run(process.request("git", arguments).with_working_directory(root)) {
+        ok(completed) => {
+            return completed.exit_code == 0
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function binary_version(binary: path, label: string) -> string {
+    match process.run(process.request(binary.to_string(), ["--version"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                let detail = (completed.standard_output + completed.standard_error).trim_whitespace()
+                die("{label}: exit {completed.exit_code}: {detail}", 4)
+            }
+            return completed.standard_output.trim_end()
+        }
+        error(failure) => {
+            die("{label}: {failure.kind}: {failure.message}", 4)
+            return ""
+        }
+    }
+}
+
+let arguments = process.arguments()
+let mutable index = 0
+while index < arguments.length() {
+    let argument = arguments[index]
+    if argument == "--write" {
+        write_evidence = true
+        index += 1
+    } else if argument == "--require-tag" {
+        require_tag = true
+        index += 1
+    } else if argument == "--directory" {
+        if index + 1 >= arguments.length() {
+            io.write_standard_error_line(usage_text())
+            process.exit_with_code(2)
+        }
+        match filesystem.get_real_path(arguments[index + 1].to_path()) {
+            ok(resolved) => {
+                release_directory = resolved
+            }
+            error(failure) => die("cannot enter {arguments[index + 1]}: {failure.kind}", 1)
+        }
+        index += 2
+    } else {
+        io.write_standard_error_line(usage_text())
+        process.exit_with_code(2)
+    }
+}
+let evidence = release_directory / "RELEASE-EVIDENCE"
+
+if not regular_file(release_directory / "SHA256SUMS") {
+    die("missing {release_directory.to_string()}/SHA256SUMS", 3)
+}
+if not regular_file(release_directory / "tarballs.sha256") {
+    die("missing {release_directory.to_string()}/tarballs.sha256", 3)
+}
+let sums = read_or_die(release_directory / "SHA256SUMS", "read SHA256SUMS", 3)
+let tarballs_sums = read_or_die(release_directory / "tarballs.sha256", "read tarballs.sha256", 3)
+let deb_name = second_field(sums.split("\n").get_at_index(0).value_or(""))
+let binary_name = find_archive_name(tarballs_sums, "_linux-x64.tar.gz")
+let source_name = find_archive_name(tarballs_sums, "_src.tar.gz")
+if deb_name == "" {
+    die("SHA256SUMS names no package", 3)
+}
+if binary_name == "" {
+    die("tarballs.sha256 names no binary archive", 3)
+}
+if source_name == "" {
+    die("tarballs.sha256 names no source archive", 3)
+}
+let deb = release_directory / deb_name
+let binary_tarball = release_directory / binary_name
+let source_tarball = release_directory / source_name
+for artifact in [deb, binary_tarball, source_tarball] {
+    if not regular_file(artifact) {
+        die("missing artefact: {artifact.to_string()}", 3)
+    }
+}
+
+verify_checksum_file(sums, release_directory, "SHA256SUMS")
+verify_checksum_file(tarballs_sums, release_directory, "tarballs.sha256")
+
+let work = match filesystem.make_temporary_directory("scripts-release-") {
+    ok(directory) => directory
+    error(failure) => {
+        die("cannot make a temporary directory: {failure.kind}", 1)
+        p"."
+    }
+}
+process.defer(() => filesystem.remove_directory_tree(work).ignore_error())
+
+let extracted_deb = work / "scripts-deb"
+match process.pipeline_to_file_overwrite(
+    [
+        process.request("dpkg-deb", ["--fsys-tarfile", deb.to_string()]),
+        process.request("tar", ["-xO", "./usr/bin/scripts"]),
+    ],
+    extracted_deb) {
+    ok(results) => {
+        for result in results {
+            if result.exit_code != 0 {
+                die("cannot extract usr/bin/scripts from the package", 4)
+            }
+        }
+    }
+    error(failure) => die("cannot extract usr/bin/scripts from the package: {failure.kind}", 4)
+}
+let listing = match process.run(process.request("tar", ["-tzf", binary_tarball.to_string()])) {
+    ok(completed) => completed
+    error(failure) => {
+        io.write_standard_error_line("verify-release: tar: {failure.kind}: {failure.message}")
+        process.exit_with_code(4)
+    }
+}
+if listing.exit_code != 0 {
+    die("cannot list the binary tarball: {listing.standard_error.trim_whitespace()}", 4)
+}
+let mutable binary_member = ""
+for line in listing.standard_output.lines() {
+    if binary_member == "" and line.ends_with("/scripts") {
+        binary_member = line
+    }
+}
+if binary_member == "" {
+    die("the binary tarball carries no scripts", 4)
+}
+let extracted_tar = work / "scripts-tar"
+match process.pipeline_to_file_overwrite(
+    [process.request("tar", ["-xzOf", binary_tarball.to_string(), binary_member])],
+    extracted_tar) {
+    ok(results) => {
+        for result in results {
+            if result.exit_code != 0 {
+                die("cannot extract {binary_member} from the binary tarball", 4)
+            }
+        }
+    }
+    error(failure) => die("cannot extract {binary_member}: {failure.kind}", 4)
+}
+for binary in [extracted_deb, extracted_tar] {
+    match filesystem.set_permissions(binary, 0o755) {
+        ok(_) => {
+        }
+        error(failure) => die("chmod {binary.to_string()}: {failure.kind}", 4)
+    }
+}
+
+let deb_sha = match filesystem.sha256_file(deb) {
+    ok(digest) => digest
+    error(failure) => {
+        die("sha256 {deb_name}: {failure.kind}", 4)
+        ""
+    }
+}
+let deb_binary = match filesystem.sha256_file(extracted_deb) {
+    ok(digest) => digest
+    error(failure) => {
+        die("sha256 scripts-deb: {failure.kind}", 4)
+        ""
+    }
+}
+let binary_tarball_sha = match filesystem.sha256_file(binary_tarball) {
+    ok(digest) => digest
+    error(failure) => {
+        die("sha256 {binary_name}: {failure.kind}", 4)
+        ""
+    }
+}
+let binary_tarball_binary = match filesystem.sha256_file(extracted_tar) {
+    ok(digest) => digest
+    error(failure) => {
+        die("sha256 scripts-tar: {failure.kind}", 4)
+        ""
+    }
+}
+let source_tarball_sha = match filesystem.sha256_file(source_tarball) {
+    ok(digest) => digest
+    error(failure) => {
+        die("sha256 {source_name}: {failure.kind}", 4)
+        ""
+    }
+}
+
+if deb_binary != binary_tarball_binary {
+    die("the .deb and the binary tarball carry different scripts binaries", 4)
+}
+let version_output = binary_version(extracted_deb, "the packaged scripts does not run")
+let tar_version_output = binary_version(extracted_tar, "the tarball scripts does not run")
+if version_output != tar_version_output {
+    die("the two scripts binaries report different versions: « {version_output} » / « {tar_version_output} »", 4)
+}
+let version = version_output.strip_prefix("scripts ")
+if version == version_output {
+    die("unexpected --version output: {version_output}", 4)
+}
+
+let version_base = match deb_name.capture_groups("^scripts_([^_]+)_amd64\\.deb$") {
+    ok(groups) => groups.get_at_index(1).value_or(deb_name)
+    error(_) => deb_name
+}
+if not (version == version_base or version.starts_with(version_base + "+") or version.starts_with(version_base + "_")) {
+    die("the package is named {version_base} but the binary reports {version}", 4)
+}
+if binary_name != "scripts_{version}_linux-x64.tar.gz" {
+    io.write_standard_error_line("verify-release: warning: the binary tarball is named {binary_name}, the payload reports {version}")
+}
+if source_name != "scripts_{version}_src.tar.gz" {
+    io.write_standard_error_line("verify-release: warning: the source tarball is named {source_name}, the payload reports {version}")
+}
+
+let built_hash = match version.capture_groups("\\+build\\.(.+)$") {
+    ok(groups) => groups.get_at_index(1).value_or("")
+    error(_) => {
+        match version.capture_groups("\\+[0-9][^.]*\\.(.+)$") {
+            ok(groups) => groups.get_at_index(1).value_or("")
+            error(_) => ""
+        }
+    }
+}
+let mutable built_from = ""
+if built_hash != "" and git_succeeds(["cat-file", "-e", "{built_hash}^\{commit\}"]) {
+    built_from = git_text(["rev-parse", "--short", "{built_hash}^\{commit\}"])
+}
+let mutable tag = ""
+if built_from != "" {
+    tag = git_text(["describe", "--tags", "--exact-match", built_from])
+} else {
+    if git_succeeds(["rev-parse", "-q", "--verify", "refs/tags/v{version}^\{commit\}"]) {
+        built_from = git_text(["rev-parse", "--short", "refs/tags/v{version}^\{commit\}"])
+        tag = "v{version}"
+    }
+}
+
+function run_pipeline_or_die(requests: list<run_request>, message: string, status: integer) -> unit {
+    match process.pipeline(requests) {
+        ok(results) => {
+            for result in results.stage_results {
+                if result.exit_code != 0 {
+                    die("{message}: exit {result.exit_code}", status)
+                }
+            }
+        }
+        error(failure) => die("{message}: {failure.kind}", status)
+    }
+}
+
+function directories_equal(left: path, right: path) -> boolean {
+    match process.run(process.request("diff", ["-r", left.to_string(), right.to_string()])) {
+        ok(completed) => {
+            return completed.exit_code == 0
+        }
+        error(failure) => {
+            die("diff: {failure.kind}: {failure.message}", 5)
+            return false
+        }
+    }
+}
+
+if built_from != "" {
+    let source_archive = work / "source-archive"
+    let source_tag = work / "source-tag"
+    match filesystem.make_directory(source_archive) {
+        ok(_) => {
+        }
+        error(failure) => die("mkdir source-archive: {failure.kind}", 5)
+    }
+    match filesystem.make_directory(source_tag) {
+        ok(_) => {
+        }
+        error(failure) => die("mkdir source-tag: {failure.kind}", 5)
+    }
+    run_pipeline_or_die(
+        [process.request("tar", ["-xzf", source_tarball.to_string(), "-C", source_archive.to_string(), "--strip-components=1"])],
+        "cannot extract the source archive", 5)
+    run_pipeline_or_die(
+        [
+            process.request("git", ["-C", project_root.to_string(), "archive", built_from]),
+            process.request("tar", ["-x", "-C", source_tag.to_string()]),
+        ],
+        "cannot archive {built_from}", 5)
+    let core_version = read_or_die(project_root / "CORE_VERSION", "read CORE_VERSION", 5).trim_whitespace()
+    let core_commit = read_or_die(project_root / "CORE_COMMIT", "read CORE_COMMIT", 5).trim_whitespace()
+    let core_record_path = source_archive / "CORE-COMMIT.txt"
+    let mutable core_record = ""
+    if regular_file(core_record_path) {
+        core_record = read_or_die(core_record_path, "read CORE-COMMIT.txt", 5)
+    }
+    if not core_record.starts_with("{core_version} {core_commit}") {
+        die("the source archive Core pin is not {core_version} {core_commit}", 5)
+    }
+    if directory_exists(project_root / "build-dependencies/core/.git") {
+        let core_tag = work / "core-tag"
+        match filesystem.make_directory(core_tag) {
+            ok(_) => {
+            }
+            error(failure) => die("mkdir core-tag: {failure.kind}", 5)
+        }
+        run_pipeline_or_die(
+            [
+                process.request("git", ["-C", (project_root / "build-dependencies/core").to_string(), "archive", "HEAD"]),
+                process.request("tar", ["-x", "-C", core_tag.to_string()]),
+            ],
+            "cannot archive the pinned Core tree", 5)
+        if not directories_equal(left = core_tag, right = source_archive / "build-dependencies/core") {
+            die("the source archive Core tree does not match {core_commit}", 5)
+        }
+    }
+    for leftover in [source_archive / "VERSION", source_archive / "CORE-COMMIT.txt"] {
+        if regular_file(leftover) {
+            match filesystem.remove_file(leftover) {
+                ok(_) => {
+                }
+                error(failure) => die("remove {leftover.to_string()}: {failure.kind}", 5)
+            }
+        }
+    }
+    let core_directory = source_archive / "build-dependencies"
+    if directory_exists(core_directory) {
+        match filesystem.remove_directory_tree(core_directory) {
+            ok(_) => {
+            }
+            error(failure) => die("remove build-dependencies: {failure.kind}", 5)
+        }
+    }
+    if not directories_equal(left = source_tag, right = source_archive) {
+        die("the source archive does not match the whole tree of {built_from}", 5)
+    }
+}
+
+let block = "version\t{version}\n" +
+"tag\t{tag}\n" +
+"built_from\t{built_from}\n" +
+"deb\t{deb_sha}\n" +
+"deb_binary\t{deb_binary}\n" +
+"binary_tarball\t{binary_tarball_sha}\n" +
+"binary_tarball_binary\t{binary_tarball_binary}\n" +
+"source_tarball\t{source_tarball_sha}"
+
+if require_tag {
+    if tag == "" {
+        die("--require-tag: the artefacts were not built from a tag (version {version})", 7)
+    }
+    if version.contains("+") or version.contains("_") {
+        die("--require-tag: the version carries build metadata: {version}", 7)
+    }
+    let tagged_commit = git_text(["rev-parse", "--short", "refs/tags/{tag}^\{commit\}"])
+    if built_from != tagged_commit {
+        die("--require-tag: built from {built_from}, tag {tag} is {tagged_commit}", 7)
+    }
+    match process.find_program_path("gpg") {
+        ok(_) => {
+        }
+        error(_) => die("--require-tag: gpg is required to verify the signed tag", 7)
+    }
+    if not git_succeeds(["verify-tag", tag]) {
+        die("--require-tag: {tag} is not a verified signed tag (import packaging/maintainer-key.asc)", 7)
+    }
+    if binary_name != "scripts_{version}_linux-x64.tar.gz" {
+        die("--require-tag: the binary tarball name does not carry {version}", 7)
+    }
+    if source_name != "scripts_{version}_src.tar.gz" {
+        die("--require-tag: the source tarball name does not carry {version}", 7)
+    }
+}
+
+if write_evidence {
+    match filesystem.write_file_overwrite(block + "\n", evidence) {
+        ok(_) => {
+        }
+        error(failure) => die("cannot write {evidence.to_string()}: {failure.kind}", 6)
+    }
+} else {
+    if not regular_file(evidence) {
+        die("missing {evidence.to_string()}; run verify-release.scs --write", 6)
+    }
+    let existing = read_or_die(evidence, "read RELEASE-EVIDENCE", 6)
+    if existing != block + "\n" {
+        die("the artefacts do not match RELEASE-EVIDENCE (regenerate with --write after a rebuild)", 6)
+    }
+}
+
+let mutable tag_display = tag
+if tag == "" {
+    tag_display = "(none)"
+}
+let mutable built_display = built_from
+if built_from == "" {
+    built_display = "unknown"
+}
+io.write_standard_output_line("verify-release: OK")
+io.write_standard_output_line("  version      {version}")
+io.write_standard_output_line("  tag          {tag_display}")
+io.write_standard_output_line("  built from   {built_display}")
+io.write_standard_output_line("  deb          {deb_sha}")
+io.write_standard_output_line("  scripts binary   {deb_binary}")
