@@ -50,7 +50,7 @@
     <Authors>Younes BENMOUSSA</Authors>
     <Company>Scripts</Company>
     <Product>Scripts</Product>
-    <Copyright>Copyright (C) 2026 Younes BENMOUSSA &lt;younes.benmoussa@pm.me&gt;</Copyright>
+    <Copyright>Copyright (C) 2026 Younes BENMOUSSA &lt;younes.benmoussa@bit-crafts.com&gt;</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
