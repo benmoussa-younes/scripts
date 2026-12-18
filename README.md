@@ -79,6 +79,7 @@ gh attestation verify <asset> --repo benmoussa-younes/scripts
   closed without review.
 - Fork the project to change it; the licence grants use, study, change and
   redistribution.
+- Workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Security reports: [`SECURITY.md`](SECURITY.md), never a public issue.
 
 ## Maintainers
