@@ -7,7 +7,7 @@ scripts (0.7.1) unstable; urgency=medium
   * The gate creates its log and lock directories natively; the release
     evidence reads the source archive Core at build-dependencies/core.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Thu, 10 Dec 2026 18:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Thu, 10 Dec 2026 18:00:00 +0000
 
 scripts (0.7.0) unstable; urgency=medium
 
@@ -33,7 +33,7 @@ scripts (0.7.0) unstable; urgency=medium
     .scs; the local licence check is .scs and the official reuse lint runs in
     CI.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Thu, 10 Dec 2026 00:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Thu, 10 Dec 2026 00:00:00 +0000
 
 scripts (0.6.0) unstable; urgency=medium
 
@@ -61,7 +61,7 @@ scripts (0.6.0) unstable; urgency=medium
   * release.scs next no longer renames a released Debian changelog entry or a
     released CHANGELOG section.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Mon, 07 Dec 2026 22:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Mon, 07 Dec 2026 22:00:00 +0000
 
 scripts (0.5.1) unstable; urgency=medium
 
@@ -69,7 +69,7 @@ scripts (0.5.1) unstable; urgency=medium
     lintian rejected the duplicate date; 0.5.1 is the first published 0.5
     release.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 19:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 19:00:00 +0000
 
 scripts (0.5.0) unstable; urgency=medium
 
@@ -85,7 +85,7 @@ scripts (0.5.0) unstable; urgency=medium
   * The Debian package depends on `libsodium23`; the dependency is listed in
     `packaging/scripts-dependencies.spdx`.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 12:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 12:00:00 +0000
 
 scripts (0.4.0) unstable; urgency=medium
 
@@ -103,7 +103,7 @@ scripts (0.4.0) unstable; urgency=medium
     resolution; `tools/scripts/binaries/gate --bench` pins ten workloads
     against the pre-performance baseline.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 12:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sun, 06 Dec 2026 12:00:00 +0000
 
 scripts (0.3.3) unstable; urgency=medium
 
@@ -119,7 +119,7 @@ scripts (0.3.3) unstable; urgency=medium
   * v0.3.2 was tagged before its version metadata was committed and never
     produced a release; the code content of 0.3.3 is the 0.3.2 change set.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Fri, 04 Dec 2026 20:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Fri, 04 Dec 2026 20:00:00 +0000
 
 scripts (0.3.0) unstable; urgency=medium
 
@@ -135,7 +135,7 @@ scripts (0.3.0) unstable; urgency=medium
   * NuGet restore is locked (packages.lock.json, RestoreLockedMode), and the
     gate runs shellcheck on the packaging and tooling scripts.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Thu, 26 Nov 2026 18:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Thu, 26 Nov 2026 18:00:00 +0000
 
 scripts (0.2.2) unstable; urgency=medium
 
@@ -146,7 +146,7 @@ scripts (0.2.2) unstable; urgency=medium
   * The README documents provenance attestations instead of a detached
     OpenPGP signature.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Thu, 26 Nov 2026 08:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Thu, 26 Nov 2026 08:00:00 +0000
 
 scripts (0.2.1) unstable; urgency=medium
 
@@ -157,7 +157,7 @@ scripts (0.2.1) unstable; urgency=medium
   * README rewritten (why, quick start, security policy); contributions are
     declined and a fork is the supported path.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sun, 22 Nov 2026 15:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sun, 22 Nov 2026 15:00:00 +0000
 
 scripts (0.2.0) unstable; urgency=medium
 
@@ -176,21 +176,21 @@ scripts (0.2.0) unstable; urgency=medium
   * Ship a `scripts(1)` manual page; the gate checks that the Debian,
     CHANGELOG and README metadata name one version before the tag.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sat, 21 Nov 2026 00:22:20 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sat, 21 Nov 2026 00:22:20 +0000
 
 scripts (0.1.2) unstable; urgency=medium
 
   * Make the release gate portable on GitHub Actions: CPU-count-aware parallel
     bound and a descriptor probe above stdio. No language change.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 20:06:46 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 20:06:46 +0000
 
 scripts (0.1.1) unstable; urgency=medium
 
   * Fix a closed standard input when the .NET runtime owns descriptor 0: treat
     it as an absent stream, not as a script (GitHub Actions, 251 regression).
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 19:57:27 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 19:57:27 +0000
 
 scripts (0.1.0) unstable; urgency=medium
 
@@ -206,4 +206,4 @@ scripts (0.1.0) unstable; urgency=medium
     - vendored Core subset (Results, Serialization.Values, Concurrency) under
       LGPL-3.0-or-later; the language itself is GPL-3.0-or-later.
 
- -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 00:00:00 +0000
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Tue, 17 Nov 2026 00:00:00 +0000
