@@ -3,7 +3,7 @@ Upstream-Name: scripts
 Source: https://github.com/benmoussa-younes/scripts
 
 Files: *
-Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 Comment: the published binary links the pinned Core library
  (LGPL-3.0-or-later, https://github.com/benmoussa-younes/core at the commit in
  CORE_COMMIT); its licence text is installed as
@@ -61,7 +61,7 @@ License: ISC
  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Files: README.md CHANGELOG.md THIRD-PARTY
-Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 License: CC-BY-SA-4.0
  This work is licensed under the Creative Commons Attribution-ShareAlike 4.0
  International License. To view a copy of this license, visit
