@@ -1,4 +1,4 @@
-# Text files are UTF-8 with LF, on every platform (root AGENTS.md).
+# Text files are UTF-8 with LF, on every platform.
 * text=auto eol=lf
 
 # Binary fixtures and assets: never normalized.

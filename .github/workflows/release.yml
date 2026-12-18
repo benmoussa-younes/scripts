@@ -93,6 +93,9 @@ jobs:
               as_user env PATH="/work/src/Scripts.App/bin/Release/net10.0/linux-x64/publish:/usr/local/bin:/usr/bin:/bin" tools/scripts/binaries/gate.scs all
             ' 2>&1 | tee gate.log
 
+      - name: Put the published binary on PATH
+        run: echo "$PWD/src/Scripts.App/bin/Release/net10.0/linux-x64/publish" >> "$GITHUB_PATH"
+
       - name: Verify tag matches the version
         run: |
           version="$(sh tools/scripts/binaries/version.sh)"
