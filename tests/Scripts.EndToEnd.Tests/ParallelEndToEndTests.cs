@@ -5,19 +5,11 @@ using System.Diagnostics;
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>
-/// Serializes the parallel end-to-end tests: they start real children and inspect live process state, and the timed
-/// dispatch guard below must not compete with the rest of the suite for the host's CPU.
-/// </summary>
 [CollectionDefinition(ParallelEndToEndTests.CollectionName, DisableParallelization = true)]
 public sealed class ParallelEndToEndTestsCollection
 {
 }
 
-/// <summary>
-/// <c>parallel</c> on the real process (DESIGN §7.10.1). The group-kill probes write unique markers so the
-/// tests can prove the children are gone after the call, not merely that the call returned.
-/// </summary>
 [Collection(ParallelEndToEndTests.CollectionName)]
 public sealed class ParallelEndToEndTests
 {
@@ -56,8 +48,6 @@ public sealed class ParallelEndToEndTests
             Assert.Equal("spawn_failed\n", result.StandardOutput);
             Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"abort took {stopwatch.Elapsed}");
 
-            // The children are killed by the abort, not left running for their own 30 seconds. The probe's own
-            // shell carries the marker in its argv, so it is the single allowed match.
             var survivors = CountMarkerProcesses(marker);
             Assert.True(survivors <= 1, $"{survivors - 1} child process(es) survived the abort");
         }
@@ -67,12 +57,6 @@ public sealed class ParallelEndToEndTests
         }
     }
 
-    /// <summary>
-    /// BLOCKER-2 regression on the real process: the failing request is <em>last</em>, behind a live
-    /// <c>sleep 30</c>. With the old 16-item block the failure was only reached once the sleeper had finished,
-    /// so the call waited for it and the child was left running; per-item dispatch reaches the failure at once
-    /// and the group-kill removes the sleeper.
-    /// </summary>
     [Fact]
     public void Exec_all_aborts_on_a_last_failure_and_kills_the_in_flight_child()
     {
@@ -112,21 +96,6 @@ public sealed class ParallelEndToEndTests
         }
     }
 
-    /// <summary>
-    /// MAJOR-1 regression: <c>workers</c> was inert for lists up to 16 items (one worker owned the whole
-    /// 16-item block), so the map ran as fast at <c>workers=1</c> as at <c>workers=4</c>. Per-item dispatch
-    /// must visibly use the requested concurrency on the real process.
-    ///
-    /// The workload is <em>sleep-based</em>, not CPU-bound on purpose: 16 items of 40 ms take at least 640 ms
-    /// at <c>workers=1</c> and at least 160 ms at <c>workers=4</c>, and sleeps overlap regardless of the host's
-    /// CPU load. A CPU-bound workload is the wrong probe here: when the host is loaded (another test suite
-    /// running), both configurations slow down together and the ratio collapses on host contention instead
-    /// of exposing a dispatch regression.
-    ///
-    /// Each configuration is measured <see cref="TimeMapAttempts"/> times and the best (smallest) sample is
-    /// kept, as <c>src/tests/AGENTS.md</c> requires for timed tests: noise only adds time. The 0.7 ratio is
-    /// a wide anti-regression guard, not a performance measurement.
-    /// </summary>
     [Fact]
     public void Map_with_four_workers_is_faster_than_workers_one_for_sixteen_items()
     {
@@ -146,7 +115,6 @@ public sealed class ParallelEndToEndTests
         }
     }
 
-    /// <summary>Attempts per configuration; the smallest sample is kept to filter scheduler noise.</summary>
     private const int TimeMapAttempts = 3;
 
     private static TimeSpan BestTimeMap(string directory, int workers)
@@ -258,8 +226,6 @@ public sealed class ParallelEndToEndTests
             startInfo.ArgumentList.Add(script);
             using var process = Process.Start(startInfo)!;
 
-            // Wait for the six children themselves, then interrupt: a signal before they start would let the
-            // survivor assertion pass vacuously.
             Assert.True(WaitForMarkerProcesses(marker, 6, 10_000), "the six children never started");
             SendTermination(process.Id);
             process.WaitForExit();
@@ -308,7 +274,6 @@ public sealed class ParallelEndToEndTests
         signaler.WaitForExit();
     }
 
-    /// <summary>Live processes whose command line carries the unique marker (the 30 s sleepers of the probes).</summary>
     private static int CountMarkerProcesses(string marker)
     {
         var startInfo = new ProcessStartInfo("/bin/sh")

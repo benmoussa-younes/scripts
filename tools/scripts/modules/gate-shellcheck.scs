@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# gate-shellcheck — shellcheck on the repository's own shell tooling.
 
 import "./repo.scs" as repo
 import "./shellcheck.scs" as shellcheck
@@ -10,7 +9,6 @@ public function check(base: path, options: map<string, string>) -> list<string> 
         "packaging/build-deb.sh",
         "packaging/build-tarballs.sh",
         "packaging/smoke-test.sh",
-        "packaging/verify-release.sh",
         "tools/scripts/binaries/version.sh",
     ]
     let mutable arguments = ["-S", "warning"]

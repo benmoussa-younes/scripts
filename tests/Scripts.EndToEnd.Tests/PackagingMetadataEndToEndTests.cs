@@ -5,7 +5,6 @@ using System.Diagnostics;
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>The packaging-metadata checker accepts one version and names every mismatch.</summary>
 public sealed class PackagingMetadataEndToEndTests
 {
     private const string Changelog =
@@ -18,9 +17,9 @@ public sealed class PackagingMetadataEndToEndTests
         "Scripts 0.2.0 is the current release.\n\nsudo apt install ./scripts_0.2.0_amd64.deb\ntar -xzf scripts_0.2.0_linux-x64.tar.gz\nsudo install -m 755 scripts-0.2.0/scripts /usr/local/bin/scripts\ngit verify-tag v0.2.0\ngh attestation verify scripts_0.2.0_amd64.deb --repo example/scripts\n";
 
     private const string ReleaseWorkflow =
-        "jobs:\n  build:\n    steps:\n      - name: Verify\n        run: |\n          gpg --batch --import packaging/maintainer-key.asc\n          bash packaging/verify-release.sh --require-tag\n      - name: Attest\n        uses: actions/attest-build-provenance@4d101475d8b2 # v4\n        with:\n          subject-path: artifacts/*\n      - name: Upload\n        uses: actions/upload-artifact@v6\n        with:\n          path: artifacts/*\n  release:\n    needs: build\n    steps:\n      - name: Create\n        run: gh release create v0.2.0 artifacts/*\n";
+        "jobs:\n  build:\n    steps:\n      - name: Verify\n        run: |\n          gpg --batch --import packaging/maintainer-key.asc\n          packaging/verify-release.scs --require-tag\n      - name: Attest\n        uses: actions/attest-build-provenance@4d101475d8b2\n        with:\n          subject-path: artifacts/*\n      - name: Upload\n        uses: actions/upload-artifact@v6\n        with:\n          path: artifacts/*\n  release:\n    needs: build\n    steps:\n      - name: Create\n        run: gh release create v0.2.0 artifacts/*\n";
 
-    private const string ReleaseChecker = "usage: verify-release.sh [--write] [--require-tag] [--directory DIR]\n";
+    private const string ReleaseChecker = "usage: verify-release.scs [--write] [--require-tag] [--directory DIR]\n";
 
     [Fact]
     public void The_packaging_checker_accepts_one_version_and_names_each_mismatch()
@@ -87,10 +86,10 @@ public sealed class PackagingMetadataEndToEndTests
             {
                 (
                     ReleaseWorkflow.Replace(
-                        "bash packaging/verify-release.sh --require-tag",
-                        "bash packaging/verify-release.sh --write",
+                        "packaging/verify-release.scs --require-tag",
+                        "packaging/verify-release.scs --write",
                         StringComparison.Ordinal),
-                    ".github/workflows/release.yml: has no 'bash packaging/verify-release.sh --require-tag' line"
+                    ".github/workflows/release.yml: has no 'packaging/verify-release.scs --require-tag' line"
                 ),
                 (
                     ReleaseWorkflow.Replace("maintainer-key.asc", "maintainer-key.pgp", StringComparison.Ordinal),
@@ -98,7 +97,7 @@ public sealed class PackagingMetadataEndToEndTests
                 ),
                 (
                     ReleaseWorkflow.Replace(
-                        "      - name: Attest\n        uses: actions/attest-build-provenance@4d101475d8b2 # v4\n",
+                        "      - name: Attest\n        uses: actions/attest-build-provenance@4d101475d8b2\n",
                         "",
                         StringComparison.Ordinal),
                     ".github/workflows/release.yml: has no 'uses: actions/attest-build-provenance@' line"
@@ -148,7 +147,7 @@ public sealed class PackagingMetadataEndToEndTests
             var checkerResult = Run(checker);
             Assert.Equal(1, checkerResult.ExitCode);
             Assert.Contains(
-                "packaging/verify-release.sh: references SHA256SUMS.asc, but no release publishes a signature",
+                "packaging/verify-release.scs: references SHA256SUMS.asc, but no release publishes a signature",
                 checkerResult.StandardError,
                 StringComparison.Ordinal);
 
@@ -228,7 +227,7 @@ public sealed class PackagingMetadataEndToEndTests
         File.WriteAllText(Path.Combine(debian, "control"), control);
         File.WriteAllText(Path.Combine(root, "CHANGELOG.md"), markdown);
         File.WriteAllText(Path.Combine(root, "README.md"), readme);
-        File.WriteAllText(Path.Combine(root, "packaging", "verify-release.sh"), checker ?? ReleaseChecker);
+        File.WriteAllText(Path.Combine(root, "packaging", "verify-release.scs"), checker ?? ReleaseChecker);
         File.WriteAllText(Path.Combine(root, "packaging", "scripts-dependencies.spdx"), DependencySbom);
         var workflows = Path.Combine(root, ".github", "workflows");
         Directory.CreateDirectory(workflows);

@@ -1,13 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# gate-tree — the published tree, the root markdown allowlist and the profile.
 
 import "./repo.scs" as repo
 
 public function check(base: path, options: map<string, string>) -> list<string> {
     let required: list<string> = [
         "README.md",
-        "AGENTS.md",
         "CHANGELOG.md",
         "SECURITY.md",
         "REUSE.toml",
@@ -34,7 +32,7 @@ public function check(base: path, options: map<string, string>) -> list<string> 
 
     match repo.git_files(base) {
         ok(files) => {
-            let allowed_root_markdown = ["README.md", "AGENTS.md", "CHANGELOG.md", "SECURITY.md", "TRADEMARK.md"]
+            let allowed_root_markdown = ["README.md", "CHANGELOG.md", "SECURITY.md"]
             for raw in files {
                 let file = raw.trim_whitespace()
                 if file.ends_with(".md") and not file.contains("/") and not allowed_root_markdown.contains(file) {

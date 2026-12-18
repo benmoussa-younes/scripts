@@ -1,4 +1,4 @@
-# Text files are UTF-8 with LF, on every platform (root AGENTS.md).
+# Text files are UTF-8 with LF, on every platform.
 * text=auto eol=lf
 
 # Binary fixtures and assets: never normalized.
@@ -27,9 +27,7 @@ packaging/RELEASE-EVIDENCE export-ignore
 # source: they describe how the repository is worked on, not how scripts is built
 # or run (owner decision of 2026-10-23). `git archive` honours these rules, so
 # a source tarball never ships them.
-AGENTS.md export-ignore
-**/AGENTS.md export-ignore
-CLAUDE.md export-ignore
+**/CLAUDE.md export-ignore
 GEMINI.md export-ignore
 
 # Version-control and editor scaffolding: git never archives `.git` itself, and

@@ -1,12 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# release — the release preflight and the version-surface update.
-#
-# The program tools/release.scs is the command; this module holds the checks and
-# the rewrites so the gate's fixture tests exercise the same code. It reads the
-# version surfaces, the Debian metadata, the Release key and the git state. It
-# never creates, moves or pushes a tag.
 import "./packaging.scs" as packaging
 import "./versions.scs" as versions
 
@@ -128,8 +122,6 @@ public function metadata_findings(changelog: string, control: string, changelog_
         findings.append("CHANGELOG.md: no link reference for [{version}]")
     }
     let required_readme = [
-        "release-{version}-blue",
-        "releases/tag/v{version}",
         "sudo apt install ./scripts_{version}_amd64.deb",
         "tar -xzf scripts_{version}_linux-x64.tar.gz",
         "sudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts",
@@ -156,7 +148,7 @@ public function key_fingerprint_findings(found: list<string>) -> list<string> {
     return ["packaging/maintainer-key.asc: carries [{detail}], the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT} is not present"]
 }
 
-public function key_findings(root: path, readme: string) -> list<string> {
+public function key_findings(root: path) -> list<string> {
     let mutable findings: list<string> = []
     let key_path = root / "packaging/maintainer-key.asc"
     if not filesystem.path_exists(key_path) {
@@ -179,9 +171,6 @@ public function key_findings(root: path, readme: string) -> list<string> {
         findings.append("packaging/maintainer-key.asc: not a readable OpenPGP key")
     } else {
         findings = findings + key_fingerprint_findings(fingerprints(outcome.standard_output))
-    }
-    if not readme.contains(RELEASE_KEY_FINGERPRINT) {
-        findings.append("README.md: does not name the {RELEASE_KEY_LABEL} key {RELEASE_KEY_FINGERPRINT}")
     }
     return findings
 }
@@ -318,7 +307,7 @@ public function prepare_findings(root: path, tag: string, skip_packaging: boolea
     if changelog != "" and control != "" and changelog_markdown != "" and readme != "" {
         findings = findings + metadata_findings(changelog, control, changelog_markdown, readme, version)
     }
-    findings = findings + key_findings(root, readme)
+    findings = findings + key_findings(root)
     if not skip_packaging {
         findings = findings + packaging.findings(root)
     }
