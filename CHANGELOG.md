@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Core is pinned to v0.5.0.
+- The Verdant Signal palette name is removed from names and documentation.
+- CI drops the benchmark from the release workflow, pins the CodeQL actions
+  together and adds CONTRIBUTING; the legacy mark document leaves the licence
+  allowlist and the metadata uses the owner contact address.
+
 ## [0.7.1] - 2026-12-10
 
 ### Changed
