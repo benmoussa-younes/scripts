@@ -11,7 +11,7 @@ one native executable.
 - Static checks, typed errors and one binary with no .NET runtime.
 - Not a general-purpose language: use Bash for a few lines of shell, Python
   for its ecosystem, Go or Rust for services and compute.
-- A program is launched only through an explicit request, never a shell string.
+- A program is launched only through an explicit request, never a shell string. An interpreter target refused by `process.run` exits with `SCRIPTS-PROCESS-0001`.
 - `scripts run --profile policy.json` applies a capability policy with
   Landlock, seccomp, rlimits and a per-child namespace, and fails closed when
   the kernel cannot enforce it.
@@ -25,8 +25,11 @@ from source needs the .NET SDK 10, clang, zlib1g-dev and Git.
 Install a release package:
 
 ```sh
-sudo apt install ./scripts_<version>_amd64.deb
+sudo apt install ./scripts_0.7.1_amd64.deb
 scripts --version
+# or from the binary tarball
+tar -xzf scripts_0.7.1_linux-x64.tar.gz
+sudo install -m 755 scripts-0.7.1/scripts /usr/local/bin/scripts
 ```
 
 Write and run a first script:
@@ -50,6 +53,15 @@ src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts --version
 
 `scripts describe --format json` is the machine-readable language reference;
 `scripts explain <file>` explains one script.
+
+Scripts 0.7.1 is the current release.
+
+Verify a signed tag and the attestation:
+
+```sh
+git verify-tag <tag>
+gh attestation verify <asset> --repo benmoussa-younes/scripts
+```
 
 ## Help
 

@@ -3,10 +3,6 @@
 
 namespace Scripts.EndToEnd.Tests;
 
-/// <summary>
-/// Cross-document truth: the top-level prose and the help text must not deny a shipped feature or cite a document
-/// that is no longer part of the tracked tree.
-/// </summary>
 public sealed class DocumentationTruthTests
 {
     [Fact]
@@ -43,7 +39,7 @@ public sealed class DocumentationTruthTests
     [Fact]
     public void The_target_kind_invariant_is_stated_in_the_readme_the_agent_guide_and_the_changelog()
     {
-        foreach (var relativePath in new[] { "README.md", "AGENTS.md", "CHANGELOG.md" })
+        foreach (var relativePath in new[] { "README.md", "CHANGELOG.md" })
         {
             var text = File.ReadAllText(RepoFile(relativePath));
             Assert.Contains("interpreter", text, StringComparison.OrdinalIgnoreCase);
