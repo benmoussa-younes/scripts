@@ -1,3 +1,11 @@
+scripts (0.7.3) unstable; urgency=medium
+
+  * The crypto module loads libsodium from the numbered soname installed
+    (`libsodium.so.23` on trixie, `libsodium.so.26` on forky) instead of a
+    hard-coded version; the package accepts `libsodium23 | libsodium26`.
+
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sat, 19 Dec 2026 20:00:00 +0000
+
 scripts (0.7.2) unstable; urgency=medium
 
   * Reference: `scripts describe` publishes record patterns, enum patterns,
