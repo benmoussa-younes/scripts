@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Scripts.Core;
@@ -9,7 +11,18 @@ namespace Scripts.Runtime.Crypto;
 
 internal static partial class CryptoNative
 {
-    private const string LibraryName = "libsodium.so.23";
+    private const string LibraryName = "sodium";
+    private const string LibraryPrefix = "libsodium.so.";
+    private static readonly string[] LibraryDirectories =
+    [
+        "/usr/lib/x86_64-linux-gnu",
+        "/lib/x86_64-linux-gnu",
+        "/usr/local/lib",
+        "/usr/lib64",
+        "/lib64",
+        "/usr/lib",
+        "/lib",
+    ];
     private const int PasswordHashBytes = 128;
     private const int XChaCha20KeyBytes = 32;
     private const int XChaCha20NonceBytes = 24;
@@ -19,7 +32,13 @@ internal static partial class CryptoNative
     private const long MaximumArgon2MemoryBytes = 64 * 1024 * 1024;
     private const long MaximumArgon2Parallelism = 4;
 
+    private static readonly Lazy<IntPtr> Handle = new(LoadLibrary);
     private static readonly Lazy<bool> Available = new(Probe);
+
+    static CryptoNative()
+    {
+        NativeLibrary.SetDllImportResolver(typeof(CryptoNative).Assembly, Resolve);
+    }
 
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
@@ -62,9 +81,71 @@ internal static partial class CryptoNative
         byte[] nonce,
         byte[] key);
 
+    internal static IReadOnlyList<string> OrderSonameFiles(IEnumerable<string> names)
+    {
+        var numbered = new List<(int Version, string Name)>();
+        foreach (var name in names)
+        {
+            if (!name.StartsWith(LibraryPrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var suffix = name[LibraryPrefix.Length..];
+            if (suffix.Length == 0 || !suffix.All(character => character is >= '0' and <= '9'))
+            {
+                continue;
+            }
+
+            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var version))
+            {
+                numbered.Add((version, name));
+            }
+        }
+
+        return numbered
+            .OrderByDescending(entry => entry.Version)
+            .Select(entry => entry.Name)
+            .ToList();
+    }
+
+    private static IntPtr LoadLibrary()
+    {
+        foreach (var directory in LibraryDirectories)
+        {
+            IEnumerable<string> entries;
+            try
+            {
+                if (!Directory.Exists(directory))
+                {
+                    continue;
+                }
+
+                entries = Directory.EnumerateFiles(directory, "libsodium.so.*").Select(Path.GetFileName).OfType<string>().ToList();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var name in OrderSonameFiles(entries))
+            {
+                if (NativeLibrary.TryLoad(Path.Combine(directory, name), out var handle))
+                {
+                    return handle;
+                }
+            }
+        }
+
+        return NativeLibrary.TryLoad("libsodium.so", out var fallback) ? fallback : IntPtr.Zero;
+    }
+
+    private static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath) =>
+        libraryName == LibraryName ? Handle.Value : IntPtr.Zero;
+
     private static bool Probe()
     {
-        if (!NativeLibrary.TryLoad(LibraryName, out var handle))
+        if (Handle.Value == IntPtr.Zero)
         {
             return false;
         }
@@ -73,13 +154,9 @@ internal static partial class CryptoNative
         {
             return sodium_init() == 0;
         }
-        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return false;
-        }
-        finally
-        {
-            NativeLibrary.Free(handle);
         }
     }
 
@@ -344,7 +421,7 @@ internal static partial class CryptoNative
     }
 
     private static Value Unsupported(string subject) =>
-        Failure("unsupported_platform", subject, "libsodium (libsodium.so.23) is not available on this host");
+        Failure("unsupported_platform", subject, "libsodium (libsodium.so.N) is not available on this host");
 
     private static string TextAt(Value[] arguments, int position) => ((StringValue)arguments[position]).Text;
 
