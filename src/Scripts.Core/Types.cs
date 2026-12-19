@@ -310,7 +310,7 @@ public static class BuiltinTypes
     public static IReadOnlyList<string> PathStatusKinds { get; } = ["file", "directory", "symlink", "other"];
 
     public static IReadOnlyList<string>? PathKindKindsOf(string typeName) =>
-    typeName is "path_status" or "directory_entry" ? PathStatusKinds : null;
+        typeName is "path_status" or "directory_entry" ? PathStatusKinds : null;
 
     private static readonly Dictionary<string, string> Summaries = new(StringComparer.Ordinal)
     {

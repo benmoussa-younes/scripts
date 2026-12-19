@@ -179,7 +179,7 @@ public sealed class IntegerValue(long number) : Value
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IntegerValue From(long number) =>
-    number >= Low && number <= High ? Cache[number - Low] : new IntegerValue(number);
+        number >= Low && number <= High ? Cache[number - Low] : new IntegerValue(number);
 
     public override bool Equals(object? other) => other is IntegerValue value && Number == value.Number;
 

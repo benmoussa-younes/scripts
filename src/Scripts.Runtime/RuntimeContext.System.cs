@@ -14,17 +14,17 @@ public sealed partial class RuntimeContext : IDisposable
     private static readonly TimeSpan ForcedExitFlushTimeout = TimeSpan.FromMilliseconds(200);
 
     public RuntimeContext()
-    : this(FileDescriptorOutputChannel.ForStandardOutput(), FileDescriptorOutputChannel.ForStandardError(), [])
+        : this(FileDescriptorOutputChannel.ForStandardOutput(), FileDescriptorOutputChannel.ForStandardError(), [])
     {
     }
 
     public RuntimeContext(
-    ITrackedOutputChannel standardOutput,
-    ITrackedOutputChannel standardError,
-    IReadOnlyList<string> scriptArguments,
-    bool capturesChildStreams = false,
-    Action<int>? forceExit = null,
-    TimeSpan? watchdogDelay = null)
+        ITrackedOutputChannel standardOutput,
+        ITrackedOutputChannel standardError,
+        IReadOnlyList<string> scriptArguments,
+        bool capturesChildStreams = false,
+        Action<int>? forceExit = null,
+        TimeSpan? watchdogDelay = null)
     {
         StandardOutput = standardOutput;
         StandardError = standardError;

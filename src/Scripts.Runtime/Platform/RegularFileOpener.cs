@@ -43,9 +43,9 @@ internal static class RegularFileOpener
         OpenReadable(nativePath, nativePath, followLinks: true, checkInterrupted, preview: false);
 
     public static RegularFileOpenResult OpenReadableNoFollow(
-    ReadOnlySpan<byte> nativePath,
-    ReadOnlySpan<byte> previewPath,
-    Action checkInterrupted) =>
+        ReadOnlySpan<byte> nativePath,
+        ReadOnlySpan<byte> previewPath,
+        Action checkInterrupted) =>
         OpenReadable(nativePath, previewPath, followLinks: false, checkInterrupted, preview: true);
 
     private static RegularFileOpenResult OpenReadable(
@@ -140,9 +140,9 @@ internal static class RegularFileOpener
     }
 
     private static RegularFileOpenResult? Preview(
-    ReadOnlySpan<byte> nativePath,
-    bool followLinks,
-    Action checkInterrupted)
+        ReadOnlySpan<byte> nativePath,
+        bool followLinks,
+        Action checkInterrupted)
     {
         var previewFlags = Libc.OpenPath | Libc.OpenCloseOnExec | (followLinks ? 0 : Libc.OpenNoFollow);
         while (true)
@@ -173,10 +173,10 @@ internal static class RegularFileOpener
     }
 
     private static RegularFileOpenResult ClassifyOpenFailure(
-    ReadOnlySpan<byte> nativePath,
-    int openErrno,
-    bool followLinks,
-    Action checkInterrupted)
+        ReadOnlySpan<byte> nativePath,
+        int openErrno,
+        bool followLinks,
+        Action checkInterrupted)
     {
         if (openErrno == Errno.TooManyLinks)
         {

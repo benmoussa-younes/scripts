@@ -28,9 +28,9 @@ internal sealed partial class ProgramExecution
     }
 
     private static Value SnapshotBeforeLaterEvaluation(Expression operand, Value value, Expression laterExpression, Scope scope) =>
-    value is ListValue or MapValue && !IsFresh(operand) && MayHaveSideEffects(laterExpression) && !RootIsImmutable(operand, scope)
-        ? value.DeepCopy()
-        : value;
+        value is ListValue or MapValue && !IsFresh(operand) && MayHaveSideEffects(laterExpression) && !RootIsImmutable(operand, scope)
+            ? value.DeepCopy()
+            : value;
 
     private static Value SnapshotBeforeLaterEvaluation(Expression operand, Value value, IReadOnlyList<Expression> laterExpressions, Scope scope)
     {

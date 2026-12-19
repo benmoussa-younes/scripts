@@ -71,6 +71,8 @@ internal sealed partial class ProgramExecution(
         public Binding? SecondParameter;
 
         public Binding[]? Parameters;
+
+        public int ParameterCount;
     }
 
     private const int MaximumDeferredDrainRounds = 64;

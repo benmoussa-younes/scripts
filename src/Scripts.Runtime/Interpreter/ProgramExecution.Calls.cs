@@ -382,11 +382,11 @@ internal sealed partial class ProgramExecution
     }
 
     private Value[] EvaluateUserArguments(
-    Expression? leadExpression,
-    Value? leadValue,
-    IReadOnlyList<CallArgument> arguments,
-    IReadOnlyList<string> parameterNames,
-    Scope scope)
+        Expression? leadExpression,
+        Value? leadValue,
+        IReadOnlyList<CallArgument> arguments,
+        IReadOnlyList<string> parameterNames,
+        Scope scope)
     {
         var offset = leadExpression is null ? 0 : 1;
         var count = arguments.Count;
@@ -419,11 +419,11 @@ internal sealed partial class ProgramExecution
     }
 
     private Value InvokeStandardCall(
-    ResolvedStandardCall resolved,
-    Expression? leadExpression,
-    Value? leadValue,
-    IReadOnlyList<CallArgument> arguments,
-    Scope scope)
+        ResolvedStandardCall resolved,
+        Expression? leadExpression,
+        Value? leadValue,
+        IReadOnlyList<CallArgument> arguments,
+        Scope scope)
     {
         if (arguments is List<CallArgument> list && !HasNamedArguments(list))
         {
@@ -484,17 +484,17 @@ internal sealed partial class ProgramExecution
     }
 
     private static IReadOnlyList<CallArgument> Positional(IReadOnlyList<Expression> arguments) =>
-    [.. arguments.Select(argument => new CallArgument(argument.Span, argument, null, null))];
+        [.. arguments.Select(argument => new CallArgument(argument.Span, argument, null, null))];
 
     private static IReadOnlyList<string> NamesFor(FunctionValue function, IReadOnlyList<CallArgument> arguments) =>
-    HasNamedArguments(arguments)
-        ? function switch
-        {
-            UserFunctionValue user => [.. user.Parameters.Select(parameter => parameter.Name)],
-            LambdaValue lambda => [.. lambda.Parameters.Select(parameter => parameter.Name)],
-            _ => [],
-        }
-        : [];
+        HasNamedArguments(arguments)
+            ? function switch
+            {
+                UserFunctionValue user => [.. user.Parameters.Select(parameter => parameter.Name)],
+                LambdaValue lambda => [.. lambda.Parameters.Select(parameter => parameter.Name)],
+                _ => [],
+            }
+            : [];
 
     private static IReadOnlyList<string> NamesFor(StdlibEntry entry, IReadOnlyList<CallArgument> arguments) =>
         HasNamedArguments(arguments) ? [.. entry.Parameters.Select(parameter => parameter.Name)] : [];
@@ -735,6 +735,81 @@ internal sealed partial class ProgramExecution
         return binding;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ClearFrameParameter(CallFrameSlot? frame, int position)
+    {
+        if (frame is null)
+        {
+            return;
+        }
+
+        if (position == 0)
+        {
+            if (frame.FirstParameter is not null)
+            {
+                frame.FirstParameter.Value = UnitValue.Instance;
+            }
+        }
+        else if (position == 1)
+        {
+            if (frame.SecondParameter is not null)
+            {
+                frame.SecondParameter.Value = UnitValue.Instance;
+            }
+        }
+        else if (frame.Parameters is { } parameters
+            && position < parameters.Length
+            && parameters[position] is { } binding)
+        {
+            binding.Value = UnitValue.Instance;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ReleaseUnusedParameters(CallFrameSlot? frame, int usedCount)
+    {
+        if (frame is null)
+        {
+            return;
+        }
+
+        var previous = frame.ParameterCount;
+        if (previous == usedCount)
+        {
+            return;
+        }
+
+        if (previous > usedCount)
+        {
+            if (usedCount <= 0 && frame.FirstParameter is not null)
+            {
+                frame.FirstParameter.Value = UnitValue.Instance;
+            }
+
+            if (usedCount <= 1
+                && previous > 1
+                && frame.SecondParameter is not null)
+            {
+                frame.SecondParameter.Value = UnitValue.Instance;
+            }
+
+            if (frame.Parameters is { } parameters)
+            {
+                var first = Math.Max(2, usedCount);
+                var end = Math.Min(previous, parameters.Length);
+                for (var position = first; position < end; position++)
+                {
+                    if (parameters[position] is { } binding)
+                    {
+                        binding.Value = UnitValue.Instance;
+                    }
+                }
+            }
+        }
+
+        frame.ParameterCount = usedCount;
+    }
+
     private Value RunUserFunction(UserFunctionValue function, Value argument)
     {
         if (function.Parameters.Count != 1)
@@ -745,6 +820,7 @@ internal sealed partial class ProgramExecution
         var functionScope = AcquireCallScope(function.ClosureScope, function.ClosureFree, out var frame);
         var parameter = function.Parameters[0];
         var binding = frame is null ? new Binding(argument, false) : AcquireParameterBinding(frame, 0, argument);
+        ReleaseUnusedParameters(frame, 1);
         if (parameter.Slot >= 0)
         {
             functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -776,6 +852,7 @@ internal sealed partial class ProgramExecution
         var functionScope = AcquireCallScope(function.ClosureScope, function.ClosureFree, out var frame);
         BindUserParameter(functionScope, frame, 0, function.Parameters[0], first);
         BindUserParameter(functionScope, frame, 1, function.Parameters[1], second);
+        ReleaseUnusedParameters(frame, 2);
         try
         {
             return ExecuteStatements(function.Body.Statements, functionScope) == ExecutionStatus.Return
@@ -822,7 +899,12 @@ internal sealed partial class ProgramExecution
                 lambdaScope.Declare(parameter.Name, binding);
             }
         }
+        else
+        {
+            ClearFrameParameter(frame, 0);
+        }
 
+        ReleaseUnusedParameters(frame, 1);
         return EvaluateOwned(lambda.Body, lambdaScope);
     }
 
@@ -836,6 +918,7 @@ internal sealed partial class ProgramExecution
         var lambdaScope = AcquireCallScope(lambda.ClosureScope, lambda.ClosureFree, out var frame);
         BindLambdaParameter(lambdaScope, frame, 0, lambda.Parameters[0], first);
         BindLambdaParameter(lambdaScope, frame, 1, lambda.Parameters[1], second);
+        ReleaseUnusedParameters(frame, 2);
         return EvaluateOwned(lambda.Body, lambdaScope);
     }
 
@@ -843,6 +926,7 @@ internal sealed partial class ProgramExecution
     {
         if (parameter.Name == "_")
         {
+            ClearFrameParameter(frame, position);
             return;
         }
 
@@ -879,6 +963,7 @@ internal sealed partial class ProgramExecution
             }
         }
 
+        ReleaseUnusedParameters(frame, arguments.Length);
         try
         {
             return ExecuteStatements(function.Body.Statements, functionScope) == ExecutionStatus.Return
@@ -914,8 +999,13 @@ internal sealed partial class ProgramExecution
                     lambdaScope.Declare(parameter.Name, binding);
                 }
             }
+            else
+            {
+                ClearFrameParameter(frame, position);
+            }
         }
 
+        ReleaseUnusedParameters(frame, arguments.Length);
         return EvaluateOwned(lambda.Body, lambdaScope);
     }
 }
