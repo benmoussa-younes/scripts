@@ -16,6 +16,16 @@ PackageLicenseConcluded: ISC
 PackageLicenseDeclared: ISC
 PackageCopyrightText: NOASSERTION
 
+PackageName: libsodium26
+SPDXID: SPDXRef-Package-libsodium26
+PackageVersion: 1.0.22-2
+PackageSupplier: Organization: libsodium26
+PackageDownloadLocation: https://github.com/jedisct1/libsodium
+FilesAnalyzed: false
+PackageLicenseConcluded: ISC
+PackageLicenseDeclared: ISC
+PackageCopyrightText: NOASSERTION
+
 PackageName: libssl3t64
 SPDXID: SPDXRef-Package-libssl3t64
 PackageVersion: 3.5.10-1~deb13u1

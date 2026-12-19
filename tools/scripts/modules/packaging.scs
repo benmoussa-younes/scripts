@@ -138,8 +138,8 @@ public function findings(root: path) -> list<string> {
             depends = line.split(":")[1].trim_whitespace()
         }
     }
-    if not depends.contains("libsodium23") {
-        failures.append("packaging/debian/control: Depends does not name libsodium23")
+    if not depends.contains("libsodium23 | libsodium26") {
+        failures.append("packaging/debian/control: Depends does not name libsodium23 | libsodium26")
     }
     if not depends.contains("libssl3") {
         failures.append("packaging/debian/control: Depends does not name libssl3 or libssl3t64")
@@ -154,6 +154,9 @@ public function findings(root: path) -> list<string> {
     }
     if not dependencies.contains("PackageName: libsodium23") {
         failures.append("packaging/scripts-dependencies.spdx: no libsodium23 package")
+    }
+    if not dependencies.contains("PackageName: libsodium26") {
+        failures.append("packaging/scripts-dependencies.spdx: no libsodium26 package")
     }
     if not dependencies.contains("PackageName: libssl3t64") {
         failures.append("packaging/scripts-dependencies.spdx: no libssl3t64 package")
