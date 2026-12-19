@@ -25,11 +25,11 @@ from source needs the .NET SDK 10, clang, zlib1g-dev and Git.
 Install a release package:
 
 ```sh
-sudo apt install ./scripts_0.7.1_amd64.deb
+sudo apt install ./scripts_0.7.2_amd64.deb
 scripts --version
 # or from the binary tarball
-tar -xzf scripts_0.7.1_linux-x64.tar.gz
-sudo install -m 755 scripts-0.7.1/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.7.2_linux-x64.tar.gz
+sudo install -m 755 scripts-0.7.2/scripts /usr/local/bin/scripts
 ```
 
 Write and run a first script:
@@ -54,7 +54,7 @@ src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts --version
 `scripts describe --format json` is the machine-readable language reference;
 `scripts explain <file>` explains one script.
 
-Scripts 0.7.1 is the current release.
+Scripts 0.7.2 is the current release.
 
 Verify a signed tag and the attestation:
 
