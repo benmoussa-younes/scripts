@@ -21,9 +21,28 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
     private int slotCount;
     private Dictionary<string, Binding>? index;
 
-    public Scope? Parent { get; } = parent;
+    public Scope? Parent { get; private set; } = parent;
 
-    public FileEnvironment FileEnvironment { get; } = fileEnvironment;
+    public FileEnvironment FileEnvironment { get; private set; } = fileEnvironment;
+
+    public void Reset(Scope? parent, FileEnvironment fileEnvironment)
+    {
+        Parent = parent;
+        FileEnvironment = fileEnvironment;
+        slot0 = null;
+        slot1 = null;
+        slot2 = null;
+        slot3 = null;
+        if (overflowSlots is not null)
+        {
+            Array.Clear(overflowSlots);
+        }
+
+        slotCount = 0;
+        bindings = null;
+        count = 0;
+        index = null;
+    }
 
     public void Declare(string name, Binding binding)
     {

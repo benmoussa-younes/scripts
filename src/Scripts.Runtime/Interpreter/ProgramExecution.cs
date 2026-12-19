@@ -54,6 +54,23 @@ internal sealed partial class ProgramExecution(
         public Span CurrentSpan;
 
         public Value ReturnValue = UnitValue.Instance;
+
+        public CallFrameSlot?[]? FramePool;
+
+        public CallTarget?[]? DirectCallKeys;
+
+        public UserFunctionValue?[]? DirectCallValues;
+    }
+
+    private sealed class CallFrameSlot
+    {
+        public Scope? Scope;
+
+        public Binding? FirstParameter;
+
+        public Binding? SecondParameter;
+
+        public Binding[]? Parameters;
     }
 
     private const int MaximumDeferredDrainRounds = 64;

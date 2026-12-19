@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Scripts.Core;
 
@@ -75,19 +75,7 @@ internal sealed partial class ProgramExecution
 
         if (call.Target is { Kind: CallTargetKind.UserFunction, Declaration: { } declaration } target)
         {
-            UserFunctionValue? direct = null;
-            if (directFunctionCache.TryGetValue(target, out var cachedFunction))
-            {
-                direct = cachedFunction;
-            }
-            else if (scope.FileEnvironment.Functions.TryGetValue(name, out var found)
-                && ReferenceEquals(found.Declaration, declaration))
-            {
-                direct = found;
-                directFunctionCache[target] = found;
-            }
-
-            if (direct is not null)
+            if (TryGetDirectFunction(target, name, declaration, scope, out var direct))
             {
                 return InvokeUserCall(direct, call.Arguments, scope);
             }
@@ -323,7 +311,44 @@ internal sealed partial class ProgramExecution
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 
-    private readonly ConcurrentDictionary<CallTarget, UserFunctionValue> directFunctionCache = new();
+    private const int DirectCallCacheSize = 128;
+
+    private bool TryGetDirectFunction(CallTarget target, string name, FunctionDeclaration declaration, Scope scope, [NotNullWhen(true)] out UserFunctionValue? function)
+    {
+        var state = State;
+        var slot = RuntimeHelpers.GetHashCode(target) & (DirectCallCacheSize - 1);
+        var keys = state.DirectCallKeys;
+        if (keys is not null && ReferenceEquals(keys[slot], target))
+        {
+            var cached = state.DirectCallValues![slot];
+            if (cached is not null
+                && ReferenceEquals(cached.Declaration, declaration)
+                && ReferenceEquals(cached.ClosureScope.FileEnvironment, scope.FileEnvironment))
+            {
+                function = cached;
+                return true;
+            }
+        }
+
+        if (!scope.FileEnvironment.Functions.TryGetValue(name, out var found)
+            || !ReferenceEquals(found.Declaration, declaration))
+        {
+            function = null;
+            return false;
+        }
+
+        if (keys is null)
+        {
+            keys = new CallTarget?[DirectCallCacheSize];
+            state.DirectCallKeys = keys;
+            state.DirectCallValues = new UserFunctionValue?[DirectCallCacheSize];
+        }
+
+        keys[slot] = target;
+        state.DirectCallValues![slot] = found;
+        function = found;
+        return true;
+    }
 
     private static readonly Value[] NoArguments = [];
 
@@ -636,6 +661,80 @@ internal sealed partial class ProgramExecution
         return result;
     }
 
+    private static CallFrameSlot FrameSlotAtDepth()
+    {
+        var state = State;
+        var depth = state.CallDepth - 1;
+        var slots = state.FramePool;
+        if (slots is null)
+        {
+            slots = new CallFrameSlot[16];
+            state.FramePool = slots;
+        }
+        else if (depth >= slots.Length)
+        {
+            Array.Resize(ref slots, Math.Max(depth + 1, slots.Length * 2));
+            state.FramePool = slots;
+        }
+
+        return slots[depth] ??= new CallFrameSlot();
+    }
+
+    private static Scope AcquireCallScope(Scope closureScope, bool closureFree, out CallFrameSlot? frame)
+    {
+        if (!closureFree)
+        {
+            frame = null;
+            return new Scope(closureScope, closureScope.FileEnvironment);
+        }
+
+        frame = FrameSlotAtDepth();
+        var scope = frame.Scope;
+        if (scope is null)
+        {
+            scope = new Scope(closureScope, closureScope.FileEnvironment);
+            frame.Scope = scope;
+        }
+        else
+        {
+            scope.Reset(closureScope, closureScope.FileEnvironment);
+        }
+
+        return scope;
+    }
+
+    private static Binding AcquireParameterBinding(CallFrameSlot frame, int position, Value argument)
+    {
+        Binding binding;
+        if (position == 0)
+        {
+            binding = frame.FirstParameter ??= new Binding(argument, false);
+        }
+        else if (position == 1)
+        {
+            binding = frame.SecondParameter ??= new Binding(argument, false);
+        }
+        else
+        {
+            var parameters = frame.Parameters;
+            if (parameters is null)
+            {
+                parameters = new Binding[position + 1];
+                frame.Parameters = parameters;
+            }
+            else if (position >= parameters.Length)
+            {
+                Array.Resize(ref parameters, Math.Max(position + 1, parameters.Length * 2));
+                frame.Parameters = parameters;
+            }
+
+            binding = parameters[position] ??= new Binding(argument, false);
+        }
+
+        binding.Reset(argument, false);
+        return binding;
+    }
+
     private Value RunUserFunction(UserFunctionValue function, Value argument)
     {
         if (function.Parameters.Count != 1)
@@ -643,9 +742,9 @@ internal sealed partial class ProgramExecution
             throw InternalError($"{function.Name} expects {function.Parameters.Count} arguments, got 1");
         }
 
-        var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
+        var functionScope = AcquireCallScope(function.ClosureScope, function.ClosureFree, out var frame);
         var parameter = function.Parameters[0];
-        var binding = new Binding(argument, false);
+        var binding = frame is null ? new Binding(argument, false) : AcquireParameterBinding(frame, 0, argument);
         if (parameter.Slot >= 0)
         {
             functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -674,9 +773,9 @@ internal sealed partial class ProgramExecution
             throw InternalError($"{function.Name} expects {function.Parameters.Count} arguments, got 2");
         }
 
-        var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
-        BindUserParameter(functionScope, function.Parameters[0], first);
-        BindUserParameter(functionScope, function.Parameters[1], second);
+        var functionScope = AcquireCallScope(function.ClosureScope, function.ClosureFree, out var frame);
+        BindUserParameter(functionScope, frame, 0, function.Parameters[0], first);
+        BindUserParameter(functionScope, frame, 1, function.Parameters[1], second);
         try
         {
             return ExecuteStatements(function.Body.Statements, functionScope) == ExecutionStatus.Return
@@ -689,9 +788,9 @@ internal sealed partial class ProgramExecution
         }
     }
 
-    private static void BindUserParameter(Scope scope, Parameter parameter, Value argument)
+    private static void BindUserParameter(Scope scope, CallFrameSlot? frame, int position, Parameter parameter, Value argument)
     {
-        var binding = new Binding(argument, false);
+        var binding = frame is null ? new Binding(argument, false) : AcquireParameterBinding(frame, position, argument);
         if (parameter.Slot >= 0)
         {
             scope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -709,11 +808,11 @@ internal sealed partial class ProgramExecution
             throw InternalError($"lambda expects {lambda.Parameters.Count} arguments, got 1");
         }
 
-        var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
+        var lambdaScope = AcquireCallScope(lambda.ClosureScope, lambda.ClosureFree, out var frame);
         var parameter = lambda.Parameters[0];
         if (parameter.Name != "_")
         {
-            var binding = new Binding(argument, false);
+            var binding = frame is null ? new Binding(argument, false) : AcquireParameterBinding(frame, 0, argument);
             if (parameter.Slot >= 0)
             {
                 lambdaScope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -734,20 +833,20 @@ internal sealed partial class ProgramExecution
             throw InternalError($"lambda expects {lambda.Parameters.Count} arguments, got 2");
         }
 
-        var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
-        BindLambdaParameter(lambdaScope, lambda.Parameters[0], first);
-        BindLambdaParameter(lambdaScope, lambda.Parameters[1], second);
+        var lambdaScope = AcquireCallScope(lambda.ClosureScope, lambda.ClosureFree, out var frame);
+        BindLambdaParameter(lambdaScope, frame, 0, lambda.Parameters[0], first);
+        BindLambdaParameter(lambdaScope, frame, 1, lambda.Parameters[1], second);
         return EvaluateOwned(lambda.Body, lambdaScope);
     }
 
-    private static void BindLambdaParameter(Scope scope, LambdaParameter parameter, Value argument)
+    private static void BindLambdaParameter(Scope scope, CallFrameSlot? frame, int position, LambdaParameter parameter, Value argument)
     {
         if (parameter.Name == "_")
         {
             return;
         }
 
-        var binding = new Binding(argument, false);
+        var binding = frame is null ? new Binding(argument, false) : AcquireParameterBinding(frame, position, argument);
         if (parameter.Slot >= 0)
         {
             scope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -765,11 +864,11 @@ internal sealed partial class ProgramExecution
             throw InternalError($"{function.Name} expects {function.Parameters.Count} arguments, got {arguments.Length}");
         }
 
-        var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
+        var functionScope = AcquireCallScope(function.ClosureScope, function.ClosureFree, out var frame);
         for (var position = 0; position < arguments.Length; position++)
         {
             var parameter = function.Parameters[position];
-            var binding = new Binding(arguments[position], false);
+            var binding = frame is null ? new Binding(arguments[position], false) : AcquireParameterBinding(frame, position, arguments[position]);
             if (parameter.Slot >= 0)
             {
                 functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
@@ -799,13 +898,13 @@ internal sealed partial class ProgramExecution
             throw InternalError($"lambda expects {lambda.Parameters.Count} arguments, got {arguments.Length}");
         }
 
-        var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
+        var lambdaScope = AcquireCallScope(lambda.ClosureScope, lambda.ClosureFree, out var frame);
         for (var position = 0; position < arguments.Length; position++)
         {
             var parameter = lambda.Parameters[position];
             if (parameter.Name != "_")
             {
-                var binding = new Binding(arguments[position], false);
+                var binding = frame is null ? new Binding(arguments[position], false) : AcquireParameterBinding(frame, position, arguments[position]);
                 if (parameter.Slot >= 0)
                 {
                     lambdaScope.DeclareAt(parameter.Slot, parameter.Name, binding);

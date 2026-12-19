@@ -101,7 +101,33 @@ internal sealed partial class ProgramExecution
         _ => false,
     };
 
-    private static bool MayHaveSideEffects(Expression expression) => expression switch
+    internal static bool MayHaveSideEffects(BlockStatement body) => MayHaveSideEffects(body.Statements);
+
+    internal static bool MayHaveSideEffects(IReadOnlyList<Statement> statements)
+    {
+        for (var position = 0; position < statements.Count; position++)
+        {
+            if (MayHaveSideEffects(statements[position]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MayHaveSideEffects(Statement statement) => statement switch
+    {
+        LetStatement declaration => MayHaveSideEffects(declaration.Initializer),
+        DestructuringLetStatement declaration => MayHaveSideEffects(declaration.Initializer),
+        ReturnStatement returned => returned.Value is not null && MayHaveSideEffects(returned.Value),
+        ExpressionStatement expression => MayHaveSideEffects(expression.Expression),
+        BlockStatement block => MayHaveSideEffects(block.Statements),
+        BreakStatement or ContinueStatement or RecordDeclaration or EnumDeclaration => false,
+        _ => true,
+    };
+
+    internal static bool MayHaveSideEffects(Expression expression) => expression switch
     {
         IntegerLiteral or FloatLiteral or BooleanLiteral or StringLiteral or IdentifierExpression or LambdaExpression => false,
         BinaryExpression binary => MayHaveSideEffects(binary.Left) || MayHaveSideEffects(binary.Right),

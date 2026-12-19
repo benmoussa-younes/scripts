@@ -628,6 +628,8 @@ public abstract class FunctionValue : Value
 {
     public abstract int Arity { get; }
 
+    public virtual bool IsPure => false;
+
     public override bool Equals(object? other) => ReferenceEquals(this, other);
 
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
