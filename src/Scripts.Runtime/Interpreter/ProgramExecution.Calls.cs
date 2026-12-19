@@ -41,7 +41,7 @@ internal sealed partial class ProgramExecution
 
     private Value ConstructRecord(RecordDeclaration record, IReadOnlyList<CallArgument> arguments, Scope scope)
     {
-        var names = RecordJson.FieldNamesFor(program, record);
+        var names = RecordJson.FieldNamesFor(record);
         var values = new Value[names.Length];
         for (var position = 0; position < arguments.Count; position++)
         {

@@ -17,18 +17,17 @@ internal static class RecordJson
         public required Dictionary<string, RecordDeclaration> Records { get; init; }
 
         public required Dictionary<string, EnumDeclaration> Enums { get; init; }
-
-        public required Dictionary<RecordDeclaration, string[]> FieldNames { get; init; }
     }
 
     private static readonly ConditionalWeakTable<LoadedProgram, ProgramTables> Tables = new();
+
+    private static readonly ConditionalWeakTable<RecordDeclaration, string[]> FieldNameCache = new();
 
     private static ProgramTables GetTables(LoadedProgram program) =>
         Tables.GetValue(program, static loaded =>
         {
             var records = new Dictionary<string, RecordDeclaration>(StringComparer.Ordinal);
             var enums = new Dictionary<string, EnumDeclaration>(StringComparer.Ordinal);
-            var fieldNames = new Dictionary<RecordDeclaration, string[]>(ReferenceEqualityComparer.Instance);
             foreach (var file in loaded.AllFilesInLoadOrder())
             {
                 foreach (var statement in file.Program.Statements)
@@ -36,7 +35,6 @@ internal static class RecordJson
                     if (statement is RecordDeclaration record)
                     {
                         records.Add(record.Name, record);
-                        fieldNames[record] = record.Fields.Select(field => field.Name).ToArray();
                     }
                     else if (statement is EnumDeclaration enumDeclaration)
                     {
@@ -45,16 +43,11 @@ internal static class RecordJson
                 }
             }
 
-            return new ProgramTables { Records = records, Enums = enums, FieldNames = fieldNames };
+            return new ProgramTables { Records = records, Enums = enums };
         });
 
-    internal static string[] FieldNamesFor(LoadedProgram program, RecordDeclaration record)
-    {
-        var tables = GetTables(program);
-        return tables.FieldNames.TryGetValue(record, out var names)
-            ? names
-            : record.Fields.Select(field => field.Name).ToArray();
-    }
+    internal static string[] FieldNamesFor(RecordDeclaration record) =>
+        FieldNameCache.GetValue(record, static declaration => declaration.Fields.Select(field => field.Name).ToArray());
 
     public static Value Decode(string text, RecordDeclaration record, LoadedProgram program)
     {
@@ -106,9 +99,7 @@ internal static class RecordJson
             return false;
         }
 
-        var names = tables.FieldNames.TryGetValue(record, out var cachedNames)
-            ? cachedNames
-            : record.Fields.Select(field => field.Name).ToArray();
+        var names = FieldNamesFor(record);
         var values = new Value[names.Length];
         for (var index = 0; index < names.Length; index++)
         {
