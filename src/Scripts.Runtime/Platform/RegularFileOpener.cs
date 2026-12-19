@@ -14,15 +14,15 @@ internal enum RegularFileFault
     Errno,
 }
 
-internal readonly record struct RegularFileOpenResult(int Descriptor, RegularFileFault Fault, int Errno)
+internal readonly record struct RegularFileOpenResult(int Descriptor, RegularFileFault Fault, int Errno, NativeFileStatus Status)
 {
     public bool IsOpened => Fault == RegularFileFault.None;
 
-    public static RegularFileOpenResult Opened(int descriptor) => new(descriptor, RegularFileFault.None, 0);
+    public static RegularFileOpenResult Opened(int descriptor, NativeFileStatus status) => new(descriptor, RegularFileFault.None, 0, status);
 
-    public static RegularFileOpenResult Of(RegularFileFault fault) => new(-1, fault, 0);
+    public static RegularFileOpenResult Of(RegularFileFault fault) => new(-1, fault, 0, default);
 
-    public static RegularFileOpenResult Failed(int errno) => new(-1, RegularFileFault.Errno, errno);
+    public static RegularFileOpenResult Failed(int errno) => new(-1, RegularFileFault.Errno, errno, default);
 }
 
 internal static class RegularFileOpener
@@ -37,21 +37,25 @@ internal static class RegularFileOpener
         };
 
     public static RegularFileOpenResult OpenReadable(ReadOnlySpan<byte> nativePath, Action checkInterrupted) =>
-        OpenReadable(nativePath, nativePath, followLinks: true, checkInterrupted);
+        OpenReadable(nativePath, nativePath, followLinks: true, checkInterrupted, preview: true);
+
+    public static RegularFileOpenResult OpenReadableDirect(ReadOnlySpan<byte> nativePath, Action checkInterrupted) =>
+        OpenReadable(nativePath, nativePath, followLinks: true, checkInterrupted, preview: false);
 
     public static RegularFileOpenResult OpenReadableNoFollow(
     ReadOnlySpan<byte> nativePath,
     ReadOnlySpan<byte> previewPath,
     Action checkInterrupted) =>
-        OpenReadable(nativePath, previewPath, followLinks: false, checkInterrupted);
+        OpenReadable(nativePath, previewPath, followLinks: false, checkInterrupted, preview: true);
 
     private static RegularFileOpenResult OpenReadable(
         ReadOnlySpan<byte> nativePath,
         ReadOnlySpan<byte> previewPath,
         bool followLinks,
-        Action checkInterrupted)
+        Action checkInterrupted,
+        bool preview)
     {
-        if (Preview(previewPath, followLinks, checkInterrupted) is { } previewFault)
+        if (preview && Preview(previewPath, followLinks, checkInterrupted) is { } previewFault)
         {
             return previewFault;
         }
@@ -131,7 +135,7 @@ internal static class RegularFileOpener
                 return RegularFileOpenResult.Of(RegularFileFault.NotRegular);
             }
 
-            return RegularFileOpenResult.Opened(fileDescriptor);
+            return RegularFileOpenResult.Opened(fileDescriptor, status);
         }
     }
 

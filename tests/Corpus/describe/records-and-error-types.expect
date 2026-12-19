@@ -44,3 +44,4 @@ check: {"not_found", "permission_denied", "invalid_argument", "timed_out", "inva
 # parallel: three added `kind` values (no `aborted`, no `ParallelError` type) (DESIGN §3.5/§7.10.1).
 check: {"invalid_worker_count", "transform_failed", "spawn_failed"} <= set(next(t for t in doc["types"] if t["name"] == "error")["kinds"])
 check: "aborted" not in next(t for t in doc["types"] if t["name"] == "error")["kinds"]
+check: {"authentication_failed", "invalid_key_length", "invalid_length", "invalid_nonce_length", "released_secret", "unsupported_algorithm", "unsupported_platform"} <= set(next(t for t in doc["types"] if t["name"] == "error")["kinds"])

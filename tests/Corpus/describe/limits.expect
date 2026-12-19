@@ -5,5 +5,8 @@ check: doc["limits"]["maximum_syntax_depth"] == 200
 check: doc["limits"]["maximum_import_depth"] == 32
 check: doc["limits"]["maximum_call_depth"] == 10000
 check: doc["limits"]["maximum_range_length"] == 10000000
+check: doc["limits"]["maximum_read_file_bytes"] == 268435456
+check: doc["limits"]["maximum_json_bytes"] == 268435456
+check: doc["limits"]["maximum_json_nodes"] == 16777216
 check: doc["limits"]["maximum_script_exit_code"] == 255
 check: all(isinstance(v, int) for v in doc["limits"].values())

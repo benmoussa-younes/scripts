@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Scripts.Core;
@@ -76,10 +77,36 @@ internal static class BytesFunctions
         return new StringValue(Convert.ToHexString(HMACSHA256.HashData(key, message)).ToLowerInvariant());
     }
 
-    private static Value ConstantTimeEqual(RuntimeContext context, Value[] arguments) =>
-        BooleanValue.From(CryptographicOperations.FixedTimeEquals(
-            BytesAt(arguments, 0).Data.Span,
-            BytesAt(arguments, 1).Data.Span));
+    private static Value ConstantTimeEqual(RuntimeContext context, Value[] arguments)
+    {
+        var left = BytesAt(arguments, 0).Data.Span;
+        var right = BytesAt(arguments, 1).Data.Span;
+        if (left.Length != right.Length)
+        {
+            return BooleanValue.False;
+        }
+
+        ulong difference = 0;
+        var index = 0;
+        if (left.Length >= sizeof(ulong))
+        {
+            var leftWords = MemoryMarshal.Cast<byte, ulong>(left);
+            var rightWords = MemoryMarshal.Cast<byte, ulong>(right);
+            for (var wordIndex = 0; wordIndex < leftWords.Length; wordIndex++)
+            {
+                difference |= leftWords[wordIndex] ^ rightWords[wordIndex];
+            }
+
+            index = leftWords.Length * sizeof(ulong);
+        }
+
+        for (; index < left.Length; index++)
+        {
+            difference |= (ulong)(uint)(left[index] ^ right[index]);
+        }
+
+        return BooleanValue.From(difference == 0);
+    }
 
     private static Value StringToBytes(RuntimeContext context, Value[] arguments) =>
         new BytesValue(Encoding.UTF8.GetBytes(((StringValue)arguments[0]).Text));

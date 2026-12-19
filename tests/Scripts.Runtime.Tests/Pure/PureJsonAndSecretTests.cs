@@ -83,6 +83,26 @@ public sealed class PureJsonAndSecretTests
     }
 
     [Fact]
+    public void Constant_time_equal_checks_content_and_length()
+    {
+        var bytes = Enumerable.Range(0, 65).Select(index => (byte)index).ToArray();
+        var left = new BytesValue(bytes);
+        var same = new BytesValue(bytes.ToArray());
+        var first = (byte[])bytes.Clone();
+        first[0] ^= 1;
+        var middle = (byte[])bytes.Clone();
+        middle[32] ^= 1;
+        var last = (byte[])bytes.Clone();
+        last[^1] ^= 1;
+
+        Assert.True(((BooleanValue)Call("bytes.constant_time_equal", left, same)).Flag);
+        Assert.False(((BooleanValue)Call("bytes.constant_time_equal", left, new BytesValue(first))).Flag);
+        Assert.False(((BooleanValue)Call("bytes.constant_time_equal", left, new BytesValue(middle))).Flag);
+        Assert.False(((BooleanValue)Call("bytes.constant_time_equal", left, new BytesValue(last))).Flag);
+        Assert.False(((BooleanValue)Call("bytes.constant_time_equal", left, new BytesValue(bytes[..64]))).Flag);
+    }
+
+    [Fact]
     public void Released_secrets_are_typed_errors_everywhere()
     {
         var secret = Call("crypto.secret_from_bytes", new BytesValue("0123456789abcdef0123456789abcdef"u8.ToArray()));

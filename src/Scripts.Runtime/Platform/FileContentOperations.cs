@@ -72,18 +72,7 @@ internal static class FileContentOperations
         var fileDescriptor = opened.Descriptor;
         try
         {
-            var statusError = NativeFileSystem.TryGetStatusFromDescriptor(fileDescriptor, out var status);
-            if (statusError != 0)
-            {
-                throw IoFailureException.FromErrno(statusError, filePath);
-            }
-
-            if (status.SizeBytes > MaximumReadableFileBytes)
-            {
-                throw TooLarge(filePath);
-            }
-
-            return ReadDescriptorContent(fileDescriptor, filePath, status.SizeBytes, checkInterrupted);
+            return ReadDescriptorContent(fileDescriptor, filePath, opened.Status.SizeBytes, checkInterrupted);
         }
         finally
         {
@@ -97,18 +86,7 @@ internal static class FileContentOperations
         var fileDescriptor = opened.Descriptor;
         try
         {
-            var statusError = NativeFileSystem.TryGetStatusFromDescriptor(fileDescriptor, out var status);
-            if (statusError != 0)
-            {
-                throw IoFailureException.FromErrno(statusError, filePath);
-            }
-
-            if (status.SizeBytes > MaximumReadableFileBytes)
-            {
-                throw TooLarge(filePath);
-            }
-
-            return ReadDescriptorBytes(fileDescriptor, filePath, status.SizeBytes, checkInterrupted);
+            return ReadDescriptorBytes(fileDescriptor, filePath, opened.Status.SizeBytes, checkInterrupted);
         }
         finally
         {
@@ -140,10 +118,16 @@ internal static class FileContentOperations
             throw maximumBytes == MaximumReadableFileBytes ? TooLarge(filePath) : BoundedTooLarge(filePath, maximumBytes);
         }
 
-        var opened = RegularFileOpener.OpenReadable(nativePath, checkInterrupted);
+        var opened = RegularFileOpener.OpenReadableDirect(nativePath, checkInterrupted);
         if (!opened.IsOpened)
         {
             throw RegularFileOpener.ToReadFailure(opened, filePath);
+        }
+
+        if (opened.Status.SizeBytes > maximumBytes)
+        {
+            Libc.Close(opened.Descriptor);
+            throw maximumBytes == MaximumReadableFileBytes ? TooLarge(filePath) : BoundedTooLarge(filePath, maximumBytes);
         }
 
         return opened;
@@ -164,12 +148,7 @@ internal static class FileContentOperations
 
         try
         {
-            var statusError = NativeFileSystem.TryGetStatusFromDescriptor(opened.Descriptor, out var status);
-            if (statusError != 0)
-            {
-                throw IoFailureException.FromErrno(statusError, filePath);
-            }
-
+            var status = opened.Status;
             if (status.SizeBytes > MaximumReadableFileBytes)
             {
                 throw TooLarge(filePath);
@@ -265,18 +244,8 @@ internal static class FileContentOperations
         var fileDescriptor = opened.Descriptor;
         try
         {
-            var statusError = NativeFileSystem.TryGetStatusFromDescriptor(fileDescriptor, out var status);
-            if (statusError != 0)
-            {
-                throw IoFailureException.FromErrno(statusError, filePath);
-            }
-
+            var status = opened.Status;
             var capacity = effectiveMaximum + 1;
-            if (status.SizeBytes > effectiveMaximum)
-            {
-                throw BoundedTooLarge(filePath, effectiveMaximum);
-            }
-
             var content = new byte[(int)Math.Min(Math.Max(status.SizeBytes + 1, 4096), capacity)];
             var contentLength = 0;
             while (true)
@@ -338,27 +307,38 @@ internal static class FileContentOperations
         var fileDescriptor = opened.Descriptor;
         try
         {
-            var statusError = NativeFileSystem.TryGetStatusFromDescriptor(fileDescriptor, out var status);
-            if (statusError != 0)
-            {
-                throw IoFailureException.FromErrno(statusError, filePath);
-            }
-
+            var status = opened.Status;
             if (status.SizeBytes > MaximumSecretFileBytes)
             {
-                throw new IoFailureException(
-                    IoErrorKinds.TooLarge,
-                    filePath,
-                    $"secret file too large (maximum {MaximumSecretFileBytes} bytes)");
+                throw SecretTooLarge(filePath);
             }
 
-            var buffer = new byte[MaximumSecretFileBytes + 1];
+            var buffer = new byte[(int)Math.Min(status.SizeBytes + 1, MaximumSecretFileBytes + 1)];
             try
             {
                 var length = 0;
                 while (true)
                 {
                     checkInterrupted();
+                    if (length == buffer.Length)
+                    {
+                        if (length > MaximumSecretFileBytes)
+                        {
+                            throw SecretTooLarge(filePath);
+                        }
+
+                        var nextLength = Math.Min((long)buffer.Length * 2, MaximumSecretFileBytes + 1);
+                        if (nextLength <= buffer.Length)
+                        {
+                            throw SecretTooLarge(filePath);
+                        }
+
+                        var resized = new byte[(int)nextLength];
+                        buffer.AsSpan(0, length).CopyTo(resized);
+                        CryptographicOperations.ZeroMemory(buffer);
+                        buffer = resized;
+                    }
+
                     var bytesRead = Libc.Read(fileDescriptor, buffer.AsSpan(length), (nuint)(buffer.Length - length));
                     if (bytesRead < 0)
                     {
@@ -380,10 +360,7 @@ internal static class FileContentOperations
                     length += (int)bytesRead;
                     if (length > MaximumSecretFileBytes)
                     {
-                        throw new IoFailureException(
-                            IoErrorKinds.TooLarge,
-                            filePath,
-                            $"secret file too large (maximum {MaximumSecretFileBytes} bytes)");
+                        throw SecretTooLarge(filePath);
                     }
                 }
             }
@@ -397,6 +374,12 @@ internal static class FileContentOperations
             Libc.Close(fileDescriptor);
         }
     }
+
+    private static IoFailureException SecretTooLarge(string filePath) =>
+        new(
+            IoErrorKinds.TooLarge,
+            filePath,
+            $"secret file too large (maximum {MaximumSecretFileBytes} bytes)");
 
     public static void WriteFile(string content, string destinationPath, bool append)
     {

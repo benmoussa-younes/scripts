@@ -85,6 +85,50 @@ public sealed class EffectManifestTests
     }
 
     [Fact]
+    public void File_json_and_http_destination_paths_are_recorded()
+    {
+        var result = Checking.AssertClean("""
+            function visit(document: json_value) -> result<unit, error> {
+                return ok()
+            }
+            let document = json.decode_file(p"/work/input.json")?
+            json.encode_file(document, p"/work/compact.json")?
+            json.encode_pretty_file(document, p"/work/pretty.json")?
+            json.for_each_document_file(p"/work/lines.jsonl", visit)?
+            let request = http.new_request("GET", "https://example.com")
+            match http.request_to_file(request, p"/work/download.bin") {
+                ok(_) => io.write_standard_output_line("ok")
+                error(failure) => io.write_standard_output_line(failure.kind)
+            }
+            """);
+
+        Assert.Contains("filesystem_read", result.Effects.Effects);
+        Assert.Contains("filesystem_write", result.Effects.Effects);
+        Assert.Contains("network", result.Effects.Effects);
+        Assert.Contains("/work/input.json", result.Effects.Paths);
+        Assert.Contains("/work/compact.json", result.Effects.Paths);
+        Assert.Contains("/work/pretty.json", result.Effects.Paths);
+        Assert.Contains("/work/lines.jsonl", result.Effects.Paths);
+        Assert.Contains("/work/download.bin", result.Effects.Paths);
+        Assert.False(result.Effects.Unknown);
+    }
+
+    [Fact]
+    public void Dynamic_json_and_http_destination_paths_are_marked_unknown()
+    {
+        var result = Checking.AssertClean("""
+            let path = environment.get_variable("TARGET")?.to_path()
+            match json.decode_file(path) {
+                ok(_) => io.write_standard_output_line("ok")
+                error(_) => io.write_standard_output_line("error")
+            }
+            """);
+
+        Assert.True(result.Effects.Unknown);
+        Assert.Contains("filesystem_read", result.Effects.Effects);
+    }
+
+    [Fact]
     public void Http_requests_contribute_the_network_effect()
     {
         var result = Checking.AssertClean("""

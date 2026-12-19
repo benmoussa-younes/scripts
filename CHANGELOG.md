@@ -34,7 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caps response header length explicitly and streams bounded reads with a
   larger buffer.
 - AEAD, HKDF, PQC imports and Argon2id use spans or zeroize temporary key
-  copies; `bytes.constant_time_equal` uses the platform constant-time compare.
+  copies; `bytes.constant_time_equal` compares word-sized constant-time
+  chunks.
+- Read buffers cap growth at the read limit plus one byte, secret reads size
+  and zeroize their buffers, and HTTP downloads check interruption through
+  the commit.
+
+### Fixed
+
+- `describe` publishes the crypto error kinds in the closed `error.kind` set,
+  and `check --effects` records literal paths for JSON and HTTP file
+  functions.
 
 ## [0.7.3] - 2026-12-19
 
