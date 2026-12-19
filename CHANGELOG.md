@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   duplicate-key sets per depth, record field names and user-record JSON tables
   are cached, `list.distinct` uses a hash set and `string.index_of` has an
   ASCII fast path.
+- Closure-free function and lambda calls pool scopes and parameter bindings
+  per thread and cache resolved direct targets. JSON encoding writes values
+  directly to UTF-8, pure list callbacks skip receiver snapshots,
+  `string.split` is single-pass, ASCII case conversion and directory name
+  sorting have fast paths.
 
 ### Fixed
 

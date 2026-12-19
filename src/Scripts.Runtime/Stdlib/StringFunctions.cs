@@ -25,8 +25,8 @@ internal static class StringFunctions
         table["string.lines"] = Lines;
         table["string.parse_integer"] = ParseInteger;
         table["string.parse_float"] = ParseFloat;
-        table["string.uppercased"] = (context, arguments) => new StringValue(Text(arguments, 0).ToUpperInvariant());
-        table["string.lowercased"] = (context, arguments) => new StringValue(Text(arguments, 0).ToLowerInvariant());
+        table["string.uppercased"] = Uppercased;
+        table["string.lowercased"] = Lowercased;
         table["string.substring"] = Substring;
         table["string.strip_prefix"] = (context, arguments) => new StringValue(RemovePrefix(Text(arguments, 0), Text(arguments, 1)));
         table["string.strip_suffix"] = (context, arguments) => new StringValue(RemoveSuffix(Text(arguments, 0), Text(arguments, 1)));
@@ -587,6 +587,42 @@ internal static class StringFunctions
         return IntegerValue.From(scalarCount);
     }
 
+    private static Value Uppercased(RuntimeContext context, Value[] arguments)
+    {
+        var text = Text(arguments, 0);
+        if (Ascii.IsValid(text.AsSpan()))
+        {
+            return new StringValue(string.Create(text.Length, text, static (destination, source) =>
+            {
+                for (var index = 0; index < source.Length; index++)
+                {
+                    var character = source[index];
+                    destination[index] = character is >= 'a' and <= 'z' ? (char)(character - 32) : character;
+                }
+            }));
+        }
+
+        return new StringValue(text.ToUpperInvariant());
+    }
+
+    private static Value Lowercased(RuntimeContext context, Value[] arguments)
+    {
+        var text = Text(arguments, 0);
+        if (Ascii.IsValid(text.AsSpan()))
+        {
+            return new StringValue(string.Create(text.Length, text, static (destination, source) =>
+            {
+                for (var index = 0; index < source.Length; index++)
+                {
+                    var character = source[index];
+                    destination[index] = character is >= 'A' and <= 'Z' ? (char)(character + 32) : character;
+                }
+            }));
+        }
+
+        return new StringValue(text.ToLowerInvariant());
+    }
+
     private static Value Split(RuntimeContext context, Value[] arguments)
     {
         var separator = Text(arguments, 1);
@@ -595,14 +631,23 @@ internal static class StringFunctions
             throw new RuntimeFailure(ErrorCodes.Runtime0008);
         }
 
-        var parts = Text(arguments, 0).Split(separator, StringSplitOptions.None);
-        SizeLimits.EnsureListLength(parts.Length);
-        var items = new List<Value>(parts.Length);
-        for (var index = 0; index < parts.Length; index++)
+        var text = Text(arguments, 0);
+        var items = new List<Value>();
+        var start = 0;
+        while (true)
         {
-            items.Add(new StringValue(parts[index]));
+            var position = text.IndexOf(separator, start, StringComparison.Ordinal);
+            if (position < 0)
+            {
+                items.Add(new StringValue(text[start..]));
+                break;
+            }
+
+            items.Add(new StringValue(text[start..position]));
+            start = position + separator.Length;
         }
 
+        SizeLimits.EnsureListLength(items.Count);
         return new ListValue(items);
     }
 

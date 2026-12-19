@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Scripts.Runtime.Platform;
 
@@ -383,7 +384,29 @@ internal static class FileSystemQueries
             throw SystemLimits.ListTooLong(rawEntries.Count);
         }
 
+        var allAscii = true;
+        for (var position = 0; position < rawEntries.Count; position++)
+        {
+            if (!Ascii.IsValid(rawEntries[position].Name))
+            {
+                allAscii = false;
+                break;
+            }
+        }
+
         var entries = new List<DecodedEntry>(rawEntries.Count);
+        if (allAscii)
+        {
+            rawEntries.Sort(static (left, right) => left.Name.AsSpan().SequenceCompareTo(right.Name));
+            for (var position = 0; position < rawEntries.Count; position++)
+            {
+                var rawEntry = rawEntries[position];
+                entries.Add(new DecodedEntry(Encoding.ASCII.GetString(rawEntry.Name), rawEntry.NativeType, true));
+            }
+
+            return entries;
+        }
+
         foreach (var rawEntry in rawEntries)
         {
             var isValid = NativeText.TryDecodeStrict(rawEntry.Name, out var name);
