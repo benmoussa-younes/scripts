@@ -236,20 +236,19 @@ internal static class HttpOperations
                     }
                     else
                     {
-                        using var target = FileContentOperations.AtomicFileTarget.Create(destinationPath);
-                        await ReadBodyToSinkAsync(
+                        await WriteResponseBodyToFileAsync(
                             response.Content,
                             policy.NetworkCapability.BodyLimitBytes,
                             token,
                             currentUrl.Host,
-                            chunk =>
-                            {
-                                target.Append(chunk.Span);
-                                return ValueTask.CompletedTask;
-                            });
-                        target.Commit();
+                            destinationPath,
+                            () => context.ThrowIfInterrupted());
                         body = [];
                     }
+                }
+                catch (InterruptionTermination)
+                {
+                    throw;
                 }
                 catch (IoFailureException failure)
                 {
@@ -438,6 +437,34 @@ internal static class HttpOperations
                 return ValueTask.CompletedTask;
             });
         return buffer.ToArray();
+    }
+
+    internal static async Task WriteResponseBodyToFileAsync(
+        HttpContent content,
+        long limit,
+        CancellationToken cancellationToken,
+        string host,
+        string destinationPath,
+        Action checkInterrupted)
+    {
+        using var target = FileContentOperations.AtomicFileTarget.Create(destinationPath);
+        await ReadBodyToSinkAsync(
+            content,
+            limit,
+            cancellationToken,
+            host,
+            chunk =>
+            {
+                target.Append(chunk.Span);
+                return ValueTask.CompletedTask;
+            });
+        checkInterrupted();
+        cancellationToken.ThrowIfCancellationRequested();
+        target.Commit(() =>
+        {
+            checkInterrupted();
+            cancellationToken.ThrowIfCancellationRequested();
+        });
     }
 
     private static async Task<long> ReadBodyToSinkAsync(

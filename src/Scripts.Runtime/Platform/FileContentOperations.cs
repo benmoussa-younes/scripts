@@ -193,7 +193,12 @@ internal static class FileContentOperations
 
     private static byte[] ReadDescriptorBytes(int fileDescriptor, string filePath, long sizeBytes, Action checkInterrupted)
     {
-        var content = new byte[Math.Max(sizeBytes + 1, 4096)];
+        if (sizeBytes > MaximumReadableFileBytes)
+        {
+            throw TooLarge(filePath);
+        }
+
+        var content = new byte[(int)Math.Max(Math.Min(sizeBytes + 1, MaximumReadableFileBytes + 1), 4096)];
         var contentLength = 0;
         while (true)
         {
@@ -205,7 +210,13 @@ internal static class FileContentOperations
                     throw TooLarge(filePath);
                 }
 
-                Array.Resize(ref content, (int)Math.Min((long)content.Length * 2, int.MaxValue - 64));
+                var nextLength = Math.Min((long)content.Length * 2, MaximumReadableFileBytes + 1);
+                if (nextLength <= content.Length)
+                {
+                    throw TooLarge(filePath);
+                }
+
+                Array.Resize(ref content, (int)nextLength);
             }
 
             var bytesRead = Libc.Read(fileDescriptor, content.AsSpan(contentLength), (nuint)(content.Length - contentLength));
@@ -487,6 +498,7 @@ internal static class FileContentOperations
 
     public static void WriteFileAtomically(string content, string destinationPath)
     {
+        RejectEmptyDestination(destinationPath);
         var nativeDestination = NativeFileSystem.ToNativePath(destinationPath);
         RefuseFifoOrSocketDestination(nativeDestination, destinationPath, followLinks: false);
 
@@ -547,6 +559,14 @@ internal static class FileContentOperations
         throw new IoFailureException(IoErrorKinds.Other, destinationPath, "could not create a temporary file");
     }
 
+    private static void RejectEmptyDestination(string destinationPath)
+    {
+        if (destinationPath.Length == 0)
+        {
+            throw IoFailureException.FromErrno(Errno.NoSuchEntry, destinationPath);
+        }
+    }
+
     private static string TemporarySiblingPath(string destinationPath)
     {
         var lastSeparator = destinationPath.LastIndexOf('/');
@@ -563,10 +583,16 @@ internal static class FileContentOperations
     private static void RemoveTemporary(string temporaryPath) =>
         Libc.Unlink(NativeText.ToNullTerminated(temporaryPath));
 
-    private static void Synchronize(int fileDescriptor, string subject)
+    private static void Synchronize(int fileDescriptor, string subject, Action? checkInterrupted = null)
     {
-        while (Libc.SynchronizeFile(fileDescriptor) != 0)
+        while (true)
         {
+            checkInterrupted?.Invoke();
+            if (Libc.SynchronizeFile(fileDescriptor) == 0)
+            {
+                return;
+            }
+
             var errno = Marshal.GetLastPInvokeError();
             if (errno == Errno.Interrupted)
             {
@@ -771,6 +797,7 @@ internal static class FileContentOperations
 
         public static AtomicFileTarget Create(string destinationPath)
         {
+            RejectEmptyDestination(destinationPath);
             var nativeDestination = NativeFileSystem.ToNativePath(destinationPath);
             RefuseFifoOrSocketDestination(nativeDestination, destinationPath, followLinks: false);
 
@@ -812,22 +839,26 @@ internal static class FileContentOperations
             }
         }
 
-        public void Commit()
+        public void Commit() => Commit(null);
+
+        public void Commit(Action? checkInterrupted)
         {
             lock (gate)
             {
-                CommitCore();
+                CommitCore(checkInterrupted);
             }
         }
 
-        private void CommitCore()
+        private void CommitCore(Action? checkInterrupted)
         {
             if (committed)
             {
                 return;
             }
 
-            Synchronize(descriptor, destinationPath);
+            checkInterrupted?.Invoke();
+            Synchronize(descriptor, destinationPath, checkInterrupted);
+            checkInterrupted?.Invoke();
             var openDescriptor = descriptor;
             descriptor = -1;
             if (Libc.Close(openDescriptor) != 0)
@@ -835,6 +866,16 @@ internal static class FileContentOperations
                 var closeError = Marshal.GetLastPInvokeError();
                 Abandon();
                 throw IoFailureException.FromErrno(closeError, destinationPath);
+            }
+
+            try
+            {
+                checkInterrupted?.Invoke();
+            }
+            catch
+            {
+                Abandon();
+                throw;
             }
 
             if (Libc.Rename(NativeText.ToNullTerminated(temporaryPath!), nativeDestination) != 0)

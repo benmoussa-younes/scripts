@@ -44,7 +44,7 @@ internal static class JsonFileFunctions
 
             using var target = FileContentOperations.AtomicFileTarget.Create(destinationPath);
             target.Append(((BytesValue)result.Payload).Data.Span);
-            target.Commit();
+            target.Commit(() => context.ThrowIfInterrupted());
             return SystemValues.Success();
         });
 

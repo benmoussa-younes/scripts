@@ -65,6 +65,42 @@ public sealed class SystemPolicyPathTests
     }
 
     [Fact]
+    public void Atomic_writers_reject_empty_destinations_without_touching_the_working_directory()
+    {
+        using var workspace = new SystemTestWorkspace();
+        var writable = workspace.Combine("writable");
+        var run = workspace.Combine("run");
+        Directory.CreateDirectory(writable);
+        Directory.CreateDirectory(run);
+        var policyPath = workspace.Write("policy.json", $$"""
+            {
+              "schema_version": 2,
+              "filesystem": { "read": [], "write": ["${workspace}"], "execute": [] },
+              "process": { "allow": [] },
+              "environment": { "allow": [] },
+              "network": false,
+              "limits": { "cpu_seconds": 5, "file_size_bytes": 1048576, "open_files": 256, "processes": 1024 }
+            }
+            """);
+        Assert.True(ScriptsPolicy.TryLoad(policyPath, writable, out var policy, out var reason), reason);
+        using var context = NewContext();
+        context.Policy = policy;
+
+        WithWorkingDirectory(run, () =>
+        {
+            AssertIoError(
+                Call(context, "filesystem.write_file_overwrite_atomically", Text("a"), PathOf(string.Empty)),
+                "not_found",
+                string.Empty);
+            AssertIoError(Call(context, "json.encode_file", new IntegerValue(1), PathOf(string.Empty)), "not_found", string.Empty);
+            AssertIoError(Call(context, "json.encode_pretty_file", new IntegerValue(1), PathOf(string.Empty)), "not_found", string.Empty);
+        });
+
+        Assert.Empty(Directory.GetFileSystemEntries(run));
+        Assert.Empty(Directory.GetFileSystemEntries(writable));
+    }
+
+    [Fact]
     public void Request_to_file_rejects_nul_and_empty_destinations_without_connecting()
     {
         using var workspace = new SystemTestWorkspace();

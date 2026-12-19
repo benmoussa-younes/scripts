@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Net.Http;
 using Scripts.Core;
 using Scripts.Runtime.Http;
 using static Scripts.Runtime.Tests.SystemFunctions.SystemCalls;
@@ -19,6 +20,64 @@ public sealed class HttpStreamingTests
             new BytesValue([]),
             IntegerValue.From(0),
             BooleanValue.True);
+
+    [Fact]
+    public async Task Write_response_body_to_file_replaces_atomically_and_writes_empty_body()
+    {
+        using var workspace = new SystemTestWorkspace();
+        var destination = workspace.Combine("out.bin");
+        File.WriteAllText(destination, "old");
+
+        await HttpOperations.WriteResponseBodyToFileAsync(
+            new ByteArrayContent("new"u8.ToArray()),
+            1024,
+            CancellationToken.None,
+            "example.com",
+            destination,
+            () => { });
+
+        Assert.Equal("new", File.ReadAllText(destination));
+        var empty = workspace.Combine("empty.bin");
+        await HttpOperations.WriteResponseBodyToFileAsync(
+            new ByteArrayContent([]),
+            1024,
+            CancellationToken.None,
+            "example.com",
+            empty,
+            () => { });
+        Assert.True(File.Exists(empty));
+        Assert.Empty(File.ReadAllBytes(empty));
+        Assert.Equal([empty, destination], Directory.GetFiles(workspace.Root).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Write_response_body_to_file_cleans_scratch_on_oversize_and_interruption()
+    {
+        using var workspace = new SystemTestWorkspace();
+        var destination = workspace.Combine("out.bin");
+        File.WriteAllText(destination, "old");
+
+        var oversize = await Assert.ThrowsAsync<HttpFailureException>(() => HttpOperations.WriteResponseBodyToFileAsync(
+            new ByteArrayContent("1234"u8.ToArray()),
+            3,
+            CancellationToken.None,
+            "example.com",
+            destination,
+            () => { }));
+        Assert.Equal("body_too_large", oversize.Kind);
+        Assert.Equal("old", File.ReadAllText(destination));
+        Assert.Equal([destination], Directory.GetFiles(workspace.Root));
+
+        await Assert.ThrowsAsync<InterruptionTermination>(() => HttpOperations.WriteResponseBodyToFileAsync(
+            new ByteArrayContent("new"u8.ToArray()),
+            1024,
+            CancellationToken.None,
+            "example.com",
+            destination,
+            () => throw new InterruptionTermination("SIGINT", 130)));
+        Assert.Equal("old", File.ReadAllText(destination));
+        Assert.Equal([destination], Directory.GetFiles(workspace.Root));
+    }
 
     [Fact]
     public void Request_to_file_without_a_profile_is_network_denied_and_creates_nothing()
