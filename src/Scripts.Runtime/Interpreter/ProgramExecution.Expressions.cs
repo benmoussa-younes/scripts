@@ -9,7 +9,6 @@ namespace Scripts.Runtime.Interpreter;
 
 internal sealed partial class ProgramExecution
 {
-    /// <summary>Evaluates to the value without copying: the result may alias a variable, see Prepare.</summary>
     private Value Evaluate(Expression expression, Scope scope)
     {
         switch (expression)
@@ -91,11 +90,13 @@ internal sealed partial class ProgramExecution
 #endif
         if (binding is not null)
         {
-            // Reading a variable makes its string observable through another name, so any in-place append buffer is
-            // retired here (the value stays as is, only future growth becomes copy-based). The compound-assignment
-            // code path reads binding.Value directly, precisely so `x += y` can keep growing the buffer.
-            binding.Value.RetireBufferRoot();
-            return binding.Value;
+            var value = binding.Value;
+            if (value is StringValue text)
+            {
+                text.RetireBufferRoot();
+            }
+
+            return value;
         }
 
         if (scope.FileEnvironment.Functions.TryGetValue(identifier.Name, out var function))
@@ -157,8 +158,8 @@ internal sealed partial class ProgramExecution
         var result = new MapValue();
         foreach (var entry in map.Entries)
         {
-            // A map key is copied when it gets a second owner (DESIGN 3.6), like a list element: a mutable value used
-            // as a key must never be observed mutated through its variable afterwards.
+
+
             var key = Evaluate(entry.Key, scope).DeepCopy();
             result.Set(key, EvaluateOwned(entry.Value, scope));
         }

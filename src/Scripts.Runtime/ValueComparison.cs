@@ -3,21 +3,57 @@
 
 namespace Scripts.Runtime;
 
-/// <summary>Ordering (ordinal UTF-16) and structural equality of values, shared by the operators, sorted and contains.</summary>
 public static class ValueComparison
 {
     public static IComparer<Value> Ordering { get; } = Comparer<Value>.Create(Compare);
 
-    /// <summary>Negative, zero or positive for integer, float, string or path operands of the same type; -0.0 equals 0.0.</summary>
-    public static int Compare(Value left, Value right) => (left, right) switch
+    public static int Compare(Value left, Value right)
     {
-        (IntegerValue leftInteger, IntegerValue rightInteger) => leftInteger.Number.CompareTo(rightInteger.Number),
-        (FloatValue leftFloat, FloatValue rightFloat) => leftFloat.Number.CompareTo(rightFloat.Number),
-        (StringValue leftString, StringValue rightString) => string.CompareOrdinal(leftString.Text, rightString.Text),
-        (PathValue leftPath, PathValue rightPath) => string.CompareOrdinal(leftPath.Text, rightPath.Text),
-        _ => throw new ArgumentException($"values not orderable: {left.GetType().Name} and {right.GetType().Name}"),
-    };
+        if (left is IntegerValue leftInteger && right is IntegerValue rightInteger)
+        {
+            return leftInteger.Number.CompareTo(rightInteger.Number);
+        }
 
-    /// <summary>Structural equality (`==`): containers compare element-wise, maps ignore insertion order.</summary>
-    public static bool AreEqual(Value left, Value right) => left.Equals(right);
+        if (left is FloatValue leftFloat && right is FloatValue rightFloat)
+        {
+            return leftFloat.Number.CompareTo(rightFloat.Number);
+        }
+
+        if (left is StringValue leftString && right is StringValue rightString)
+        {
+            return string.CompareOrdinal(leftString.Text, rightString.Text);
+        }
+
+        if (left is PathValue leftPath && right is PathValue rightPath)
+        {
+            return string.CompareOrdinal(leftPath.Text, rightPath.Text);
+        }
+
+        throw new ArgumentException($"values not orderable: {left.GetType().Name} and {right.GetType().Name}");
+    }
+
+    public static bool AreEqual(Value left, Value right)
+    {
+        if (left is IntegerValue leftInteger && right is IntegerValue rightInteger)
+        {
+            return leftInteger.Number == rightInteger.Number;
+        }
+
+        if (left is StringValue leftString && right is StringValue rightString)
+        {
+            return string.Equals(leftString.Text, rightString.Text, StringComparison.Ordinal);
+        }
+
+        if (left is BooleanValue leftBoolean && right is BooleanValue rightBoolean)
+        {
+            return leftBoolean.Flag == rightBoolean.Flag;
+        }
+
+        if (left is PathValue leftPath && right is PathValue rightPath)
+        {
+            return string.Equals(leftPath.Text, rightPath.Text, StringComparison.Ordinal);
+        }
+
+        return left.Equals(right);
+    }
 }

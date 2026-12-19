@@ -7,7 +7,6 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>The list methods (SPEC-STDLIB 7.7).</summary>
 internal static class ListFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -126,26 +125,18 @@ internal static class ListFunctions
 
     private static Value Distinct(RuntimeContext context, Value[] arguments)
     {
-        var seen = new List<Value>();
-        foreach (var item in List(arguments, 0).Items)
+        var items = List(arguments, 0).Items;
+        var seen = new HashSet<Value>();
+        var unique = new List<Value>(items.Count);
+        foreach (var item in items)
         {
-            var duplicate = false;
-            foreach (var previous in seen)
+            if (seen.Add(item))
             {
-                if (ValueComparison.AreEqual(previous, item))
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-
-            if (!duplicate)
-            {
-                seen.Add(item.DeepCopy());
+                unique.Add(item.DeepCopy());
             }
         }
 
-        return new ListValue(seen);
+        return new ListValue(unique);
     }
 
     private static Value Flatten(RuntimeContext context, Value[] arguments)
@@ -169,7 +160,7 @@ internal static class ListFunctions
         var groups = new MapValue();
         foreach (var item in List(arguments, 0).Items)
         {
-            var key = context.Invoke(keyFunction, item);
+            var key = context.InvokeOne(keyFunction, item);
             if (groups.TryGet(key, out var existing))
             {
                 ((ListValue)existing).Items.Add(item.DeepCopy());
@@ -187,7 +178,7 @@ internal static class ListFunctions
         var predicate = Function(arguments, 1);
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return BooleanValue.True;
             }
@@ -201,7 +192,7 @@ internal static class ListFunctions
         var predicate = Function(arguments, 1);
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            if (!((BooleanValue)context.Invoke(predicate, item)).Flag)
+            if (!((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return BooleanValue.False;
             }
@@ -216,7 +207,7 @@ internal static class ListFunctions
         var matching = 0L;
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 matching++;
             }
@@ -230,7 +221,7 @@ internal static class ListFunctions
         var predicate = Function(arguments, 1);
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return ResultValue.Ok(item.DeepCopy());
             }
@@ -239,7 +230,6 @@ internal static class ListFunctions
         return ResultValue.Error(ErrorValues.Error("not_found", "", "no element satisfies the predicate"));
     }
 
-    /// <summary>Integer sum (SPEC-STDLIB 7.7); overflow reuses the checked `+` (SCRIPTS-RUNTIME-0001), empty → 0.</summary>
     private static Value Sum(RuntimeContext context, Value[] arguments)
     {
         Value total = IntegerValue.From(0);
@@ -292,10 +282,6 @@ internal static class ListFunctions
         return ResultValue.Ok(chosen.DeepCopy());
     }
 
-    /// <summary>
-    /// <c>collect()</c> (SPEC-STDLIB 7.7): all-ok → <c>ok(list of payloads)</c>, otherwise the <b>first</b>
-    /// error in list order, with no partial list built. Payloads are copied (value semantics §3.6).
-    /// </summary>
     private static Value Collect(RuntimeContext context, Value[] arguments)
     {
         var items = List(arguments, 0).Items;
@@ -381,7 +367,7 @@ internal static class ListFunctions
         var kept = new List<Value>();
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 kept.Add(item.DeepCopy());
             }
@@ -397,7 +383,7 @@ internal static class ListFunctions
         var converted = new List<Value>(source.Length);
         foreach (var item in source)
         {
-            converted.Add(context.Invoke(mapper, item));
+            converted.Add(context.InvokeOne(mapper, item));
         }
 
         return new ListValue(converted);
@@ -409,7 +395,7 @@ internal static class ListFunctions
         var accumulator = arguments[1];
         foreach (var item in List(arguments, 0).Items.ToArray())
         {
-            accumulator = context.Invoke(combiner, accumulator, item);
+            accumulator = context.InvokeTwo(combiner, accumulator, item);
         }
 
         return accumulator;
@@ -418,17 +404,16 @@ internal static class ListFunctions
     private static Value Sorted(RuntimeContext context, Value[] arguments) =>
         new ListValue(List(arguments, 0).Items.OrderBy(item => item, ValueComparison.Ordering).ToList());
 
-    /// <summary>Stable ascending sort by a computed key (SPEC-STDLIB 7.7); the key type is ordered (checked statically).</summary>
     private static Value SortedBy(RuntimeContext context, Value[] arguments)
     {
         var key = Function(arguments, 1);
         var items = List(arguments, 0).Items.ToArray();
 
-        // Precompute the key once per element, then sort stably (LINQ OrderBy is stable) by the ordinal value ordering.
+
         var keyed = new (Value Item, Value Key)[items.Length];
         for (var index = 0; index < items.Length; index++)
         {
-            keyed[index] = (items[index], context.Invoke(key, items[index]));
+            keyed[index] = (items[index], context.InvokeOne(key, items[index]));
         }
 
         return new ListValue(

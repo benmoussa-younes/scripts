@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Core.Results;
@@ -127,68 +128,87 @@ internal static class JsonFunctions
 
     private static byte[] PrettyJsonUtf8(byte[] compact)
     {
-        var output = new List<byte>(compact.Length + (compact.Length / 4));
+        var output = new byte[Math.Max(64, compact.Length + (compact.Length / 2))];
+        var length = 0;
         var depth = 0;
-        var inString = false;
-        var escaped = false;
         for (var index = 0; index < compact.Length; index++)
         {
             var character = compact[index];
-            if (inString)
+            if (character == (byte)'"')
             {
-                output.Add(character);
-                if (escaped)
+                var stringStart = index++;
+                while (index < compact.Length)
                 {
-                    escaped = false;
-                }
-                else if (character == (byte)'\\')
-                {
-                    escaped = true;
-                }
-                else if (character == (byte)'"')
-                {
-                    inString = false;
+                    var current = compact[index];
+                    if (current == (byte)'\\')
+                    {
+                        index += 2;
+                        continue;
+                    }
+
+                    if (current == (byte)'"')
+                    {
+                        index++;
+                        break;
+                    }
+
+                    index++;
                 }
 
+                if (index > compact.Length)
+                {
+                    index = compact.Length;
+                }
+
+                var stringLength = index - stringStart;
+                EnsureCapacity(ref output, ref length, stringLength);
+                compact.AsSpan(stringStart, stringLength).CopyTo(output.AsSpan(length));
+                length += stringLength;
+                index--;
                 continue;
             }
 
             switch (character)
             {
-                case (byte)'"':
-                    inString = true;
-                    output.Add(character);
-                    break;
                 case (byte)'{':
                 case (byte)'[':
-                    output.Add(character);
                     var closing = character == (byte)'{' ? (byte)'}' : (byte)']';
                     if (NextSignificantByte(compact, index + 1) == closing)
                     {
-                        output.Add(closing);
+                        EnsureCapacity(ref output, ref length, 2);
+                        output[length++] = character;
+                        output[length++] = closing;
                         index++;
                         break;
                     }
 
                     depth++;
-                    output.Add((byte)'\n');
-                    AppendSpaces(output, depth * 2);
+                    EnsureCapacity(ref output, ref length, 2 + (depth * 2));
+                    output[length++] = character;
+                    output[length++] = (byte)'\n';
+                    output.AsSpan(length, depth * 2).Fill((byte)' ');
+                    length += depth * 2;
                     break;
                 case (byte)'}':
                 case (byte)']':
                     depth--;
-                    output.Add((byte)'\n');
-                    AppendSpaces(output, depth * 2);
-                    output.Add(character);
+                    EnsureCapacity(ref output, ref length, 2 + (depth * 2));
+                    output[length++] = (byte)'\n';
+                    output.AsSpan(length, depth * 2).Fill((byte)' ');
+                    length += depth * 2;
+                    output[length++] = character;
                     break;
                 case (byte)',':
-                    output.Add((byte)',');
-                    output.Add((byte)'\n');
-                    AppendSpaces(output, depth * 2);
+                    EnsureCapacity(ref output, ref length, 2 + (depth * 2));
+                    output[length++] = (byte)',';
+                    output[length++] = (byte)'\n';
+                    output.AsSpan(length, depth * 2).Fill((byte)' ');
+                    length += depth * 2;
                     break;
                 case (byte)':':
-                    output.Add((byte)':');
-                    output.Add((byte)' ');
+                    EnsureCapacity(ref output, ref length, 2);
+                    output[length++] = (byte)':';
+                    output[length++] = (byte)' ';
                     break;
                 case (byte)' ':
                 case (byte)'\n':
@@ -196,19 +216,28 @@ internal static class JsonFunctions
                 case (byte)'\t':
                     break;
                 default:
-                    output.Add(character);
+                    EnsureCapacity(ref output, ref length, 1);
+                    output[length++] = character;
                     break;
             }
         }
 
-        return [.. output];
+        if (length == output.Length)
+        {
+            return output;
+        }
+
+        var result = new byte[length];
+        output.AsSpan(0, length).CopyTo(result);
+        return result;
     }
 
-    private static void AppendSpaces(List<byte> output, int count)
+    private static void EnsureCapacity(ref byte[] output, ref int length, int extra)
     {
-        for (var index = 0; index < count; index++)
+        var required = length + extra;
+        if (required > output.Length)
         {
-            output.Add((byte)' ');
+            System.Array.Resize(ref output, Math.Max(required, output.Length * 2));
         }
     }
 

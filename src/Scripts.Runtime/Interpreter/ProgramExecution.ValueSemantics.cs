@@ -1,22 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using Scripts.Core;
 
 namespace Scripts.Runtime.Interpreter;
 
-/// <summary>
-/// Value semantics (DESIGN 3.6). Invariant: a container reachable from a mutable variable or stored in another container has exactly one owner.
-/// Containers held by immutable bindings are never mutated, so they may be shared between immutable bindings.
-/// </summary>
 internal sealed partial class ProgramExecution
 {
     private Value EvaluateOwned(Expression expression, Scope scope) =>
         Prepare(expression, Evaluate(expression, scope), CopyMode.Owned, scope);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Value Prepare(Expression expression, Value value, CopyMode mode, Scope scope)
     {
-        if (mode == CopyMode.None || !HoldsMutableContainer(value) || IsFresh(expression))
+        if (mode == CopyMode.None || IsFresh(expression) || !HoldsMutableContainer(value))
         {
             return value;
         }
@@ -29,11 +27,10 @@ internal sealed partial class ProgramExecution
         return value.DeepCopy();
     }
 
-    /// <summary>Gives a later-evaluated operand with side effects a stable view of an already evaluated container (left-to-right order, DESIGN 3.6).</summary>
     private static Value SnapshotBeforeLaterEvaluation(Expression operand, Value value, Expression laterExpression, Scope scope) =>
-        value is ListValue or MapValue && !IsFresh(operand) && MayHaveSideEffects(laterExpression) && !RootIsImmutable(operand, scope)
-            ? value.DeepCopy()
-            : value;
+    value is ListValue or MapValue && !IsFresh(operand) && MayHaveSideEffects(laterExpression) && !RootIsImmutable(operand, scope)
+        ? value.DeepCopy()
+        : value;
 
     private static Value SnapshotBeforeLaterEvaluation(Expression operand, Value value, IReadOnlyList<Expression> laterExpressions, Scope scope)
     {
@@ -73,18 +70,18 @@ internal sealed partial class ProgramExecution
 
     private static bool HoldsMutableContainer(Value value) => value switch
     {
-        // A string may grow an append buffer in place after a compound assignment, so it is treated like a
-        // container for aliasing: every non-fresh, non-immutable source is copied on store.
+
+
         StringValue or ListValue or MapValue => true,
         ResultValue result => HoldsMutableContainer(result.Payload),
         OptionValue option => option.IsSome && HoldsMutableContainer(option.Payload),
-        // Records (process_result, path_status, …) hold immutable-by-construction fields, but a field could in principle
-        // be a buffered string; copying is cheap and keeps the aliasing invariant unconditional.
+
+
         RecordValue or EnumValue or BytesValue => true,
         _ => false,
     };
 
-    /// <summary>True when the expression yields a value nobody else references (a temporary).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsFresh(Expression expression) => expression switch
     {
         IdentifierExpression or IndexExpression or MemberAccessExpression => false,

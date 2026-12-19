@@ -126,7 +126,7 @@ internal static class SystemFileSystemEntriesFunctions
                         "directory_entry",
                         new PathValue(entry.Path),
                         new StringValue(entry.Kind));
-                    var result = (ResultValue)context.Invoke(visit, record);
+                    var result = (ResultValue)context.InvokeOneOwned(visit, record);
                     if (result.IsOk)
                     {
                         return true;

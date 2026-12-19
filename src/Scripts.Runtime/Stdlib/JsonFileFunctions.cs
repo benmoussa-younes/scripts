@@ -75,7 +75,7 @@ internal static class JsonFileFunctions
                         return false;
                     }
 
-                    var visitResult = (ResultValue)context.Invoke(visit, parsed.Payload);
+                    var visitResult = (ResultValue)context.InvokeOne(visit, parsed.Payload);
                     if (!visitResult.IsOk)
                     {
                         visitorError = visitResult.Payload;

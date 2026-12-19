@@ -39,6 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read buffers cap growth at the read limit plus one byte, secret reads size
   and zeroize their buffers, and HTTP downloads check interruption through
   the commit.
+- The interpreter keeps call frames in inline slots, caches standard calls per
+  thread, dispatches member and module calls from checked targets, uses
+  positional call fast paths and skips copying fresh streaming callback
+  values. JSON pretty output writes one buffer, the JSON reader reuses
+  duplicate-key sets per depth, record field names and user-record JSON tables
+  are cached, `list.distinct` uses a hash set and `string.index_of` has an
+  ASCII fast path.
 
 ### Fixed
 

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Scripts.Core;
 
 namespace Scripts.Runtime.Interpreter;
@@ -32,14 +34,14 @@ internal sealed partial class ProgramExecution
             default:
                 {
                     var callee = Evaluate(call.Callee, scope) as FunctionValue ?? throw InternalError("call of a value that is not a function");
-                    return InvokeFunction(callee, EvaluateUserArguments(null, null, call.Arguments, NamesFor(callee, call.Arguments), scope));
+                    return InvokeUserCall(callee, call.Arguments, scope);
                 }
         }
     }
 
     private Value ConstructRecord(RecordDeclaration record, IReadOnlyList<CallArgument> arguments, Scope scope)
     {
-        var names = record.Fields.Select(field => field.Name).ToArray();
+        var names = RecordJson.FieldNamesFor(program, record);
         var values = new Value[names.Length];
         for (var position = 0; position < arguments.Count; position++)
         {
@@ -56,25 +58,44 @@ internal sealed partial class ProgramExecution
         return RecordValue.CreateUser(record.Name, names, values);
     }
 
-    /// <summary>Local function value, then function of the current file, then stdlib global (DESIGN 5.3).</summary>
     private Value CallNamedFunction(CallExpression call, string name, Scope scope)
     {
-        // `assert` reports the failing call, not the enclosing statement (audit F5): its position is the
-        // invariant check. Other runtime failures keep the statement position the spec defines for them.
+
+
         var isAssert = name == "assert";
-        var savedSpan = currentSpan;
-        var savedEnvironment = currentEnvironment;
+        Span savedSpan = default;
+        FileEnvironment? savedEnvironment = null;
         if (isAssert)
         {
-            // The span of the call belongs to the file that contains it (a lambda declared in another file than
-            // the function that invokes it), so the environment must follow it.
+            savedSpan = currentSpan;
+            savedEnvironment = currentEnvironment;
             currentSpan = call.Span;
             currentEnvironment = scope.FileEnvironment;
         }
 
-        if (standardCallCache.TryGetValue(call, out var cached))
+        if (call.Target is { Kind: CallTargetKind.UserFunction, Declaration: { } declaration } target)
         {
-            var cachedValue = cached.Implementation(context, EvaluateStandardArguments(null, null, call.Arguments, NamesFor(cached.Entry, call.Arguments), scope));
+            UserFunctionValue? direct = null;
+            if (directFunctionCache.TryGetValue(target, out var cachedFunction))
+            {
+                direct = cachedFunction;
+            }
+            else if (scope.FileEnvironment.Functions.TryGetValue(name, out var found)
+                && ReferenceEquals(found.Declaration, declaration))
+            {
+                direct = found;
+                directFunctionCache[target] = found;
+            }
+
+            if (direct is not null)
+            {
+                return InvokeUserCall(direct, call.Arguments, scope);
+            }
+        }
+
+        if (TryGetStandardCall(call, out var cached))
+        {
+            var cachedValue = InvokeStandardCall(cached, null, null, call.Arguments, scope);
             if (isAssert)
             {
                 currentSpan = savedSpan;
@@ -84,22 +105,15 @@ internal sealed partial class ProgramExecution
             return cachedValue;
         }
 
-        if (call.Target is { Kind: CallTargetKind.UserFunction, Declaration: { } declaration }
-            && scope.FileEnvironment.Functions.TryGetValue(name, out var direct)
-            && ReferenceEquals(direct.Declaration, declaration))
-        {
-            return InvokeFunction(direct, EvaluateUserArguments(null, null, call.Arguments, NamesFor(direct, call.Arguments), scope));
-        }
-
         var function = FindVisibleFunction(name, scope);
         if (function is not null)
         {
-            return InvokeFunction(function, EvaluateUserArguments(null, null, call.Arguments, NamesFor(function, call.Arguments), scope));
+            return InvokeUserCall(function, call.Arguments, scope);
         }
 
         var entry = StdlibCatalog.FindGlobalFunction(name) ?? throw InternalError($"unknown function {name}");
         var resolved = Remember(call, entry, isMethod: false);
-        var value = resolved.Implementation(context, EvaluateStandardArguments(null, null, call.Arguments, NamesFor(entry, call.Arguments), scope));
+        var value = InvokeStandardCall(resolved, null, null, call.Arguments, scope);
         if (isAssert)
         {
             currentSpan = savedSpan;
@@ -109,18 +123,30 @@ internal sealed partial class ProgramExecution
         return value;
     }
 
-    /// <summary>alias.function, environment.x and path.x are module calls; any other NAME.NAME is a method on the evaluated receiver.</summary>
     private Value CallMember(CallExpression call, MemberAccessExpression member, Scope scope)
     {
-        if (member.Target is IdentifierExpression qualifier
-            && (scope.FileEnvironment.Imports.ContainsKey(qualifier.Name)
-                || StdlibCatalog.IsModuleName(qualifier.Name)))
+        var targetKind = call.Target?.Kind;
+        if (targetKind is CallTargetKind.StdlibMethod)
+        {
+            var receiver = Evaluate(member.Target, scope);
+            return CallMethod(call, member.Target, receiver, member.MemberName, call.Arguments, scope);
+        }
+
+        if (targetKind is CallTargetKind.StdlibFunction or CallTargetKind.ModuleFunction
+            && member.Target is IdentifierExpression qualifier)
         {
             return CallModuleFunction(call, qualifier.Name, member.MemberName, null, null, call.Arguments, scope);
         }
 
-        var receiver = Evaluate(member.Target, scope);
-        return CallMethod(call, member.Target, receiver, member.MemberName, call.Arguments, scope);
+        if (member.Target is IdentifierExpression fallbackQualifier
+            && (scope.FileEnvironment.Imports.ContainsKey(fallbackQualifier.Name)
+                || StdlibCatalog.IsModuleName(fallbackQualifier.Name)))
+        {
+            return CallModuleFunction(call, fallbackQualifier.Name, member.MemberName, null, null, call.Arguments, scope);
+        }
+
+        var fallbackReceiver = Evaluate(member.Target, scope);
+        return CallMethod(call, member.Target, fallbackReceiver, member.MemberName, call.Arguments, scope);
     }
 
     private Value CallModuleFunction(
@@ -132,24 +158,24 @@ internal sealed partial class ProgramExecution
         IReadOnlyList<CallArgument> arguments,
         Scope scope)
     {
-        if (scope.FileEnvironment.Imports.TryGetValue(moduleName, out var module))
+        if (scope.FileEnvironment.Imports.Count > 0 && scope.FileEnvironment.Imports.TryGetValue(moduleName, out var module))
         {
             return module.Functions.TryGetValue(functionName, out var moduleFunction)
                 ? InvokeFunction(moduleFunction, EvaluateUserArguments(leadExpression, leadValue, arguments, NamesFor(moduleFunction, arguments), scope))
                 : throw InternalError($"unknown module function {moduleName}.{functionName}");
         }
 
-        // An intrinsic namespace (`io`, `process`, `json`, `filesystem`, `parallel`) is resolved by the catalog.
+
         var lookupName = moduleName;
 
-        if (!standardCallCache.TryGetValue(node, out var resolved))
+        if (!TryGetStandardCall(node, out var resolved))
         {
             var entry = StdlibCatalog.FindModuleFunction(lookupName, functionName)
                 ?? throw InternalError($"unknown module function {moduleName}.{functionName}");
             resolved = Remember(node, entry, isMethod: false);
         }
 
-        return resolved.Implementation(context, EvaluateStandardArguments(leadExpression, leadValue, arguments, NamesFor(resolved.Entry, arguments), scope));
+        return InvokeStandardCall(resolved, leadExpression, leadValue, arguments, scope);
     }
 
     private Value CallMethod(
@@ -160,7 +186,7 @@ internal sealed partial class ProgramExecution
         IReadOnlyList<CallArgument> arguments,
         Scope scope)
     {
-        if (!standardCallCache.TryGetValue(node, out var resolved))
+        if (!TryGetStandardCall(node, out var resolved))
         {
             var entry = StdlibCatalog.FindMethod(ReceiverKindOf(receiver), methodName)
                 ?? throw InternalError($"unknown method {methodName} on {receiver.GetType().Name}");
@@ -177,18 +203,41 @@ internal sealed partial class ProgramExecution
         IReadOnlyList<CallArgument> arguments,
         Scope scope)
     {
-        if (!resolved.MutatesReceiver)
+        if (!resolved.MutatesReceiver && receiver is ListValue or MapValue)
         {
             receiver = SnapshotBeforeLaterEvaluation(receiverExpression, receiver, arguments, scope);
         }
 
-        var names = NamesFor(resolved.Entry, arguments);
-        var values = new Value[arguments.Count + 1];
+        var count = arguments.Count;
+        var values = new Value[count + 1];
         values[0] = receiver;
-        for (var position = 0; position < arguments.Count; position++)
+        if (arguments is List<CallArgument> list)
+        {
+            if (!HasNamedArguments(list))
+            {
+                for (var position = 0; position < count; position++)
+                {
+                    values[1 + position] = EvaluateOwned(list[position].Expression, scope);
+                }
+
+                return resolved.Implementation(context, values);
+            }
+
+            var names = NamesFor(resolved.Entry, arguments);
+            for (var position = 0; position < count; position++)
+            {
+                var argument = list[position];
+                values[1 + TargetIndex(argument, names, position)] = EvaluateOwned(argument.Expression, scope);
+            }
+
+            return resolved.Implementation(context, values);
+        }
+
+        var fallbackNames = NamesFor(resolved.Entry, arguments);
+        for (var position = 0; position < count; position++)
         {
             var argument = arguments[position];
-            values[1 + TargetIndex(argument, names, position)] = EvaluateOwned(argument.Expression, scope);
+            values[1 + TargetIndex(argument, fallbackNames, position)] = EvaluateOwned(argument.Expression, scope);
         }
 
         return resolved.Implementation(context, values);
@@ -204,10 +253,52 @@ internal sealed partial class ProgramExecution
         return scope.FileEnvironment.Functions.TryGetValue(name, out var function) ? function : null;
     }
 
+    private const int StandardCallCacheSize = 128;
+
+    [ThreadStatic]
+    private static Expression?[]? standardCallKeys;
+
+    [ThreadStatic]
+    private static ResolvedStandardCall?[]? standardCallValues;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryGetStandardCall(Expression node, out ResolvedStandardCall resolved)
+    {
+        var keys = standardCallKeys;
+        if (keys is not null)
+        {
+            var slot = RuntimeHelpers.GetHashCode(node) & (StandardCallCacheSize - 1);
+            if (ReferenceEquals(keys[slot], node))
+            {
+                resolved = standardCallValues![slot]!;
+                return true;
+            }
+        }
+
+        resolved = null!;
+        return false;
+    }
+
+    private static void StoreStandardCall(Expression node, ResolvedStandardCall resolved)
+    {
+        var keys = standardCallKeys;
+        if (keys is null)
+        {
+            keys = new Expression?[StandardCallCacheSize];
+            standardCallKeys = keys;
+            standardCallValues = new ResolvedStandardCall?[StandardCallCacheSize];
+        }
+
+        var slot = RuntimeHelpers.GetHashCode(node) & (StandardCallCacheSize - 1);
+        keys[slot] = node;
+        standardCallValues![slot] = resolved;
+    }
+
     private ResolvedStandardCall Remember(Expression node, StdlibEntry entry, bool isMethod)
     {
         var resolved = new ResolvedStandardCall(entry, StdlibRegistry.Get(entry.QualifiedName), isMethod);
         standardCallCache[node] = resolved;
+        StoreStandardCall(node, resolved);
         return resolved;
     }
 
@@ -233,26 +324,67 @@ internal sealed partial class ProgramExecution
         _ => throw InternalError($"no methods on {receiver.GetType().Name}"),
     };
 
-    /// <summary>
-    /// Arguments of a user function: parameters are immutable, so an immutable source can be shared. Arguments are
-    /// evaluated in source order and each value is placed at its parameter position (DESIGN 5.3: a named call maps
-    /// by name, never by position).
-    /// </summary>
+    private readonly ConcurrentDictionary<CallTarget, UserFunctionValue> directFunctionCache = new();
+
+    private static readonly Value[] NoArguments = [];
+
+    private Value InvokeUserCall(FunctionValue function, IReadOnlyList<CallArgument> arguments, Scope scope)
+    {
+        if (arguments is List<CallArgument> list)
+        {
+            if (list.Count == 0)
+            {
+                return InvokeFunction(function, NoArguments);
+            }
+
+            if (list.Count == 1 && list[0].Name is null)
+            {
+                var only = list[0];
+                var value = Prepare(only.Expression, Evaluate(only.Expression, scope), CopyMode.ForImmutableBinding, scope);
+                return InvokeFunction(function, value);
+            }
+
+            if (list.Count == 2 && list[0].Name is null && list[1].Name is null)
+            {
+                var first = list[0];
+                var firstValue = Prepare(first.Expression, Evaluate(first.Expression, scope), CopyMode.ForImmutableBinding, scope);
+                var second = list[1];
+                var secondValue = Prepare(second.Expression, Evaluate(second.Expression, scope), CopyMode.ForImmutableBinding, scope);
+                return InvokeFunction(function, firstValue, secondValue);
+            }
+        }
+
+        return InvokeFunction(function, EvaluateUserArguments(null, null, arguments, NamesFor(function, arguments), scope));
+    }
+
     private Value[] EvaluateUserArguments(
-        Expression? leadExpression,
-        Value? leadValue,
-        IReadOnlyList<CallArgument> arguments,
-        IReadOnlyList<string> parameterNames,
-        Scope scope)
+    Expression? leadExpression,
+    Value? leadValue,
+    IReadOnlyList<CallArgument> arguments,
+    IReadOnlyList<string> parameterNames,
+    Scope scope)
     {
         var offset = leadExpression is null ? 0 : 1;
-        var values = new Value[arguments.Count + offset];
+        var count = arguments.Count;
+        var values = new Value[count + offset];
         if (leadExpression is not null)
         {
             values[0] = Prepare(leadExpression, leadValue!, CopyMode.ForImmutableBinding, scope);
         }
 
-        for (var position = 0; position < arguments.Count; position++)
+        if (arguments is List<CallArgument> list)
+        {
+            for (var position = 0; position < count; position++)
+            {
+                var argument = list[position];
+                var value = Prepare(argument.Expression, Evaluate(argument.Expression, scope), CopyMode.ForImmutableBinding, scope);
+                values[offset + TargetIndex(argument, parameterNames, position)] = value;
+            }
+
+            return values;
+        }
+
+        for (var position = 0; position < count; position++)
         {
             var argument = arguments[position];
             var value = Prepare(argument.Expression, Evaluate(argument.Expression, scope), CopyMode.ForImmutableBinding, scope);
@@ -262,7 +394,36 @@ internal sealed partial class ProgramExecution
         return values;
     }
 
-    /// <summary>Stdlib functions may return an argument as is (unwrap_or, fold), so every argument is owned.</summary>
+    private Value InvokeStandardCall(
+    ResolvedStandardCall resolved,
+    Expression? leadExpression,
+    Value? leadValue,
+    IReadOnlyList<CallArgument> arguments,
+    Scope scope)
+    {
+        if (arguments is List<CallArgument> list && !HasNamedArguments(list))
+        {
+            var offset = leadExpression is null ? 0 : 1;
+            var count = arguments.Count;
+            var values = new Value[count + offset];
+            if (leadExpression is not null)
+            {
+                values[0] = Prepare(leadExpression, leadValue!, CopyMode.Owned, scope);
+            }
+
+            for (var position = 0; position < count; position++)
+            {
+                values[offset + position] = EvaluateOwned(list[position].Expression, scope);
+            }
+
+            return resolved.Implementation(context, values);
+        }
+
+        return resolved.Implementation(
+            context,
+            EvaluateStandardArguments(leadExpression, leadValue, arguments, NamesFor(resolved.Entry, arguments), scope));
+    }
+
     private Value[] EvaluateStandardArguments(
         Expression? leadExpression,
         Value? leadValue,
@@ -271,13 +432,25 @@ internal sealed partial class ProgramExecution
         Scope scope)
     {
         var offset = leadExpression is null ? 0 : 1;
-        var values = new Value[arguments.Count + offset];
+        var count = arguments.Count;
+        var values = new Value[count + offset];
         if (leadExpression is not null)
         {
             values[0] = Prepare(leadExpression, leadValue!, CopyMode.Owned, scope);
         }
 
-        for (var position = 0; position < arguments.Count; position++)
+        if (arguments is List<CallArgument> list)
+        {
+            for (var position = 0; position < count; position++)
+            {
+                var argument = list[position];
+                values[offset + TargetIndex(argument, parameterNames, position)] = EvaluateOwned(argument.Expression, scope);
+            }
+
+            return values;
+        }
+
+        for (var position = 0; position < count; position++)
         {
             var argument = arguments[position];
             values[offset + TargetIndex(argument, parameterNames, position)] = EvaluateOwned(argument.Expression, scope);
@@ -286,27 +459,40 @@ internal sealed partial class ProgramExecution
         return values;
     }
 
-    /// <summary>Positional list for the pipeline stages, whose grammar has no named form (DESIGN 5.4).</summary>
     private static IReadOnlyList<CallArgument> Positional(IReadOnlyList<Expression> arguments) =>
-        [.. arguments.Select(argument => new CallArgument(argument.Span, argument, null, null))];
+    [.. arguments.Select(argument => new CallArgument(argument.Span, argument, null, null))];
 
-    /// <summary>Parameter names are materialized only for a named call, so a positional call allocates nothing.</summary>
     private static IReadOnlyList<string> NamesFor(FunctionValue function, IReadOnlyList<CallArgument> arguments) =>
-        HasNamedArguments(arguments)
-            ? function switch
-            {
-                UserFunctionValue user => [.. user.Parameters.Select(parameter => parameter.Name)],
-                LambdaValue lambda => [.. lambda.Parameters.Select(parameter => parameter.Name)],
-                _ => [],
-            }
-            : [];
+    HasNamedArguments(arguments)
+        ? function switch
+        {
+            UserFunctionValue user => [.. user.Parameters.Select(parameter => parameter.Name)],
+            LambdaValue lambda => [.. lambda.Parameters.Select(parameter => parameter.Name)],
+            _ => [],
+        }
+        : [];
 
     private static IReadOnlyList<string> NamesFor(StdlibEntry entry, IReadOnlyList<CallArgument> arguments) =>
         HasNamedArguments(arguments) ? [.. entry.Parameters.Select(parameter => parameter.Name)] : [];
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HasNamedArguments(IReadOnlyList<CallArgument> arguments)
     {
-        for (var position = 0; position < arguments.Count; position++)
+        if (arguments is List<CallArgument> list)
+        {
+            for (var position = 0; position < list.Count; position++)
+            {
+                if (list[position].Name is not null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        var count = arguments.Count;
+        for (var position = 0; position < count; position++)
         {
             if (arguments[position].Name is not null)
             {
@@ -317,7 +503,7 @@ internal sealed partial class ProgramExecution
         return false;
     }
 
-    /// <summary>The value slot of one argument: its source position when positional, its parameter index when named.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int TargetIndex(CallArgument argument, IReadOnlyList<string> parameterNames, int position)
     {
         if (argument.Name is null)
@@ -336,13 +522,31 @@ internal sealed partial class ProgramExecution
         throw InternalError($"unknown named argument {argument.Name}");
     }
 
+    internal Value InvokeOneFromStandardLibrary(FunctionValue function, Value argument)
+    {
+        context.ThrowIfInterrupted();
+        return InvokeFunction(function, argument.DeepCopy());
+    }
+    internal Value InvokeOneOwnedFromStandardLibrary(FunctionValue function, Value argument)
+    {
+        context.ThrowIfInterrupted();
+        return InvokeFunction(function, argument);
+    }
+
+
+    internal Value InvokeTwoFromStandardLibrary(FunctionValue function, Value first, Value second)
+    {
+        context.ThrowIfInterrupted();
+        return InvokeFunction(function, first.DeepCopy(), second.DeepCopy());
+    }
+
     private Value InvokeFromStandardLibrary(FunctionValue function, IReadOnlyList<Value> arguments)
     {
         evaluationState ??= new EvaluationState();
         context.ThrowIfInterrupted();
-        // In-place reuse of the argument array: it is fresh on each call (context.Invoke allocates it via
-        // `params`), so replacing its elements with their deep copies is not observed by anyone else. The DeepCopy
-        // stays mandatory (a stdlib function may return an argument as is, e.g. unwrap_or/fold).
+
+
+
         if (arguments is Value[] array)
         {
             for (var position = 0; position < array.Length; position++)
@@ -364,8 +568,8 @@ internal sealed partial class ProgramExecution
 
     private Value InvokeFunction(FunctionValue function, Value[] arguments)
     {
-        // Single read of the interpreter state: save/restore of the environment and of the position, and
-        // increment/decrement of the depth, without going through the "State" getter ([ThreadStatic]) on each access.
+
+
         var state = State;
         if (state.CallDepth >= Limits.MaximumCallDepth)
         {
@@ -385,6 +589,174 @@ internal sealed partial class ProgramExecution
         state.CurrentEnvironment = callerEnvironment;
         state.CurrentSpan = callerSpan;
         return result;
+    }
+
+    private Value InvokeFunction(FunctionValue function, Value argument)
+    {
+        var state = State;
+        if (state.CallDepth >= Limits.MaximumCallDepth)
+        {
+            throw new RuntimeFailure(ErrorCodes.Runtime0011, ("function", function is UserFunctionValue named ? named.Name : "lambda"));
+        }
+
+        var callerEnvironment = state.CurrentEnvironment;
+        var callerSpan = state.CurrentSpan;
+        state.CallDepth++;
+        var result = function switch
+        {
+            UserFunctionValue user => RunUserFunction(user, argument),
+            LambdaValue lambda => RunLambda(lambda, argument),
+            _ => throw InternalError($"unsupported function value {function.GetType().Name}"),
+        };
+        state.CallDepth--;
+        state.CurrentEnvironment = callerEnvironment;
+        state.CurrentSpan = callerSpan;
+        return result;
+    }
+
+    private Value InvokeFunction(FunctionValue function, Value first, Value second)
+    {
+        var state = State;
+        if (state.CallDepth >= Limits.MaximumCallDepth)
+        {
+            throw new RuntimeFailure(ErrorCodes.Runtime0011, ("function", function is UserFunctionValue named ? named.Name : "lambda"));
+        }
+
+        var callerEnvironment = state.CurrentEnvironment;
+        var callerSpan = state.CurrentSpan;
+        state.CallDepth++;
+        var result = function switch
+        {
+            UserFunctionValue user => RunUserFunction(user, first, second),
+            LambdaValue lambda => RunLambda(lambda, first, second),
+            _ => throw InternalError($"unsupported function value {function.GetType().Name}"),
+        };
+        state.CallDepth--;
+        state.CurrentEnvironment = callerEnvironment;
+        state.CurrentSpan = callerSpan;
+        return result;
+    }
+
+    private Value RunUserFunction(UserFunctionValue function, Value argument)
+    {
+        if (function.Parameters.Count != 1)
+        {
+            throw InternalError($"{function.Name} expects {function.Parameters.Count} arguments, got 1");
+        }
+
+        var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
+        var parameter = function.Parameters[0];
+        var binding = new Binding(argument, false);
+        if (parameter.Slot >= 0)
+        {
+            functionScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+        }
+        else
+        {
+            functionScope.Declare(parameter.Name, binding);
+        }
+
+        try
+        {
+            return ExecuteStatements(function.Body.Statements, functionScope) == ExecutionStatus.Return
+                ? TakeReturnValue()
+                : UnitValue.Instance;
+        }
+        catch (PropagationSignal signal)
+        {
+            return signal.PropagatedValue;
+        }
+    }
+
+    private Value RunUserFunction(UserFunctionValue function, Value first, Value second)
+    {
+        if (function.Parameters.Count != 2)
+        {
+            throw InternalError($"{function.Name} expects {function.Parameters.Count} arguments, got 2");
+        }
+
+        var functionScope = new Scope(function.ClosureScope, function.ClosureScope.FileEnvironment);
+        BindUserParameter(functionScope, function.Parameters[0], first);
+        BindUserParameter(functionScope, function.Parameters[1], second);
+        try
+        {
+            return ExecuteStatements(function.Body.Statements, functionScope) == ExecutionStatus.Return
+                ? TakeReturnValue()
+                : UnitValue.Instance;
+        }
+        catch (PropagationSignal signal)
+        {
+            return signal.PropagatedValue;
+        }
+    }
+
+    private static void BindUserParameter(Scope scope, Parameter parameter, Value argument)
+    {
+        var binding = new Binding(argument, false);
+        if (parameter.Slot >= 0)
+        {
+            scope.DeclareAt(parameter.Slot, parameter.Name, binding);
+        }
+        else
+        {
+            scope.Declare(parameter.Name, binding);
+        }
+    }
+
+    private Value RunLambda(LambdaValue lambda, Value argument)
+    {
+        if (lambda.Parameters.Count != 1)
+        {
+            throw InternalError($"lambda expects {lambda.Parameters.Count} arguments, got 1");
+        }
+
+        var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
+        var parameter = lambda.Parameters[0];
+        if (parameter.Name != "_")
+        {
+            var binding = new Binding(argument, false);
+            if (parameter.Slot >= 0)
+            {
+                lambdaScope.DeclareAt(parameter.Slot, parameter.Name, binding);
+            }
+            else
+            {
+                lambdaScope.Declare(parameter.Name, binding);
+            }
+        }
+
+        return EvaluateOwned(lambda.Body, lambdaScope);
+    }
+
+    private Value RunLambda(LambdaValue lambda, Value first, Value second)
+    {
+        if (lambda.Parameters.Count != 2)
+        {
+            throw InternalError($"lambda expects {lambda.Parameters.Count} arguments, got 2");
+        }
+
+        var lambdaScope = new Scope(lambda.ClosureScope, lambda.ClosureScope.FileEnvironment);
+        BindLambdaParameter(lambdaScope, lambda.Parameters[0], first);
+        BindLambdaParameter(lambdaScope, lambda.Parameters[1], second);
+        return EvaluateOwned(lambda.Body, lambdaScope);
+    }
+
+    private static void BindLambdaParameter(Scope scope, LambdaParameter parameter, Value argument)
+    {
+        if (parameter.Name == "_")
+        {
+            return;
+        }
+
+        var binding = new Binding(argument, false);
+        if (parameter.Slot >= 0)
+        {
+            scope.DeclareAt(parameter.Slot, parameter.Name, binding);
+        }
+        else
+        {
+            scope.Declare(parameter.Name, binding);
+        }
     }
 
     private Value RunUserFunction(UserFunctionValue function, Value[] arguments)

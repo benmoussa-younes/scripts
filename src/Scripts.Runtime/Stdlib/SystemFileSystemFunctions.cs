@@ -166,7 +166,7 @@ internal static class SystemFileSystemFunctions
             maximumLineBytes,
             line =>
             {
-                var result = (ResultValue)context.Invoke(visit, new StringValue(line));
+                var result = (ResultValue)context.InvokeOneOwned(visit, new StringValue(line));
                 if (result.IsOk)
                 {
                     return true;
@@ -201,7 +201,7 @@ internal static class SystemFileSystemFunctions
                 (int)chunkSize,
                 chunk =>
                 {
-                    var result = (ResultValue)context.Invoke(visit, new BytesValue(chunk.ToArray()));
+                    var result = (ResultValue)context.InvokeOneOwned(visit, new BytesValue(chunk.ToArray()));
                     if (result.IsOk)
                     {
                         return true;

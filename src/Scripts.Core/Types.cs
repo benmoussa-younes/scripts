@@ -234,6 +234,28 @@ public static class BuiltinTypes
         ["error"] = [("kind", ScriptTypes.String), ("message", ScriptTypes.String), ("subject", ScriptTypes.String)],
     };
 
+    private static readonly Dictionary<string, string[]> FieldNameTable = BuildFieldNameTable();
+
+    private static Dictionary<string, string[]> BuildFieldNameTable()
+    {
+        var table = new Dictionary<string, string[]>(FieldTable.Count, StringComparer.Ordinal);
+        foreach (var pair in FieldTable)
+        {
+            var names = new string[pair.Value.Length];
+            for (var index = 0; index < names.Length; index++)
+            {
+                names[index] = pair.Value[index].Name;
+            }
+
+            table[pair.Key] = names;
+        }
+
+        return table;
+    }
+
+    public static IReadOnlyList<string> FieldNamesOf(string typeName) =>
+        FieldNameTable.TryGetValue(typeName, out var names) ? names : [];
+
     private static readonly Dictionary<string, string[]> KindTable = new(StringComparer.Ordinal)
     {
         ["error"] =

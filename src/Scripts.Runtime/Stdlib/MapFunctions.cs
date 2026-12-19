@@ -5,7 +5,6 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>The map methods (SPEC-STDLIB 7.8); iteration follows insertion order.</summary>
 internal static class MapFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -46,7 +45,7 @@ internal static class MapFunctions
         {
             var key = source.Keys[index];
             var value = source.Values[index];
-            if (((BooleanValue)context.Invoke(predicate, key, value)).Flag)
+            if (((BooleanValue)context.InvokeTwo(predicate, key, value)).Flag)
             {
                 kept.Set(key.DeepCopy(), value.DeepCopy());
             }
@@ -63,7 +62,7 @@ internal static class MapFunctions
         for (var index = 0; index < source.Keys.Count; index++)
         {
             var key = source.Keys[index];
-            var value = context.Invoke(mapper, source.Values[index]);
+            var value = context.InvokeOne(mapper, source.Values[index]);
             transformed.Set(key.DeepCopy(), value.DeepCopy());
         }
 

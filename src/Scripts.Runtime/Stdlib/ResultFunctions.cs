@@ -6,7 +6,6 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>The 5 result methods (SPEC-STDLIB 7.9).</summary>
 internal static class ResultFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -38,6 +37,6 @@ internal static class ResultFunctions
     private static Value MapError(RuntimeContext context, Value[] arguments)
     {
         var result = Result(arguments, 0);
-        return result.IsOk ? result.DeepCopy() : ResultValue.Error(context.Invoke(Function(arguments, 1), result.Payload));
+        return result.IsOk ? result.DeepCopy() : ResultValue.Error(context.InvokeOne(Function(arguments, 1), result.Payload));
     }
 }

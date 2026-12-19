@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using Core.Results;
 using Scripts.Runtime.Json;
@@ -11,14 +12,52 @@ namespace Scripts.Runtime;
 
 internal static class RecordJson
 {
+    private sealed class ProgramTables
+    {
+        public required Dictionary<string, RecordDeclaration> Records { get; init; }
+
+        public required Dictionary<string, EnumDeclaration> Enums { get; init; }
+
+        public required Dictionary<RecordDeclaration, string[]> FieldNames { get; init; }
+    }
+
+    private static readonly ConditionalWeakTable<LoadedProgram, ProgramTables> Tables = new();
+
+    private static ProgramTables GetTables(LoadedProgram program) =>
+        Tables.GetValue(program, static loaded =>
+        {
+            var records = new Dictionary<string, RecordDeclaration>(StringComparer.Ordinal);
+            var enums = new Dictionary<string, EnumDeclaration>(StringComparer.Ordinal);
+            var fieldNames = new Dictionary<RecordDeclaration, string[]>(ReferenceEqualityComparer.Instance);
+            foreach (var file in loaded.AllFilesInLoadOrder())
+            {
+                foreach (var statement in file.Program.Statements)
+                {
+                    if (statement is RecordDeclaration record)
+                    {
+                        records[record.Name] = record;
+                        fieldNames[record] = record.Fields.Select(field => field.Name).ToArray();
+                    }
+                    else if (statement is EnumDeclaration enumDeclaration)
+                    {
+                        enums[enumDeclaration.Name] = enumDeclaration;
+                    }
+                }
+            }
+
+            return new ProgramTables { Records = records, Enums = enums, FieldNames = fieldNames };
+        });
+
+    internal static string[] FieldNamesFor(LoadedProgram program, RecordDeclaration record)
+    {
+        var tables = GetTables(program);
+        return tables.FieldNames.TryGetValue(record, out var names)
+            ? names
+            : record.Fields.Select(field => field.Name).ToArray();
+    }
+
     public static Value Decode(string text, RecordDeclaration record, LoadedProgram program)
     {
-        var records = program.AllFilesInLoadOrder()
-            .SelectMany(file => file.Program.Statements.OfType<RecordDeclaration>())
-            .ToDictionary(item => item.Name, StringComparer.Ordinal);
-        var enums = program.AllFilesInLoadOrder()
-            .SelectMany(file => file.Program.Statements.OfType<EnumDeclaration>())
-            .ToDictionary(item => item.Name, StringComparer.Ordinal);
         if (text.Length > Limits.MaximumJsonBytes)
         {
             return Failure("too_large", record.Name, $"the JSON text exceeds {Limits.MaximumJsonBytes} bytes");
@@ -46,7 +85,8 @@ internal static class RecordJson
             return Failure("invalid_syntax", string.Empty, "the text is not a valid JSON document");
         }
 
-        if (!TryDecodeRecord(parsed.Value, record, records, enums, out var decoded))
+        var tables = GetTables(program);
+        if (!TryDecodeRecord(parsed.Value, record, tables, out var decoded))
         {
             return Failure("invalid_format", record.Name, "the JSON document does not match the record");
         }
@@ -57,8 +97,7 @@ internal static class RecordJson
     private static bool TryDecodeRecord(
         DataNode node,
         RecordDeclaration record,
-        IReadOnlyDictionary<string, RecordDeclaration> records,
-        IReadOnlyDictionary<string, EnumDeclaration> enums,
+        ProgramTables tables,
         out Value value)
     {
         value = UnitValue.Instance;
@@ -67,7 +106,9 @@ internal static class RecordJson
             return false;
         }
 
-        var names = record.Fields.Select(field => field.Name).ToArray();
+        var names = tables.FieldNames.TryGetValue(record, out var cachedNames)
+            ? cachedNames
+            : record.Fields.Select(field => field.Name).ToArray();
         var values = new Value[names.Length];
         for (var index = 0; index < names.Length; index++)
         {
@@ -82,7 +123,7 @@ internal static class RecordJson
                 return false;
             }
 
-            if (!TryConvert(fieldNode, fieldTypes[index], records, enums, out values[index]))
+            if (!TryConvert(fieldNode, fieldTypes[index], tables, out values[index]))
             {
                 return false;
             }
@@ -95,8 +136,7 @@ internal static class RecordJson
     private static bool TryConvert(
         DataNode node,
         ScriptType type,
-        IReadOnlyDictionary<string, RecordDeclaration> records,
-        IReadOnlyDictionary<string, EnumDeclaration> enums,
+        ProgramTables tables,
         out Value value)
     {
         value = UnitValue.Instance;
@@ -149,7 +189,7 @@ internal static class RecordJson
                     return true;
                 }
 
-                if (!TryConvert(node, option.Element, records, enums, out var optionValue))
+                if (!TryConvert(node, option.Element, tables, out var optionValue))
                 {
                     return false;
                 }
@@ -165,7 +205,7 @@ internal static class RecordJson
                 var items = new List<Value>(node.Items.Count);
                 foreach (var item in node.Items)
                 {
-                    if (!TryConvert(item, list.Element, records, enums, out var itemValue))
+                    if (!TryConvert(item, list.Element, tables, out var itemValue))
                     {
                         return false;
                     }
@@ -184,7 +224,7 @@ internal static class RecordJson
                 var table = new MapValue();
                 foreach (var property in node.Properties)
                 {
-                    if (!TryConvert(property.Value, map.Value, records, enums, out var propertyValue))
+                    if (!TryConvert(property.Value, map.Value, tables, out var propertyValue))
                     {
                         return false;
                     }
@@ -195,12 +235,12 @@ internal static class RecordJson
                 value = table;
                 return true;
             case RecordType recordType:
-                return records.TryGetValue(recordType.Name, out var nested)
-                    && TryDecodeRecord(node, nested, records, enums, out value);
+                return tables.Records.TryGetValue(recordType.Name, out var nested)
+                    && TryDecodeRecord(node, nested, tables, out value);
             case EnumType enumType:
                 if (node.Kind == DataNodeKind.Scalar
                     && node.Value.TryGetText(out var tag)
-                    && enums.TryGetValue(enumType.Name, out var declaration)
+                    && tables.Enums.TryGetValue(enumType.Name, out var declaration)
                     && declaration.Members.Any(member => member.Name == tag))
                 {
                     value = new EnumValue(enumType.Name, tag!);

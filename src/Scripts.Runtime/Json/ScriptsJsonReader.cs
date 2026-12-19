@@ -41,7 +41,8 @@ public static class ScriptsJsonReader
             }
 
             var nodeCount = 0;
-            var node = ReadValue(ref reader, maxDepth, 1, maxNodes, ref nodeCount);
+            HashSet<string>?[]? namesByDepth = null;
+            var node = ReadValue(ref reader, maxDepth, 1, maxNodes, ref nodeCount, ref namesByDepth);
             if (reader.Read())
             {
                 return Failure(CoreErrorCodes.SerializationInvalidDocument, "the text has trailing content.");
@@ -72,7 +73,8 @@ public static class ScriptsJsonReader
         int maxDepth,
         int depth,
         int maxNodes,
-        ref int nodeCount)
+        ref int nodeCount,
+        ref HashSet<string>?[]? namesByDepth)
     {
         if (depth > maxDepth)
         {
@@ -89,7 +91,14 @@ public static class ScriptsJsonReader
         {
             case JsonTokenType.StartObject:
                 var properties = new List<DataProperty>();
-                var names = new HashSet<string>(StringComparer.Ordinal);
+                namesByDepth ??= new HashSet<string>?[Math.Min(maxDepth + 1, 8)];
+                if (depth >= namesByDepth.Length)
+                {
+                    System.Array.Resize(ref namesByDepth, Math.Min(maxDepth + 1, Math.Max(depth + 1, namesByDepth.Length * 2)));
+                }
+
+                var names = namesByDepth[depth] ??= new HashSet<string>(StringComparer.Ordinal);
+                names.Clear();
                 while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
                 {
                     if (reader.TokenType != JsonTokenType.PropertyName)
@@ -108,7 +117,7 @@ public static class ScriptsJsonReader
                         throw new JsonException("expected a property value.");
                     }
 
-                    properties.Add(new DataProperty(name, ReadValue(ref reader, maxDepth, depth + 1, maxNodes, ref nodeCount)));
+                    properties.Add(new DataProperty(name, ReadValue(ref reader, maxDepth, depth + 1, maxNodes, ref nodeCount, ref namesByDepth)));
                 }
 
                 return DataNode.Map(properties);
@@ -116,7 +125,7 @@ public static class ScriptsJsonReader
                 var items = new List<DataNode>();
                 while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
                 {
-                    items.Add(ReadValue(ref reader, maxDepth, depth + 1, maxNodes, ref nodeCount));
+                    items.Add(ReadValue(ref reader, maxDepth, depth + 1, maxNodes, ref nodeCount, ref namesByDepth));
                 }
 
                 return DataNode.List(items);

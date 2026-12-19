@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using Scripts.Core;
 using Scripts.Runtime.Http;
 using Scripts.Runtime.Platform;
@@ -41,8 +42,32 @@ public sealed partial class RuntimeContext
 
     public Func<FunctionValue, IReadOnlyList<Value>, Value>? FunctionInvoker { get; set; }
 
+    internal Func<FunctionValue, Value, Value>? FunctionInvokerOne { get; set; }
+
+    internal Func<FunctionValue, Value, Value>? FunctionInvokerOneOwned { get; set; }
+
+    internal Func<FunctionValue, Value, Value, Value>? FunctionInvokerTwo { get; set; }
+
     public Value Invoke(FunctionValue function, params Value[] arguments) =>
         (FunctionInvoker ?? throw new InvalidOperationException("FunctionInvoker not initialized"))(function, arguments);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Value InvokeOne(FunctionValue function, Value argument) =>
+        FunctionInvokerOne is { } invoker
+            ? invoker(function, argument)
+            : Invoke(function, argument);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Value InvokeOneOwned(FunctionValue function, Value argument) =>
+        FunctionInvokerOneOwned is { } invoker
+            ? invoker(function, argument)
+            : Invoke(function, argument);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Value InvokeTwo(FunctionValue function, Value first, Value second) =>
+        FunctionInvokerTwo is { } invoker
+            ? invoker(function, first, second)
+            : Invoke(function, first, second);
 
     public void RegisterDeferredAction(FunctionValue action) => deferredActions.Add(action);
 
