@@ -23,6 +23,11 @@ internal static partial class CryptoNative
         "/usr/lib",
         "/lib",
     ];
+    private static readonly string[] LoaderConfigurationFiles =
+    [
+        "/etc/ld.so.conf",
+        "/etc/ld.so.conf.d",
+    ];
     private const int PasswordHashBytes = 128;
     private const int XChaCha20KeyBytes = 32;
     private const int XChaCha20NonceBytes = 24;
@@ -81,39 +86,123 @@ internal static partial class CryptoNative
         byte[] nonce,
         byte[] key);
 
-    internal static IReadOnlyList<string> OrderSonameFiles(IEnumerable<string> names)
+    internal static int SonameVersion(string name)
     {
-        var numbered = new List<(int Version, string Name)>();
-        foreach (var name in names)
+        if (!name.StartsWith(LibraryPrefix, StringComparison.Ordinal))
         {
-            if (!name.StartsWith(LibraryPrefix, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var suffix = name[LibraryPrefix.Length..];
-            if (suffix.Length == 0 || !suffix.All(character => character is >= '0' and <= '9'))
-            {
-                continue;
-            }
-
-            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var version))
-            {
-                numbered.Add((version, name));
-            }
+            return -1;
         }
 
-        return numbered
+        var suffix = name[LibraryPrefix.Length..];
+        if (suffix.Length == 0 || !suffix.All(character => character is >= '0' and <= '9'))
+        {
+            return -1;
+        }
+
+        return int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : -1;
+    }
+
+    internal static IReadOnlyList<string> OrderSonameFiles(IEnumerable<string> names) =>
+        names
+            .Select(name => (Name: name, Version: SonameVersion(name)))
+            .Where(entry => entry.Version >= 0)
             .OrderByDescending(entry => entry.Version)
             .Select(entry => entry.Name)
             .ToList();
+
+    private static IEnumerable<string> SearchDirectories()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var directory in LibraryDirectories)
+        {
+            if (seen.Add(directory))
+            {
+                yield return directory;
+            }
+        }
+
+        foreach (var directory in ConfiguredDirectories())
+        {
+            if (seen.Add(directory))
+            {
+                yield return directory;
+            }
+        }
+    }
+
+    private static List<string> ConfiguredDirectories()
+    {
+        var directories = new List<string>();
+        foreach (var configuration in LoaderConfigurationFiles)
+        {
+            CollectConfiguredDirectories(configuration, directories, 0);
+        }
+
+        return directories;
+    }
+
+    private static void CollectConfiguredDirectories(string path, List<string> directories, int depth)
+    {
+        if (depth > 4)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*.conf"))
+                {
+                    CollectConfiguredFile(file, directories, depth + 1);
+                }
+
+                return;
+            }
+
+            if (File.Exists(path))
+            {
+                CollectConfiguredFile(path, directories, depth);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void CollectConfiguredFile(string path, List<string> directories, int depth)
+    {
+        foreach (var line in File.ReadAllLines(path))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (trimmed.StartsWith("include", StringComparison.Ordinal))
+            {
+                var pattern = trimmed["include".Length..].Trim();
+                if (pattern.Length > 0 && !pattern.Contains("..", StringComparison.Ordinal))
+                {
+                    CollectConfiguredDirectories(pattern, directories, depth + 1);
+                }
+
+                continue;
+            }
+
+            if (trimmed.StartsWith('/'))
+            {
+                directories.Add(trimmed);
+            }
+        }
     }
 
     private static IntPtr LoadLibrary()
     {
-        foreach (var directory in LibraryDirectories)
+        var candidates = new List<(int Version, string Path)>();
+        foreach (var directory in SearchDirectories())
         {
-            IEnumerable<string> entries;
             try
             {
                 if (!Directory.Exists(directory))
@@ -121,19 +210,25 @@ internal static partial class CryptoNative
                     continue;
                 }
 
-                entries = Directory.EnumerateFiles(directory, "libsodium.so.*").Select(Path.GetFileName).OfType<string>().ToList();
+                foreach (var candidate in Directory.EnumerateFiles(directory, "libsodium.so.*"))
+                {
+                    var version = SonameVersion(Path.GetFileName(candidate));
+                    if (version >= 0)
+                    {
+                        candidates.Add((version, candidate));
+                    }
+                }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                continue;
             }
+        }
 
-            foreach (var name in OrderSonameFiles(entries))
+        foreach (var candidate in candidates.OrderByDescending(entry => entry.Version).ThenBy(entry => entry.Path, StringComparer.Ordinal))
+        {
+            if (NativeLibrary.TryLoad(candidate.Path, out var handle))
             {
-                if (NativeLibrary.TryLoad(Path.Combine(directory, name), out var handle))
-                {
-                    return handle;
-                }
+                return handle;
             }
         }
 

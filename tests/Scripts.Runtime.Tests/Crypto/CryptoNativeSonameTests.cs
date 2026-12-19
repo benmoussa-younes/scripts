@@ -36,4 +36,24 @@ public sealed class CryptoNativeSonameTests
 
         Assert.Empty(ordered);
     }
+
+    [Fact]
+    public void Soname_versions_compare_across_library_directories()
+    {
+        var candidates = new (string Directory, string Name)[]
+        {
+            ("/usr/lib/x86_64-linux-gnu", "libsodium.so.23"),
+            ("/usr/local/lib", "libsodium.so.26"),
+            ("/usr/local/lib", "libsodium.so"),
+        };
+        var ordered = candidates
+            .Select(candidate => (candidate.Directory, candidate.Name, Version: CryptoNative.SonameVersion(candidate.Name)))
+            .Where(candidate => candidate.Version >= 0)
+            .OrderByDescending(candidate => candidate.Version)
+            .Select(candidate => candidate.Directory + "/" + candidate.Name);
+
+        Assert.Equal(
+            ["/usr/local/lib/libsodium.so.26", "/usr/lib/x86_64-linux-gnu/libsodium.so.23"],
+            ordered);
+    }
 }
