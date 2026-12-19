@@ -92,19 +92,12 @@ internal static class JsonFunctions
 
     internal static Value EncodeBytes(Value value, bool pretty)
     {
-        if (!TryToNode(value, out var node))
+        if (!ScriptsJsonWriter.TryWriteUtf8(value, out var encoded, out var errorKind))
         {
-            return Error("not_encodable", string.Empty, "this value has no JSON form");
+            return EncodeError(errorKind!);
         }
 
-        var result = JsonDataWriter.WriteNodeToUtf8Bytes(
-            node!, JsonNumberFormat.From(FloatFormatter.Render), JsonEscaping.Utf8Raw);
-        if (!result.IsSuccess)
-        {
-            return EncodeFailure(result.Error);
-        }
-
-        var bytes = pretty ? PrettyJsonUtf8(result.Value) : result.Value;
+        var bytes = pretty ? PrettyJsonUtf8(encoded!) : encoded!;
         if (bytes.Length > Limits.MaximumJsonBytes)
         {
             return Error("too_large", string.Empty, $"the JSON text exceeds {Limits.MaximumJsonBytes} bytes");
@@ -254,110 +247,12 @@ internal static class JsonFunctions
         return 0;
     }
 
-    private static ResultValue EncodeFailure(CoreError error) =>
-        error.Code == CoreErrorCodes.SerializationDepthExceeded
-            ? Error("depth_exceeded", string.Empty, "the value nests containers beyond the limit of 1000")
-            : error.Code == CoreErrorCodes.SerializationTooLarge
-              || (error.Code == CoreErrorCodes.SerializationInvalidDocument
-                  && error.Message.Contains("too large", StringComparison.OrdinalIgnoreCase))
-                ? Error("too_large", string.Empty, "the JSON text exceeds the writer's single-value limit")
-                : Error("not_encodable", string.Empty, "this value has no JSON form");
-
-    private static bool TryToNode(Value value, out DataNode? node)
+    private static ResultValue EncodeError(string kind) => kind switch
     {
-        switch (value)
-        {
-            case StringValue text:
-                node = Scalar(DataValue.From(text.Text));
-                return true;
-            case PathValue path:
-                node = Scalar(DataValue.From(path.Text));
-                return true;
-            case IntegerValue integer:
-                node = Scalar(DataValue.From(integer.Number));
-                return true;
-            case FloatValue number:
-                node = Scalar(DataValue.From(number.Number));
-                return true;
-            case BooleanValue boolean:
-                node = Scalar(DataValue.From(boolean.Flag));
-                return true;
-            case UnitValue:
-                node = Scalar(DataValue.Null);
-                return true;
-            case ListValue list:
-                var items = new List<DataNode>(list.Items.Count);
-                foreach (var item in list.Items)
-                {
-                    if (!TryToNode(item, out var itemNode))
-                    {
-                        node = null;
-                        return false;
-                    }
-
-                    items.Add(itemNode!);
-                }
-
-                node = DataNode.List(items);
-                return true;
-            case MapValue map:
-                var properties = new List<DataProperty>(map.Count);
-                for (var position = 0; position < map.Count; position++)
-                {
-                    if (!TryToNode(map.Values[position], out var propertyNode))
-                    {
-                        node = null;
-                        return false;
-                    }
-
-                    properties.Add(new DataProperty(TextRenderer.Render(map.Keys[position]), propertyNode!));
-                }
-
-                node = DataNode.Map(properties);
-                return true;
-            case ResultValue result:
-                if (!TryToNode(result.Payload, out var payloadNode))
-                {
-                    node = null;
-                    return false;
-                }
-
-                node = DataNode.Map([new DataProperty(result.IsOk ? "ok" : "error", payloadNode!)]);
-                return true;
-            case OptionValue option:
-                if (!option.IsSome)
-                {
-                    node = Scalar(DataValue.Null);
-                    return true;
-                }
-
-                return TryToNode(option.Payload, out node);
-            case JsonValue json:
-                node = json.Node;
-                return true;
-            case RecordValue record:
-                var fields = new List<DataProperty>();
-                foreach (var fieldName in record.FieldNames)
-                {
-                    if (!TryToNode(record.Get(fieldName), out var fieldNode))
-                    {
-                        node = null;
-                        return false;
-                    }
-
-                    fields.Add(new DataProperty(fieldName, fieldNode!));
-                }
-
-                node = DataNode.Map(fields);
-                return true;
-            case EnumValue item:
-                node = Scalar(DataValue.From(item.MemberName));
-                return true;
-            default:
-                node = null;
-                return false;
-        }
-    }
+        "depth_exceeded" => Error("depth_exceeded", string.Empty, "the value nests containers beyond the limit of 1000"),
+        "too_large" => Error("too_large", string.Empty, "the JSON text exceeds the writer's single-value limit"),
+        _ => Error("not_encodable", string.Empty, "this value has no JSON form"),
+    };
 
     private static DataNode Scalar(DataValue value) => DataNode.Scalar(value);
 
