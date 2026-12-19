@@ -1,25 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# packaging/build-tarballs.sh — release tarballs of scripts: the binary and the sources.
-#
-# Produces, in this directory:
-#   scripts_<X.Y.Z>_linux-x64.tar.gz   the published Native AOT binary and its licences
-#   scripts_<X.Y.Z>_src.tar.gz         the complete corresponding source (GPL §6)
-#   tarballs.sha256                              sha256 of both archives
-#
-# The source archive is the GPL obligation: a binary distributed under GPL-3.0-or-later must come with
-# the complete corresponding source. It is `git archive` of the committed tree, minus what
-# `.gitattributes` marks `export-ignore` (agent instructions, VCS/editor dotfiles, the
-# checksum files), so the repository must be committed and clean (the script refuses a dirty tree: a
-# tarball of half-applied work would not correspond to the binary). The binary is the output of
-# `packaging/build-deb.sh` (which publishes the AOT binary), so run that first, or let this script run
-# it.
-#
-# Everything is reproducible: a fixed SOURCE_DATE_EPOCH, a stable file order and `--owner=0 --group=0`
-# keep the archives byte-identical across runs on the same commit.
-#
-# Usage: build-tarballs.sh [--skip-deb]
 set -euo pipefail
 
 script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,9 +13,6 @@ command -v python3 >/dev/null 2>&1 || { echo "[tarballs] python3 was not found i
 version_full="$(sh "${repository}/tools/scripts/binaries/version.sh")"
 version="$(printf '%s' "${version_full}" | sed 's/[+_].*$//')"
 [ -n "${version}" ] || version="0.1.0"
-# The archive names carry the full version: `X.Y.Z` on a tag, `X.Y.Z+N.<hash>` after it.
-# Labelling an archive `X.Y.Z` while HEAD is N commits later claims to be the tag's
-# source, which is exactly the 2026-10-24 mistake this script now prevents (P1).
 release_version="${version_full}"
 [ -n "${release_version}" ] || release_version="${version}"
 
@@ -54,19 +32,12 @@ fi
     exit 2
 }
 
-# The payload must be the build of this tree: a stale or foreign executable would be labelled
-# with HEAD's version (release audit M2).
 reported_version="$("${binary}" --version 2>&1 || true)"
 if [ "${reported_version}" != "scripts ${release_version}" ]; then
     echo "[tarballs] the binary reports « ${reported_version} », expected « scripts ${release_version} »: rebuild it (build-deb.sh) before archiving" >&2
     exit 5
 fi
 
-# The source archive must correspond to the binary: a modified or untracked file would not.
-# Untracked SDK-style .cs files are compiled (default globs) but absent from `git archive`
-# (release audit M3), so they count as dirty too.
-# The pathspecs are relative to ${project_root} (the `git -C` directory), so they must name
-# `packaging/...` is relative to the repository root, which is also the `git -C` directory.
 packaging_relative="${script_directory#"${project_root}/"}"
 if [ -n "$(git -C "${project_root}" status --porcelain --untracked-files=all -- . ":!${packaging_relative}/SHA256SUMS" ":!${packaging_relative}/tarballs.sha256" ":!${packaging_relative}/build-tarballs.sh")" ]; then
     echo "[tarballs] refusing to archive a dirty tree: commit first (the source must match the binary)" >&2
@@ -74,15 +45,10 @@ if [ -n "$(git -C "${project_root}" status --porcelain --untracked-files=all -- 
     exit 3
 fi
 
-# The source archive is the complete corresponding source of the binary: the
-# pinned Core checkout (build-dependencies/core) is archived under
-# build-dependencies/core/ and the pin is recorded in CORE-COMMIT.txt, because
-# the checkout is not tracked.
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/scripts-tarballs.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT
 
-# --- binary archive -------------------------------------------------------------------------
 staging="${work}/${source_prefix}"
 mkdir -p "${staging}/licences"
 cp "${binary}" "${staging}/scripts"
@@ -99,7 +65,7 @@ scripts ${release_version} — Scripts (single native binary, no .NET runtime)
   install -m 755 scripts /usr/local/bin/scripts
   scripts --version
 
-Requires Linux x86-64-v3 (AVX2), glibc >= 2.34, libsodium23, OpenSSL
+Requires Linux x86-64-v3 (AVX2), glibc >= 2.34, libsodium23 or libsodium26, OpenSSL
 (libssl3/libssl3t64), and util-linux unshare for policy child launches; the
 binary links against libc and libm and loads libsodium and libcrypto at run time.
 Licences: GPL-3.0-or-later (scripts), LGPL-3.0-or-later (the pinned Core library),
@@ -110,7 +76,6 @@ EOF
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${stamp}" \
     -C "${work}" -czf "${script_directory}/${binary_archive}" "${source_prefix}"
 
-# --- source archive (GPL §6) ----------------------------------------------------------------
 git -C "${project_root}" archive --format=tar.gz --prefix="${source_prefix}/" HEAD \
     -o "${work}/scripts-src.tar.gz"
 core_pin="$(cat "${project_root}/CORE_COMMIT")"
@@ -121,8 +86,6 @@ if [ "${core_head}" != "${core_pin}" ]; then
 fi
 git -C "${project_root}/build-dependencies/core" archive --format=tar.gz \
     --prefix="${source_prefix}/build-dependencies/core/" HEAD -o "${work}/core-src.tar.gz"
-# Normalize the archive members (owner, group, timestamps) so two runs give the same bytes,
-# and merge the pinned Core source under build-dependencies/core/ with a CORE-COMMIT.txt at the root.
 python3 - "${work}/scripts-src.tar.gz" "${work}/core-src.tar.gz" "${script_directory}/${source_archive}" \
     "${stamp}" "${source_prefix}" "${release_version}" "$(cat "${project_root}/CORE_VERSION")" "$(cat "${project_root}/CORE_COMMIT")" <<'PYNORMALIZE'
 import gzip, io, sys, tarfile
@@ -151,8 +114,6 @@ def add_text(name, text):
     members.append((info, data))
 
 if release_version and source_prefix:
-    # Without git, version.sh reads this file: a build from the source archive reports the
-    # release version instead of a hard-coded fallback (release audit M10).
     add_text(f"{source_prefix}/VERSION", release_version + "\n")
 if core_version and core_commit:
     add_text(f"{source_prefix}/CORE-COMMIT.txt",
@@ -174,7 +135,6 @@ with open(out_path, "wb") as raw:
         compressed.write(buffer.getvalue())
 PYNORMALIZE
 
-# --- checksums -------------------------------------------------------------------------------
 (
     cd "${script_directory}"
     sha256sum "${binary_archive}" "${source_archive}" >"${checksums}"

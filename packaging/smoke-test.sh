@@ -1,43 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# packaging/smoke-test.sh — "smoke test" install test of the scripts package.
-#
-# Requires NEITHER sudo NOR root NOR chroot: it EXTRACTS the .deb (dpkg-deb -x) into an
-# isolated directory and checks the contents of the extracted binary.
-#
-# Checks:
-#   1. the .deb exists and is readable;
-#   2. extraction into a temporary directory;
-#   3. usr/bin/scripts --version prints the full package version "scripts <version>"
-#      (a trailing +… or _… suffix is accepted);
-#   4. usr/bin/scripts describe --format json produces valid JSON;
-#   5. ldd of the extracted binary lists only libm / libc / ld-linux;
-#   6. dpkg-deb --info and --contents show a well-formed package, without a Conflicts field;
-#   7. lintian is run if available (warning only if it is absent).
 set -euo pipefail
 
-# --- Constants -------------------------------------------------------------
 PACKAGE="scripts"
 ARCHITECTURE="amd64"
 
 REPOSITORY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGING_DIRECTORY="${REPOSITORY_ROOT}/packaging"
-# We take the newest .deb produced by build-deb.sh (its name carries the version).
 DEB="$(ls -t "${PACKAGING_DIRECTORY}"/${PACKAGE}_*_${ARCHITECTURE}.deb 2>/dev/null | head -1)"
 if [ -z "${DEB}" ]; then
     printf 'ERROR: no %s_*_%s.deb package in %s\n(run packaging/build-deb.sh first)\n' \
         "${PACKAGE}" "${ARCHITECTURE}" "${PACKAGING_DIRECTORY}" >&2
     exit 1
 fi
-# Full version read from the .deb name; used to check the Version: field and --version.
 VERSION="$(basename "${DEB}" | sed -E "s/^${PACKAGE}_(.+)_${ARCHITECTURE}\\.deb$/\\1/")"
 
 TEMP_BASE="${TMPDIR:-/tmp}"
 TEST_DIRECTORY="${TEMP_BASE}/scripts-deb-smoke.$$"
 EXTRACTED_ROOT="${TEST_DIRECTORY}/root"
 
-# --- Utilities --------------------------------------------------------------
 ok()    { printf '  [OK]   %s\n' "$*"; }
 fail() { printf '  [FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES + 1)); }
 info()  { printf '[smoke-test] %s\n' "$*"; }
@@ -47,21 +29,17 @@ FAILURES=0
 cleanup() { rm -rf "${TEST_DIRECTORY}"; }
 trap cleanup EXIT
 
-# --- Preflight checks -------------------------------------------------------
 command -v dpkg-deb >/dev/null 2>&1 || { printf 'ERROR: "dpkg-deb" not found.\n' >&2; exit 1; }
 [ -f "${DEB}" ] || { printf 'ERROR: package missing: %s\n(run packaging/build-deb.sh first)\n' "${DEB}" >&2; exit 1; }
 
 info "package: ${DEB}"
 
-# --- 6a. dpkg-deb --info / --contents ---------------------------------------
 info "inspecting the package (dpkg-deb --info / --contents)…"
 printf '%s\n' '--- dpkg-deb --info ---'
 dpkg-deb --info "${DEB}"
 printf '%s\n' '--- dpkg-deb --contents ---'
 dpkg-deb --contents "${DEB}"
 
-# A missing field or a broken header would make --info fail; we also check the
-# required fields (one -f call per field, output without a prefix).
 field() { dpkg-deb -f "${DEB}" "$1"; }
 package_value="$(field Package)"
 version_value="$(field Version)"
@@ -77,13 +55,15 @@ case "${depends_value}" in
     *"libc6"*) : ;;
     *) fail "Depends field does not contain libc6: \"${depends_value}\"" ;;
 esac
-# The package declares no Conflicts field.
+case "${depends_value}" in
+    *"libsodium23 | libsodium26"*) : ;;
+    *) fail "Depends field does not contain libsodium23 | libsodium26: \"${depends_value}\"" ;;
+esac
 if [ -n "${conflicts_value}" ]; then
     fail "unexpected Conflicts field (the package must no longer conflict): \"${conflicts_value}\""
 fi
 ok "dpkg-deb --info / --contents read the package without error"
 
-# --- 2. Extraction ----------------------------------------------------------
 info "extracting the package into an isolated environment…"
 mkdir -p "${EXTRACTED_ROOT}"
 dpkg-deb -x "${DEB}" "${EXTRACTED_ROOT}"
@@ -92,13 +72,6 @@ BINARY="${EXTRACTED_ROOT}/usr/bin/scripts"
 [ -x "${BINARY}" ] || fail "usr/bin/scripts is not executable"
 ok "usr/bin/scripts extracted and executable"
 
-# --- 3. --version -----------------------------------------------------------
-# The binary reports the FULL version computed from git (e.g.
-# `scripts X.Y.Z+N.<hash>` or `scripts X.Y.Z+build.<hash>`); build-deb.sh uses that
-# same full version in the `.deb` name and the `Version:` field, and VERSION
-# above is read from that name. The check therefore requires the `--version`
-# output to equal `scripts <full version>` or to extend that prefix with a `+…` or
-# `_…` suffix.
 version_output="$("${BINARY}" --version 2>&1 || true)"
 version_prefix="scripts ${VERSION}"
 case "${version_output}" in
@@ -110,7 +83,6 @@ case "${version_output}" in
         ;;
 esac
 
-# --- 4. describe --format json ---------------------------------------------
 json_output="$("${BINARY}" describe --format json 2>/dev/null || true)"
 first_character="${json_output:0:1}"
 if [ -n "${json_output}" ] && [ "${first_character}" = "{" ]; then
@@ -127,7 +99,19 @@ else
     fail "\"scripts describe --format json\" does not produce a JSON object"
 fi
 
-# --- 5. ldd ----------------------------------------------------------------
+if ls /usr/lib/x86_64-linux-gnu/libsodium.so.[0-9]* /lib/x86_64-linux-gnu/libsodium.so.[0-9]* >/dev/null 2>&1; then
+    probe_script="${TEST_DIRECTORY}/crypto-probe.scs"
+    printf 'let password = crypto.secret_from_bytes("password".to_bytes())\nmatch crypto.argon2id_hash(password, 2, 19 * 1024 * 1024) {\n    ok(_hash) => io.write_standard_output_line("ok"),\n    error(failure) => io.write_standard_output_line("error: " + failure.kind),\n}\n' > "${probe_script}"
+    probe_output="$("${BINARY}" run --no-warnings "${probe_script}" 2>&1 || true)"
+    if [ "${probe_output}" = "ok" ]; then
+        ok "crypto probe: argon2id_hash => ok"
+    else
+        fail "crypto probe: argon2id_hash => \"${probe_output}\""
+    fi
+else
+    info "no libsodium.so.N on this host: crypto probe skipped"
+fi
+
 if command -v ldd >/dev/null 2>&1; then
     info "dynamic dependencies of the extracted binary (ldd)…"
     ldd_output="$(ldd "${BINARY}" 2>&1 || true)"
@@ -148,7 +132,6 @@ else
     info "ldd unavailable: dependency check skipped"
 fi
 
-# --- 7. lintian -------------------------------------------------------------
 if command -v lintian >/dev/null 2>&1; then
     info "lintian…"
     lintian_output="$(lintian --tag-display-limit 0 "${DEB}" 2>&1 || true)"
@@ -166,7 +149,6 @@ else
     info "lintian unavailable: static package analysis skipped"
 fi
 
-# --- Summary -----------------------------------------------------------------
 printf '\n'
 if [ "${FAILURES}" -eq 0 ]; then
     printf 'Result: SUCCESS (%s)\n' "$(basename "${DEB}")"

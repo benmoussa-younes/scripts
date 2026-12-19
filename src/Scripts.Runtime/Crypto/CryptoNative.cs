@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using Scripts.Core;
@@ -9,7 +11,23 @@ namespace Scripts.Runtime.Crypto;
 
 internal static partial class CryptoNative
 {
-    private const string LibraryName = "libsodium.so.23";
+    private const string LibraryName = "sodium";
+    private const string LibraryPrefix = "libsodium.so.";
+    private static readonly string[] LibraryDirectories =
+    [
+        "/usr/lib/x86_64-linux-gnu",
+        "/lib/x86_64-linux-gnu",
+        "/usr/local/lib",
+        "/usr/lib64",
+        "/lib64",
+        "/usr/lib",
+        "/lib",
+    ];
+    private static readonly string[] LoaderConfigurationFiles =
+    [
+        "/etc/ld.so.conf",
+        "/etc/ld.so.conf.d",
+    ];
     private const int PasswordHashBytes = 128;
     private const int XChaCha20KeyBytes = 32;
     private const int XChaCha20NonceBytes = 24;
@@ -19,7 +37,13 @@ internal static partial class CryptoNative
     private const long MaximumArgon2MemoryBytes = 64 * 1024 * 1024;
     private const long MaximumArgon2Parallelism = 4;
 
+    private static readonly Lazy<IntPtr> Handle = new(LoadLibrary);
     private static readonly Lazy<bool> Available = new(Probe);
+
+    static CryptoNative()
+    {
+        NativeLibrary.SetDllImportResolver(typeof(CryptoNative).Assembly, Resolve);
+    }
 
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
@@ -62,9 +86,161 @@ internal static partial class CryptoNative
         byte[] nonce,
         byte[] key);
 
+    internal static int SonameVersion(string name)
+    {
+        if (!name.StartsWith(LibraryPrefix, StringComparison.Ordinal))
+        {
+            return -1;
+        }
+
+        var suffix = name[LibraryPrefix.Length..];
+        if (suffix.Length == 0 || !suffix.All(character => character is >= '0' and <= '9'))
+        {
+            return -1;
+        }
+
+        return int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : -1;
+    }
+
+    internal static IReadOnlyList<string> OrderSonameFiles(IEnumerable<string> names) =>
+        names
+            .Select(name => (Name: name, Version: SonameVersion(name)))
+            .Where(entry => entry.Version >= 0)
+            .OrderByDescending(entry => entry.Version)
+            .Select(entry => entry.Name)
+            .ToList();
+
+    private static IEnumerable<string> SearchDirectories()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var directory in LibraryDirectories)
+        {
+            if (seen.Add(directory))
+            {
+                yield return directory;
+            }
+        }
+
+        foreach (var directory in ConfiguredDirectories())
+        {
+            if (seen.Add(directory))
+            {
+                yield return directory;
+            }
+        }
+    }
+
+    private static List<string> ConfiguredDirectories()
+    {
+        var directories = new List<string>();
+        foreach (var configuration in LoaderConfigurationFiles)
+        {
+            CollectConfiguredDirectories(configuration, directories, 0);
+        }
+
+        return directories;
+    }
+
+    private static void CollectConfiguredDirectories(string path, List<string> directories, int depth)
+    {
+        if (depth > 4)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*.conf"))
+                {
+                    CollectConfiguredFile(file, directories, depth + 1);
+                }
+
+                return;
+            }
+
+            if (File.Exists(path))
+            {
+                CollectConfiguredFile(path, directories, depth);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void CollectConfiguredFile(string path, List<string> directories, int depth)
+    {
+        foreach (var line in File.ReadAllLines(path))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (trimmed.StartsWith("include", StringComparison.Ordinal))
+            {
+                var pattern = trimmed["include".Length..].Trim();
+                if (pattern.Length > 0 && !pattern.Contains("..", StringComparison.Ordinal))
+                {
+                    CollectConfiguredDirectories(pattern, directories, depth + 1);
+                }
+
+                continue;
+            }
+
+            if (trimmed.StartsWith('/'))
+            {
+                directories.Add(trimmed);
+            }
+        }
+    }
+
+    private static IntPtr LoadLibrary()
+    {
+        var candidates = new List<(int Version, string Path)>();
+        foreach (var directory in SearchDirectories())
+        {
+            try
+            {
+                if (!Directory.Exists(directory))
+                {
+                    continue;
+                }
+
+                foreach (var candidate in Directory.EnumerateFiles(directory, "libsodium.so.*"))
+                {
+                    var version = SonameVersion(Path.GetFileName(candidate));
+                    if (version >= 0)
+                    {
+                        candidates.Add((version, candidate));
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        foreach (var candidate in candidates.OrderByDescending(entry => entry.Version).ThenBy(entry => entry.Path, StringComparer.Ordinal))
+        {
+            if (NativeLibrary.TryLoad(candidate.Path, out var handle))
+            {
+                return handle;
+            }
+        }
+
+        return NativeLibrary.TryLoad("libsodium.so", out var fallback) ? fallback : IntPtr.Zero;
+    }
+
+    private static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath) =>
+        libraryName == LibraryName ? Handle.Value : IntPtr.Zero;
+
     private static bool Probe()
     {
-        if (!NativeLibrary.TryLoad(LibraryName, out var handle))
+        if (Handle.Value == IntPtr.Zero)
         {
             return false;
         }
@@ -73,13 +249,9 @@ internal static partial class CryptoNative
         {
             return sodium_init() == 0;
         }
-        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return false;
-        }
-        finally
-        {
-            NativeLibrary.Free(handle);
         }
     }
 
@@ -344,7 +516,7 @@ internal static partial class CryptoNative
     }
 
     private static Value Unsupported(string subject) =>
-        Failure("unsupported_platform", subject, "libsodium (libsodium.so.23) is not available on this host");
+        Failure("unsupported_platform", subject, "libsodium (libsodium.so.N) is not available on this host");
 
     private static string TextAt(Value[] arguments, int position) => ((StringValue)arguments[position]).Text;
 
