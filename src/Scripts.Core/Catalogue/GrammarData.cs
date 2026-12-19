@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Source of the grammar exposed by `scripts describe`. The parser is the implementation; the describe
-// corpus checks that this text is still the one the binary emits.
 #nullable enable
 
 namespace Scripts.Core;
@@ -13,13 +11,14 @@ public static class GrammarData
 program        = { NL } , { importDeclaration } , { statement } ;
 importDeclaration = 'import' , STRING_PLAIN , 'as' , NAME , NL ;
 
-statement      = ( letStatement | assignment | ifStatement | whileStatement | forStatement
+statement      = ( letStatement | destructuringLetStatement | assignment | ifStatement | whileStatement | forStatement
                  | returnStatement | breakStatement | continueStatement | functionDeclaration
                  | recordDeclaration | enumDeclaration | expressionStatement ) , ( NL | lookahead('}') | EOF ) ;
 visibility     = 'public' ;
 block          = '{' , { NL } , { statement } , '}' ;
 
 letStatement   = [ visibility ] , 'let' , [ 'mutable' ] , ( NAME | '_' ) , [ ':' , type ] , '=' , expression ;
+destructuringLetStatement = [ visibility ] , 'let' , [ 'mutable' ] , recordPattern , '=' , expression ;
 assignment     = NAME , { '[' , expression , ']' } , assignOp , expression ;
 assignOp       = '=' | '+=' | '-=' | '*=' | '/=' | '%=' ;
 ifStatement    = 'if' , expression , block , { 'else' , 'if' , expression , block } , [ 'else' , block ] ;
@@ -28,9 +27,10 @@ forStatement   = 'for' , ( NAME | '_' ) , 'in' , expression , block ;
 returnStatement= 'return' , [ expression ] ;
 breakStatement = 'break' ;   continueStatement = 'continue' ;
 functionDeclaration = [ visibility ] , 'function' , NAME , '(' , [ parameters ] , ')' , [ '->' , type ] , block ;
-recordDeclaration = [ visibility ] , 'record' , NAME , '{' , [ recordField , { ',' , recordField } , [ ',' ] ] , '}' ;
+recordDeclaration = [ visibility ] , 'record' , NAME , '{' , { NL } , [ recordField , { fieldSeparator , recordField } , [ fieldSeparator ] ] , { NL } , '}' ;
 recordField     = NAME , ':' , type ;
-enumDeclaration = [ visibility ] , 'enum' , NAME , '{' , [ NAME , { ',' , NAME } , [ ',' ] ] , '}' ;
+enumDeclaration = [ visibility ] , 'enum' , NAME , '{' , { NL } , [ NAME , { fieldSeparator , NAME } , [ fieldSeparator ] ] , { NL } , '}' ;
+fieldSeparator = ( ',' | NL ) , { NL } ;
 parameters     = parameter , { ',' , parameter } , [ ',' ] ;   parameter = NAME , ':' , type ;
 
 expressionStatement = callChain , [ '?' ]  |  callChain , 'or' , 'exit' , '(' , expression , [ ',' , expression ] , ')'
@@ -41,8 +41,12 @@ matchExpression= 'match' , expression , '{' , { NL } , matchArm , { matchArm } ,
 matchArm       = pattern , '=>' , ( expression | block ) , ( NL | ',' | lookahead('}') ) ;
 pattern        = literalPattern , { '|' , literalPattern }              (* alternatives: literals and '_' only *)
                | '_' | NAME                                              (* NAME = binding (catch-all) *)
+               | recordPattern | enumPattern
                | 'ok' , '(' , ( '_' | NAME ) , ')' | 'error' , '(' , ( '_' | NAME ) , ')'
                | 'some' , '(' , ( '_' | NAME ) , ')' | 'none' ;
+recordPattern  = NAME , '{' , { NL } , [ recordPatternField , { fieldSeparator , recordPatternField } , [ fieldSeparator ] ] , { NL } , '}' ;
+recordPatternField = NAME ;
+enumPattern    = NAME , '.' , NAME , [ '.' , NAME ] ;
 literalPattern = [ '-' ] , INTEGER | STRING_PLAIN | 'true' | 'false' | '_' ;
 
 type           = NAME , [ '<' , type , { ',' , type } , '>' ]
