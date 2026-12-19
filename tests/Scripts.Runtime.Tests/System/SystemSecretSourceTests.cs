@@ -58,6 +58,34 @@ public sealed class SystemSecretSourceTests
     }
 
     [Fact]
+    public void Read_standard_input_secret_clears_and_zeroizes_an_oversized_pending_remainder()
+    {
+        var input = new byte[] { (byte)'l', (byte)'i', (byte)'n', (byte)'e', (byte)'\n', (byte)'s', (byte)'e', (byte)'c', (byte)'r', (byte)'e', (byte)'t' };
+        var position = 0;
+        byte[]? captured = null;
+        using var context = NewContext();
+        context.StandardInput = new StandardInputReader((buffer, offset, count) =>
+        {
+            captured ??= buffer;
+            if (position >= input.Length)
+            {
+                return 0;
+            }
+
+            var take = Math.Min(count, input.Length - position);
+            input.AsSpan(position, take).CopyTo(buffer.AsSpan(offset, take));
+            position += take;
+            return take;
+        });
+
+        Assert.Equal("line", Ok<StringValue>(Call(context, "io.read_standard_input_line")).Text);
+        AssertIoError(Call(context, "io.read_standard_input_secret", Integer(1)), "too_large");
+        Assert.NotNull(captured);
+        Assert.All(captured.AsSpan(5, 6).ToArray(), item => Assert.Equal(0, item));
+        Assert.Equal(string.Empty, Ok<StringValue>(Call(context, "io.read_standard_input")).Text);
+    }
+
+    [Fact]
     public void Read_standard_input_secret_accepts_invalid_utf8_and_enforces_the_bound()
     {
         var payload = new byte[] { 0xFF, 0x00, 0x41 };

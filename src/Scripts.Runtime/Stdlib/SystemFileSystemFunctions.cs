@@ -221,7 +221,7 @@ internal static class SystemFileSystemFunctions
     private static Value PathExists(RuntimeContext context, Value[] arguments)
     {
         var targetPath = SystemValues.PathAt(arguments, 0);
-        if (context.Policy is { } policy && !policy.AllowsReadPath(targetPath, followLinks: true))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsReadPath(policy, targetPath, followLinks: true))
         {
             return BooleanValue.From(false);
         }
@@ -398,7 +398,7 @@ internal static class SystemFileSystemFunctions
 
     private static void RequireRead(RuntimeContext context, string path, bool followLinks)
     {
-        if (context.Policy is { } policy && !policy.AllowsReadPath(path, followLinks))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsReadPath(policy, path, followLinks))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }
@@ -406,7 +406,7 @@ internal static class SystemFileSystemFunctions
 
     private static void RequireWrite(RuntimeContext context, string path, bool followLinks)
     {
-        if (context.Policy is { } policy && !policy.AllowsWritePath(path, followLinks))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsWritePath(policy, path, followLinks))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }

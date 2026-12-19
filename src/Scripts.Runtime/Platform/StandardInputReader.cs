@@ -60,22 +60,34 @@ internal sealed class StandardInputReader
     {
         var content = new MemoryStream();
         Append(content, pending.AsSpan(pendingOffset));
+        var previousPending = pending;
         pending = [];
         pendingOffset = 0;
-
-        var chunk = new byte[ChunkBytes];
-        while (true)
+        if (previousPending.Length > 0)
         {
-            var bytesRead = read(chunk, 0, chunk.Length);
-            if (bytesRead == 0)
-            {
-                break;
-            }
-
-            Append(content, chunk.AsSpan(0, bytesRead));
+            CryptographicOperations.ZeroMemory(previousPending);
         }
 
-        return Decode(content.GetBuffer().AsSpan(0, (int)content.Length));
+        var chunk = new byte[ChunkBytes];
+        try
+        {
+            while (true)
+            {
+                var bytesRead = read(chunk, 0, chunk.Length);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                Append(content, chunk.AsSpan(0, bytesRead));
+            }
+
+            return Decode(content.GetBuffer().AsSpan(0, (int)content.Length));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(chunk);
+        }
     }
 
     public byte[] ReadToEndBytes(int maximumBytes)
@@ -93,16 +105,21 @@ internal sealed class StandardInputReader
         {
             var length = 0;
             var remainder = pending.AsSpan(pendingOffset);
+            var previousPending = pending;
+            pending = [];
+            pendingOffset = 0;
             if (remainder.Length > maximumBytes)
             {
+                if (previousPending.Length > 0)
+                {
+                    CryptographicOperations.ZeroMemory(previousPending);
+                }
+
                 throw RawTooLarge(maximumBytes);
             }
 
             remainder.CopyTo(content);
             length = remainder.Length;
-            var previousPending = pending;
-            pending = [];
-            pendingOffset = 0;
             if (previousPending.Length > 0)
             {
                 CryptographicOperations.ZeroMemory(previousPending);
@@ -165,8 +182,13 @@ internal sealed class StandardInputReader
             }
 
             Append(line, remaining);
+            var previousPending = pending;
             pending = [];
             pendingOffset = 0;
+            if (previousPending.Length > 0)
+            {
+                CryptographicOperations.ZeroMemory(previousPending);
+            }
 
             var chunk = new byte[ChunkBytes];
             var bytesRead = read(chunk, 0, chunk.Length);
@@ -181,6 +203,7 @@ internal sealed class StandardInputReader
             }
 
             pending = chunk[..bytesRead];
+            CryptographicOperations.ZeroMemory(chunk);
             pendingOffset = 0;
         }
     }

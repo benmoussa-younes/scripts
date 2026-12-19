@@ -78,6 +78,11 @@ internal static class FileContentOperations
                 throw IoFailureException.FromErrno(statusError, filePath);
             }
 
+            if (status.SizeBytes > MaximumReadableFileBytes)
+            {
+                throw TooLarge(filePath);
+            }
+
             return ReadDescriptorContent(fileDescriptor, filePath, status.SizeBytes, checkInterrupted);
         }
         finally
@@ -96,6 +101,11 @@ internal static class FileContentOperations
             if (statusError != 0)
             {
                 throw IoFailureException.FromErrno(statusError, filePath);
+            }
+
+            if (status.SizeBytes > MaximumReadableFileBytes)
+            {
+                throw TooLarge(filePath);
             }
 
             return ReadDescriptorBytes(fileDescriptor, filePath, status.SizeBytes, checkInterrupted);

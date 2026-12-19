@@ -93,7 +93,7 @@ internal static class SystemFileSystemEntriesFunctions
 
     private static void RequireWrite(RuntimeContext context, string path)
     {
-        if (context.Policy is { } policy && !policy.AllowsWritePath(path, followLinks: false))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsWritePath(policy, path, followLinks: false))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }
@@ -152,7 +152,7 @@ internal static class SystemFileSystemEntriesFunctions
 
     private static void RequireRead(RuntimeContext context, string path)
     {
-        if (context.Policy is { } policy && !policy.AllowsReadPath(path, followLinks: true))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsReadPath(policy, path, followLinks: true))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }

@@ -32,12 +32,22 @@ internal static class HttpOperations
             throw HttpFailureException.NetworkDenied(string.Empty);
         }
 
-        if (destinationPath is not null && !policy.AllowsWritePath(destinationPath, followLinks: false))
+        if (destinationPath is not null)
         {
-            throw new IoFailureException(
-                IoErrorKinds.PermissionDenied,
-                destinationPath,
-                "the capability policy does not allow this path");
+            if (!PolicyPathChecks.AllowsWritePath(policy, destinationPath, followLinks: false))
+            {
+                throw new IoFailureException(
+                    IoErrorKinds.PermissionDenied,
+                    destinationPath,
+                    "the capability policy does not allow this path");
+            }
+
+            if (destinationPath.Length == 0)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, destinationPath, "the path is empty");
+            }
+
+            _ = NativeFileSystem.ToNativePath(destinationPath);
         }
 
         if (request.TimeoutMilliseconds < 0)
