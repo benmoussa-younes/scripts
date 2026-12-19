@@ -1,3 +1,14 @@
+scripts (0.7.2) unstable; urgency=medium
+
+  * Reference: `scripts describe` publishes record patterns, enum patterns,
+    `let` record destructuring and the parser's newline separators; a grammar
+    conformance test and the catalogue count assertions guard the reference.
+  * Maintenance: pin Core to v0.5.0; remove the Verdant Signal palette name;
+    drop the release benchmark, pin the CodeQL actions, add CONTRIBUTING and
+    update licence metadata to the owner contact address.
+
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sat, 19 Dec 2026 18:00:00 +0000
+
 scripts (0.7.1) unstable; urgency=medium
 
   * CI pins the Debian container image, verifies the .NET installer, narrows
