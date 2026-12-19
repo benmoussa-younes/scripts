@@ -297,7 +297,6 @@ internal sealed partial class ProgramExecution
     private ResolvedStandardCall Remember(Expression node, StdlibEntry entry, bool isMethod)
     {
         var resolved = new ResolvedStandardCall(entry, StdlibRegistry.Get(entry.QualifiedName), isMethod);
-        standardCallCache[node] = resolved;
         StoreStandardCall(node, resolved);
         return resolved;
     }

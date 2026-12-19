@@ -35,12 +35,12 @@ internal static class RecordJson
                 {
                     if (statement is RecordDeclaration record)
                     {
-                        records[record.Name] = record;
+                        records.Add(record.Name, record);
                         fieldNames[record] = record.Fields.Select(field => field.Name).ToArray();
                     }
                     else if (statement is EnumDeclaration enumDeclaration)
                     {
-                        enums[enumDeclaration.Name] = enumDeclaration;
+                        enums.Add(enumDeclaration.Name, enumDeclaration);
                     }
                 }
             }
@@ -58,6 +58,7 @@ internal static class RecordJson
 
     public static Value Decode(string text, RecordDeclaration record, LoadedProgram program)
     {
+        var tables = GetTables(program);
         if (text.Length > Limits.MaximumJsonBytes)
         {
             return Failure("too_large", record.Name, $"the JSON text exceeds {Limits.MaximumJsonBytes} bytes");
@@ -85,7 +86,6 @@ internal static class RecordJson
             return Failure("invalid_syntax", string.Empty, "the text is not a valid JSON document");
         }
 
-        var tables = GetTables(program);
         if (!TryDecodeRecord(parsed.Value, record, tables, out var decoded))
         {
             return Failure("invalid_format", record.Name, "the JSON document does not match the record");

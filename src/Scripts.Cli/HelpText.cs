@@ -82,9 +82,9 @@ public static class HelpText
         lines.Add("                  imports are allowed. Without the flag, a file that declares `public` is");
         lines.Add("                  refused by check, run and explain.");
         lines.Add("  --effects       (check) Writes the transitive capability manifest as JSON on stdout;");
-        lines.Add("                  the script is not run. The manifest carries effects, programs,");
-        lines.Add("                  literal paths, unknown, warning_count and denied_warnings; human");
-        lines.Add("                  warnings print only when --deny-warnings fails.");
+        lines.Add("                  the script is not run. The manifest carries schema_version, effects,");
+        lines.Add("                  programs, paths (literal paths), unknown, warning_count and");
+        lines.Add("                  denied_warnings; human warnings print only when --deny-warnings fails.");
         lines.Add("  --profile FILE  (run) Reads a JSON capability policy and enforces it with Landlock,");
         lines.Add("                  seccomp, rlimits, an environment allowlist and a per-child");
         lines.Add("                  namespace. It fails closed.");
@@ -104,9 +104,9 @@ public static class HelpText
         lines.Add("  --compact       (describe) Emits only the requested functions with their signatures,");
         lines.Add("                  description, error kinds, effects and risk flags; no examples,");
         lines.Add("                  grammar or error table.");
-        lines.Add("                  (run, check) Shortens each diagnostic of --errors-json to code,");
-        lines.Add("                  severity, message, file, line, column and suggestion; requires");
-        lines.Add("                  --errors-json.");
+        lines.Add("                  (run, check) With --errors-json, shortens each diagnostic to code,");
+        lines.Add("                  severity, message, file, line, column and suggestion; --compact");
+        lines.Add("                  cannot be used without --errors-json.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
         lines.Add("  --help          Prints this help and exits; scripts <command> --help does the same.");
         lines.Add(string.Empty);
