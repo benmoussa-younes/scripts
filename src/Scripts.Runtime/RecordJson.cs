@@ -19,13 +19,31 @@ internal static class RecordJson
         var enums = program.AllFilesInLoadOrder()
             .SelectMany(file => file.Program.Statements.OfType<EnumDeclaration>())
             .ToDictionary(item => item.Name, StringComparer.Ordinal);
+        if (text.Length > Limits.MaximumJsonBytes)
+        {
+            return Failure("too_large", record.Name, $"the JSON text exceeds {Limits.MaximumJsonBytes} bytes");
+        }
+
+        if (Encoding.UTF8.GetByteCount(text) > Limits.MaximumJsonBytes)
+        {
+            return Failure("too_large", record.Name, $"the JSON text exceeds {Limits.MaximumJsonBytes} bytes");
+        }
+
         var bytes = Encoding.UTF8.GetBytes(text);
-        var parsed = ScriptsJsonReader.ReadNode(bytes, Limits.MaximumValueDepth);
+        var parsed = ScriptsJsonReader.ReadNode(bytes, Limits.MaximumValueDepth, Limits.MaximumJsonNodes);
         if (parsed.IsFailure)
         {
-            return parsed.Error.Code == CoreErrorCodes.SerializationDepthExceeded
-                ? Failure("depth_exceeded", string.Empty, "the document nesting exceeds the maximum")
-                : Failure("invalid_syntax", string.Empty, "the text is not a valid JSON document");
+            if (parsed.Error.Code == CoreErrorCodes.SerializationDepthExceeded)
+            {
+                return Failure("depth_exceeded", string.Empty, "the document nesting exceeds the maximum");
+            }
+
+            if (parsed.Error.Code == ScriptsJsonReader.TooLargeCode)
+            {
+                return Failure("too_large", record.Name, "the JSON document has too many nodes");
+            }
+
+            return Failure("invalid_syntax", string.Empty, "the text is not a valid JSON document");
         }
 
         if (!TryDecodeRecord(parsed.Value, record, records, enums, out var decoded))

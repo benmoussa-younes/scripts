@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `filesystem.for_each_chunk`, `filesystem.for_each_line_bounded`,
+  `filesystem.for_each_entry` and `filesystem.hash_file` for bounded streaming
+  reads, streaming directory walks and streamed digests.
+- `environment.get_secret`, `filesystem.read_secret_file` and
+  `io.read_standard_input_secret` to load secret material without a renderable
+  string.
+- `json.encode_bytes`, `json.decode_bytes`, `json.decode_file`,
+  `json.encode_file`, `json.encode_pretty_file` and
+  `json.for_each_document_file` for byte, file and newline-delimited JSON
+  workflows.
+- `crypto.pbkdf2_hmac_sha1` for legacy WPA-PSK interoperability.
+- `http.request_to_file` writes a response body atomically to a file without
+  buffering it in memory.
+
+### Changed
+
+- JSON decoding checks number ranges in a single pass and enforces
+  `maximum_json_bytes` and `maximum_json_nodes`; encoding builds UTF-8 bytes
+  directly, including the indented file form.
+- File reads share the regular-file opener, check interruption during long
+  reads and enforce the policy read roots before opening.
+- The HTTP client reuses one handler and client per run and decompression mode,
+  caps response header length explicitly and streams bounded reads with a
+  larger buffer.
+- AEAD, HKDF, PQC imports and Argon2id use spans or zeroize temporary key
+  copies; `bytes.constant_time_equal` uses the platform constant-time compare.
+
 ## [0.7.3] - 2026-12-19
 
 ### Fixed
@@ -587,6 +618,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.7.3...HEAD
 [0.7.3]: https://github.com/benmoussa-younes/scripts/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/benmoussa-younes/scripts/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...v0.7.1

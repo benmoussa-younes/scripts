@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 
 namespace Scripts.Runtime.Platform;
 
-/// <summary>Read-only filesystem queries (SPEC-STDLIB §7.2). Failures are raised as IoFailureException.</summary>
 internal static class FileSystemQueries
 {
     public static bool PathExists(string path) =>
@@ -44,11 +43,6 @@ internal static class FileSystemQueries
         return results;
     }
 
-    /// <summary>
-    /// Expands one directory into its sorted children with their nature, using the same readdir/decode/sort
-    /// and the same failures as <see cref="WalkDirectory"/>. Used by <c>parallel.walk_directory</c> to expand
-    /// several directories at once while the deterministic pre-order fold stays sequential.
-    /// </summary>
     public static List<DirectoryChild> ExpandDirectory(string directoryPath, string subject)
     {
         var entries = ReadSortedEntries(directoryPath, subject);
@@ -62,11 +56,6 @@ internal static class FileSystemQueries
         return children;
     }
 
-    /// <summary>
-    /// Expands an explicit glob under <paramref name="rootPath"/> (SPEC-STDLIB §7.2): `**` crosses
-    /// directories, special files are skipped, a symlink to a directory is never traversed, and the
-    /// results follow the pre-order of <see cref="WalkDirectory"/> (sorted entries, prefix first).
-    /// </summary>
     public static List<string> Glob(string rootPath, GlobPattern pattern, Action throwIfInterrupted)
     {
         var nativeRoot = NativeFileSystem.ToNativePath(rootPath);
@@ -191,7 +180,6 @@ internal static class FileSystemQueries
         }
     }
 
-    /// <summary>Pre-order of <c>walk_directory</c>: compare one component at a time, a prefix first.</summary>
     internal static int CompareWalkOrder(string left, string right)
     {
         var leftComponents = left.Split('/');
@@ -241,11 +229,6 @@ internal static class FileSystemQueries
         return results;
     }
 
-    /// <summary>
-    /// Walks a directory tree in pre-order (SPEC-STDLIB §7.10a): a directory that cannot be listed keeps
-    /// its entry and loses its children (one skip), and an undecodable child name is omitted and reported
-    /// as a skip. A failure on the root itself is still thrown.
-    /// </summary>
     public static WalkReportResult WalkDirectoryReport(string rootPath, Action throwIfInterrupted)
     {
         var entries = new List<DirectoryEntryResult>();
@@ -300,6 +283,65 @@ internal static class FileSystemQueries
         }
     }
 
+    public static List<WalkSkipResult> WalkDirectoryStream(
+        string rootPath,
+        Func<DirectoryEntryResult, bool> visit,
+        Action throwIfInterrupted)
+    {
+        var skipped = new List<WalkSkipResult>();
+        var pendingDirectories = new Stack<WalkFrame>();
+        pendingDirectories.Push(new WalkFrame(rootPath, ReadSortedEntriesPartial(rootPath, rootPath)));
+        while (pendingDirectories.Count > 0)
+        {
+            throwIfInterrupted();
+            var frame = pendingDirectories.Peek();
+            if (frame.NextIndex == frame.Entries.Count)
+            {
+                pendingDirectories.Pop();
+                continue;
+            }
+
+            var entry = frame.Entries[frame.NextIndex++];
+            var entryPath = PathText.Join(frame.DirectoryPath, entry.Name);
+            if (!entry.IsValidName)
+            {
+                skipped.Add(new WalkSkipResult(entryPath, IoErrorKinds.InvalidEncoding));
+                EnsureSkipWithinLimits(skipped.Count);
+                continue;
+            }
+
+            var isDirectory = NativeFileSystem.IsDirectoryEntry(entryPath, entry.NativeType);
+            if (!visit(new DirectoryEntryResult(entryPath, NativeFileSystem.EntryKindName(entryPath, entry.NativeType))))
+            {
+                return skipped;
+            }
+
+            if (isDirectory)
+            {
+                try
+                {
+                    pendingDirectories.Push(new WalkFrame(entryPath, ReadSortedEntriesPartial(entryPath, entryPath)));
+                }
+                catch (IoFailureException failure)
+                {
+                    var kind = failure.Kind == IoErrorKinds.PermissionDenied ? IoErrorKinds.PermissionDenied : IoErrorKinds.Other;
+                    skipped.Add(new WalkSkipResult(entryPath, kind));
+                    EnsureSkipWithinLimits(skipped.Count);
+                }
+            }
+        }
+
+        return skipped;
+    }
+
+    private static void EnsureSkipWithinLimits(int skipCount)
+    {
+        if (skipCount > SystemLimits.MaximumUnits)
+        {
+            throw SystemLimits.ListTooLong(skipCount);
+        }
+    }
+
     public static string CurrentDirectory()
     {
         var errno = NativeFileSystem.TryGetCurrentDirectory(out var nativePath);
@@ -327,11 +369,6 @@ internal static class FileSystemQueries
         return entries;
     }
 
-    /// <summary>
-    /// Reads, decodes and sorts one directory's entries without rejecting an undecodable name: the entry
-    /// keeps a lenient decoding and <see cref="DecodedEntry.IsValidName"/> false, so the caller decides
-    /// between a fatal <c>invalid_path</c> (a strict listing) and a reported <c>invalid_encoding</c> skip.
-    /// </summary>
     private static List<DecodedEntry> ReadSortedEntriesPartial(string directoryPath, string subject)
     {
         var rawEntries = new List<NativeDirectoryEntry>();
@@ -374,14 +411,10 @@ internal static class FileSystemQueries
     }
 }
 
-/// <summary>One directory entry with its nature (SPEC-STDLIB §7.10a): a path and its <c>kind</c>.</summary>
 internal readonly record struct DirectoryEntryResult(string Path, string Kind);
 
-/// <summary>One child of an expanded directory: its path and whether it is a directory to descend into.</summary>
 internal readonly record struct DirectoryChild(string Path, bool IsDirectory);
 
-/// <summary>One path a partial walk could not list or decode (SPEC-STDLIB §7.10a): path and reason.</summary>
 internal readonly record struct WalkSkipResult(string Path, string Kind);
 
-/// <summary>The partial result of <see cref="FileSystemQueries.WalkDirectoryReport"/>.</summary>
 internal readonly record struct WalkReportResult(List<DirectoryEntryResult> Entries, List<WalkSkipResult> Skipped);

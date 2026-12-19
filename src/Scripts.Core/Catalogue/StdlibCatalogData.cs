@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The standard-library catalogue: the source the checker, the runtime and `scripts describe` all read.
-// It is code, not a generated file; a change lands with its corpus and its tests.
+
+
 #nullable enable
 
 namespace Scripts.Core;
@@ -75,6 +75,13 @@ public static class StdlibCatalogData
             "writes the bytes {content} into {destination_path}",
             "writes the bytes to `destination_path`, replacing an existing file; links are followed; the write is not atomic; use `filesystem.write_file_overwrite_atomically` for text, or a scratch file plus `move_path_overwrite` for bytes."),
         new(
+            "filesystem.read_secret_file", StdlibKind.ModuleFunction, null, "filesystem", "read_secret_file",
+            [new("file_path", "path")], "result<secret, error>", "filesystem.read_secret_file(file_path: path) -> result<secret, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"secret.txt\"\nfilesystem.write_file_overwrite(\"valeur\", file_path)?\nlet secret = filesystem.read_secret_file(file_path)?\nio.write_standard_output_line(\"{crypto.secret_to_bytes(secret)?.length()}\")\ncrypto.release(secret)\nfilesystem.remove_directory_tree(work_directory)?", "6",
+            "reads a regular file into an opaque secret without decoding it as text",
+            ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "too_large", "other"], ["filesystem_read"], false, false, false, false,
+            "reads the secret file {file_path} into an opaque secret",
+            "reads a regular file into an opaque secret without decoding it as text; the file is opened through the regular-file opener (links followed; a directory is `is_a_directory`, a non-regular file is `other`), the size cap is 1048576 bytes (`too_large`), and the temporary read buffer is zeroized before returning. The returned `secret` holds an exact copy that `crypto.release` zeroizes and that is never rendered, interpolated, formatted as JSON or logged; error subjects and messages never contain the file content."),
+        new(
             "filesystem.read_file", StdlibKind.ModuleFunction, null, "filesystem", "read_file",
             [new("file_path", "path")], "result<string, error>", "filesystem.read_file(file_path: path) -> result<string, error>", "match filesystem.read_file(p\"/scripts-spec-inexistant/absent.txt\") {\n    ok(content) => io.write_standard_output_line(content)\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "not_found",
             "reads the file bytes (links followed) then decodes them as **strict** UTF-8",
@@ -95,6 +102,27 @@ public static class StdlibCatalogData
             [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
             "reads the file {file_path} line by line and calls {visit} for each line",
             "streams a text file line by line through a fallible visitor; lines split like `string.lines()`/`io.read_standard_input_line` (LF/CRLF, a lone `\\r` kept, a final line without a newline, no phantom trailing empty line) and are decoded in **strict** UTF-8 (BOM kept; invalid bytes → `invalid_encoding`); the per-line cap is 256 MiB (`too_large`) and there is **no total-file cap**; `visit` receives each line and returns `ok(())` to continue or `error(e)` to stop; that exact visitor error is returned verbatim (any kind in the full closed `error` set; the reader's own file failures are a subset of that set); the file is closed on every path; links are followed; non-regular files (FIFO, device, socket) → `other` without reading."),
+        new(
+            "filesystem.for_each_line_bounded", StdlibKind.ModuleFunction, null, "filesystem", "for_each_line_bounded",
+            [new("file_path", "path"), new("maximum_line_bytes", "integer"), new("visit", "function(string) -> result<unit, error>")], "result<unit, error>", "filesystem.for_each_line_bounded(file_path: path, maximum_line_bytes: integer, visit: function(string) -> result<unit, error>) -> result<unit, error>", "function visit_line(line: string) -> result<unit, error> {\n    io.write_standard_output_line(line)\n    return ok()\n}\nlet work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"lines.txt\"\nfilesystem.write_file_overwrite(\"a\\nb\\n\", file_path)?\nfilesystem.for_each_line_bounded(file_path, 8, visit_line)?\nfilesystem.remove_directory_tree(work_directory)?", "a\nb",
+            "streams a text file line by line with a caller-supplied line bound",
+            [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
+            "reads {file_path} line by line up to {maximum_line_bytes} bytes and calls {visit} for each line",
+            "streams a text file line by line with a caller-supplied line bound; `maximum_line_bytes` must be between 1 and 268435456, otherwise `error(invalid_argument)` (subject `file_path`). A line longer than the bound fails with `error(too_large)` before allocating past it; lines, decoding and visitor rules are exactly those of `filesystem.for_each_line`."),
+        new(
+            "filesystem.for_each_chunk", StdlibKind.ModuleFunction, null, "filesystem", "for_each_chunk",
+            [new("file_path", "path"), new("chunk_size", "integer"), new("visit", "function(bytes) -> result<unit, error>")], "result<unit, error>", "filesystem.for_each_chunk(file_path: path, chunk_size: integer, visit: function(bytes) -> result<unit, error>) -> result<unit, error>", "function visit_chunk(chunk: bytes) -> result<unit, error> {\n    io.write_standard_output_line(\"{chunk.length()}\")\n    return ok()\n}\nlet work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"data.bin\"\nfilesystem.write_bytes(\"abc\".to_bytes(), file_path)?\nfilesystem.for_each_chunk(file_path, 2, visit_chunk)?\nfilesystem.remove_directory_tree(work_directory)?", "2\n1",
+            "streams a regular file in bounded byte chunks through a fallible visitor",
+            [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
+            "reads {file_path} in chunks of {chunk_size} bytes and calls {visit} for each chunk",
+            "streams a regular file in bounded byte chunks through a fallible visitor; `chunk_size` must be between 1 and 1048576, otherwise `error(invalid_argument)` (subject `file_path`). Chunks are passed as immutable `bytes` values with no UTF-8 decoding; the last chunk may be shorter; an empty file calls no visitor; `visit` returns `ok(())` to continue or `error(e)` to stop, and that error is returned verbatim. The file is opened through the regular-file opener (links followed; a directory is `is_a_directory`, a non-regular file such as a FIFO, device or socket is `other` without reading), every read is interruptible, and there is no total-file cap."),
+        new(
+            "filesystem.for_each_entry", StdlibKind.ModuleFunction, null, "filesystem", "for_each_entry",
+            [new("root_path", "path"), new("visit", "function(directory_entry) -> result<unit, error>")], "result<list<walk_skip>, error>", "filesystem.for_each_entry(root_path: path, visit: function(directory_entry) -> result<unit, error>) -> result<list<walk_skip>, error>", "function visit_entry(entry: directory_entry) -> result<unit, error> {\n    io.write_standard_output_line(entry.path.base_name())\n    return ok()\n}\nlet root_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nfilesystem.write_file_overwrite(\"\", root_directory / \"a.txt\")?\nlet skipped = filesystem.for_each_entry(root_directory, visit_entry)?\nio.write_standard_output_line(\"skipped {skipped.length()}\")\nfilesystem.remove_directory_tree(root_directory)?", "a.txt\nskipped 0",
+            "walks a directory tree in depth-first pre-order, calling a visitor per entry without retaining the entries",
+            [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
+            "walks {root_path} recursively calling {visit} for each entry without retaining the entries",
+            "walks a directory tree in depth-first pre-order, calling a visitor per entry without retaining the entries; the traversal, sorting, `directory_entry` kinds and skip rules are exactly those of `filesystem.walk_directory`. The visitor returns `ok(())` to continue or `error(e)` to stop, in which case `error(e)` is returned verbatim and the walk stops. On success the result is the list of `walk_skip` paths the walk could not list or decode; memory stays proportional to the current directory depth and the skipped list, not the tree size."),
         new(
             "filesystem.write_file_overwrite", StdlibKind.ModuleFunction, null, "filesystem", "write_file_overwrite",
             [new("content", "string"), new("destination_path", "path")], "result<unit, error>", "filesystem.write_file_overwrite(content: string, destination_path: path) -> result<unit, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"note.txt\"\nfilesystem.write_file_overwrite(\"bonjour\", file_path)?\nfilesystem.write_file_overwrite(\"salut\", file_path)?\nio.write_standard_output_line(filesystem.read_file(file_path)?)\nfilesystem.remove_directory_tree(work_directory)?", "salut",
@@ -389,6 +417,13 @@ public static class StdlibCatalogData
             ["not_found", "invalid_argument"], ["environment_read"], false, false, false, false,
             "reads the environment variable {name}",
             "returns the value of the variable (the empty string is a valid value: `ok(\"\")`); absent variable → `error`; invalid name → `error`; invalid bytes in the value decoded with U+FFFD. A variable whose **name** is not valid UTF-8 is inherited by children byte for byte and exposed under its U+FFFD spelling by `get_variable`/`all_variables`; `set_variable`/`remove_variable` reject that spelling with `invalid_argument`, because a scripts string cannot address the raw name."),
+        new(
+            "environment.get_secret", StdlibKind.ModuleFunction, null, "environment", "get_secret",
+            [new("name", "string")], "result<secret, error>", "environment.get_secret(name: string) -> result<secret, error>", "environment.set_variable(\"SCRIPTS_SPEC_SECRET\", \"valeur\")?\nlet secret = environment.get_secret(\"SCRIPTS_SPEC_SECRET\")?\nio.write_standard_output_line(\"{crypto.secret_to_bytes(secret)?.length()}\")\ncrypto.release(secret)\nmatch environment.get_secret(\"SCRIPTS_SPEC_SECRET_ABSENT\") {\n    ok(_) => io.write_standard_output_line(\"unexpected\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "6\nnot_found",
+            "reads an environment variable into an opaque secret without a renderable string",
+            ["not_found", "invalid_argument", "permission_denied"], ["environment_read"], false, false, false, false,
+            "reads the environment variable {name} into an opaque secret",
+            "reads an environment variable into an opaque secret without a renderable string; name validation, the policy allowlist and the audit record are those of `environment.get_variable`. The value is UTF-8 encoded into the secret; the operating-system environment and the CLR string still hold the original value in process memory, so this avoids accidental rendering, interpolation, JSON encoding and logging, not process inspection."),
         new(
             "environment.set_variable", StdlibKind.ModuleFunction, null, "environment", "set_variable",
             [new("name", "string"), new("value", "string")], "result<unit, error>", "environment.set_variable(name: string, value: string) -> result<unit, error>", "environment.set_variable(\"SCRIPTS_SPEC_VARIABLE\", \"un\")?\nenvironment.set_variable(\"SCRIPTS_SPEC_VARIABLE\", \"deux\")?\nio.write_standard_output_line(environment.get_variable(\"SCRIPTS_SPEC_VARIABLE\")?)\nmatch environment.set_variable(\"A=B\", \"x\") {\n    ok(_) => io.write_standard_output_line(\"accepté\")\n    error(failure) => io.write_standard_output_line(failure.subject)\n}", "deux\nA=B",
@@ -1321,6 +1356,13 @@ public static class StdlibCatalogData
             "reads one line from the standard input",
             "reads **one line** from the standard input of the script, up to and including the next `\\n`; the returned text excludes the `\\n` and a `\\r` immediately before it (CRLF), so a lone `\\r` is kept. On EOF with no bytes, returns `error(kind=end_of_file)`; a final line without `\\n` is returned as `ok(…)` and the next call gives `end_of_file`. The line is decoded in **strict** UTF-8 (like `filesystem.read_file`: invalid bytes → `invalid_encoding`); the read is capped at 256 MiB (beyond → `too_large`). NUL bytes are kept. stdout is flushed before the read (correct prompt order). `io.read_standard_input_line` and `io.read_standard_input` share one stream state: each sees the bytes the other did not consume (an `io.read_standard_input` after an `io.read_standard_input_line` returns the remainder, including a buffered partial line; an `io.read_standard_input_line` after `io.read_standard_input` gives `end_of_file`). A closed or absent standard input is `end_of_file`; if the host reused a closed descriptor 0 for its own stream, scripts reads that stream, exactly as the `io.read_standard_input` caveat says. Calls from several workers are **serialized** (no byte is lost or duplicated); which worker receives which line is unspecified. The reader may prefetch: a later `process.run_inherit` child (or any child that inherits fd 0) sees fd 0 at its current position and does not see bytes already buffered by scripts. The read is **interruptible**: `SIGINT` aborts the call and the script follows the normal signal path (exit 130)."),
         new(
+            "io.read_standard_input_secret", StdlibKind.ModuleFunction, null, "io", "read_standard_input_secret",
+            [new("maximum_bytes", "integer")], "result<secret, error>", "io.read_standard_input_secret(maximum_bytes: integer) -> result<secret, error>", "let secret = io.read_standard_input_secret(64)?\nio.write_standard_output_line(\"{crypto.secret_to_bytes(secret)?.length()}\")\ncrypto.release(secret)", "0",
+            "reads the standard input up to EOF into an opaque secret without decoding it as text",
+            ["invalid_argument", "too_large", "other"], ["stdin"], false, false, false, false,
+            "reads the standard input into an opaque secret up to {maximum_bytes} bytes",
+            "reads the standard input up to EOF into an opaque secret without decoding it as text; `maximum_bytes` must be between 1 and 268435456, otherwise `error(invalid_argument)`. Empty input gives an empty secret; input larger than the bound is `error(too_large)` and the internal buffers are zeroized. It shares the run's standard-input stream with `io.read_standard_input` and `io.read_standard_input_line`, flushes stdout before reading, and the read is interruptible."),
+        new(
             "io.write_standard_output", StdlibKind.ModuleFunction, null, "io", "write_standard_output",
             [new("text", "string")], "unit", "io.write_standard_output(text: string) -> unit", "io.write_standard_output(\"a\")\nio.write_standard_output(\"b\")\nio.write_standard_output_line(\"c\")", "abc",
             "writes `text` to stdout encoded in UTF-8 **without a newline** (unlike `io.write_standard_output_line`)",
@@ -1429,9 +1471,51 @@ public static class StdlibCatalogData
             "json.decode", StdlibKind.ModuleFunction, null, "json", "decode",
             [new("text", "string")], "result<json_value, error>", "json.decode(text: string) -> result<json_value, error>", "let j = json.decode(\"[1, 2.5, \\\"x\\\"]\")?\nio.write_standard_output_line(j.kind())", "list",
             "parses a **JSON text** and returns an **opaque JSON value** (`json_value`), later read through its accessors (§7.10b)",
-            ["invalid_syntax", "out_of_range", "depth_exceeded"], ["none"], false, false, false, true,
+            ["invalid_syntax", "out_of_range", "depth_exceeded", "too_large"], ["none"], false, false, false, true,
             "parses {text} as a JSON document",
-            "parses a **JSON text** and returns an **opaque JSON value** (`json_value`), later read through its accessors (§7.10b). A malformed text gives `error(invalid_syntax)`, including a duplicate object key; a number outside the range of signed 64-bit integers or of **finite** floats gives `error(out_of_range)` (never `∞`, never a silent `integer`); a nesting of more than 1000 levels gives `error(depth_exceeded)`. A number is classified on the **lexical token**: the presence of a `.`, `e` or `E` makes it a `float`, otherwise an `integer`. The returned value preserves the key order and the heterogeneous JSON types."),
+            "parses a **JSON text** and returns an **opaque JSON value** (`json_value`), later read through its accessors (§7.10b). A malformed text gives `error(invalid_syntax)`, including a duplicate object key; a number outside the range of signed 64-bit integers or of **finite** floats gives `error(out_of_range)` (never `∞`, never a silent `integer`); a nesting of more than 1000 levels gives `error(depth_exceeded)`; an input above 268435456 UTF-8 bytes or above 16777216 decoded nodes gives `error(too_large)`. A number is classified on the **lexical token**: the presence of a `.`, `e` or `E` makes it a `float`, otherwise an `integer`. The returned value preserves the key order and the heterogeneous JSON types."),
+        new(
+            "json.encode_bytes", StdlibKind.ModuleFunction, null, "json", "encode_bytes",
+            [new("value", "T")], "result<bytes, error>", "json.encode_bytes(value: T) -> result<bytes, error>", "let encoded = json.encode_bytes([1, 2])?\nio.write_standard_output_line(encoded.to_string()?)", "[1,2]",
+            "renders a scripts value as UTF-8 compact JSON bytes",
+            ["not_encodable", "depth_exceeded", "too_large"], ["none"], false, false, false, true,
+            "encodes {value} as UTF-8 JSON bytes",
+            "renders a scripts value as UTF-8 compact JSON bytes; the mapping, escaping and error kinds are those of `json.encode`, the result is capped at 268435456 bytes (`too_large`), and no UTF-16 string is built."),
+        new(
+            "json.decode_bytes", StdlibKind.ModuleFunction, null, "json", "decode_bytes",
+            [new("data", "bytes")], "result<json_value, error>", "json.decode_bytes(data: bytes) -> result<json_value, error>", "let document = json.decode_bytes(\"[1, 2]\".to_bytes())?\nlet items = document.as_list()?\nio.write_standard_output_line(\"{document.kind()} {items.length()}\")", "list 2",
+            "parses UTF-8 JSON bytes into an opaque JSON value",
+            ["invalid_syntax", "out_of_range", "depth_exceeded", "too_large"], ["none"], false, false, false, true,
+            "parses {data} as UTF-8 JSON bytes",
+            "parses UTF-8 JSON bytes into an opaque JSON value; the decoding rules, duplicate-key rejection, node budget, depth limit and error kinds are those of `json.decode`, with the input capped at 268435456 bytes and no UTF-16 conversion."),
+        new(
+            "json.decode_file", StdlibKind.ModuleFunction, null, "json", "decode_file",
+            [new("file_path", "path")], "result<json_value, error>", "json.decode_file(file_path: path) -> result<json_value, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-json-\")?\nlet file_path = work_directory / \"data.json\"\nfilesystem.write_file_overwrite(\"42\", file_path)?\nlet document = json.decode_file(file_path)?\nio.write_standard_output_line(json.encode(document)?)\nfilesystem.remove_directory_tree(work_directory)?", "42",
+            "reads a regular file and parses its UTF-8 JSON bytes into an opaque JSON value",
+            ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "invalid_syntax", "out_of_range", "depth_exceeded", "too_large", "other"], ["filesystem_read"], false, false, false, false,
+            "reads {file_path} and parses its JSON content",
+            "reads a regular file and parses its UTF-8 JSON bytes into an opaque JSON value; the file is read through the regular-file opener (links followed), the size cap is 268435456 bytes (`too_large`), and the JSON decoding rules and errors are those of `json.decode` with the file path as subject."),
+        new(
+            "json.encode_file", StdlibKind.ModuleFunction, null, "json", "encode_file",
+            [new("value", "T"), new("destination_path", "path")], "result<unit, error>", "json.encode_file(value: T, destination_path: path) -> result<unit, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-json-\")?\nlet file_path = work_directory / \"data.json\"\njson.encode_file([1, 2], file_path)?\nio.write_standard_output_line(filesystem.read_file(file_path)?)\nfilesystem.remove_directory_tree(work_directory)?", "[1,2]",
+            "encodes a scripts value as compact JSON and writes it atomically to a file",
+            ["not_encodable", "depth_exceeded", "too_large", "not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["filesystem_write"], true, false, false, false,
+            "writes the JSON encoding of {value} atomically into {destination_path}",
+            "encodes a scripts value as compact JSON and writes it atomically to a file: the output is streamed into a scratch file in the destination directory, fsynced, then renamed over `destination_path`; a failure removes the scratch file and leaves the previous file untouched. The encoding, escaping and errors are those of `json.encode`; the destination policy root is checked before writing."),
+        new(
+            "json.encode_pretty_file", StdlibKind.ModuleFunction, null, "json", "encode_pretty_file",
+            [new("value", "T"), new("destination_path", "path")], "result<unit, error>", "json.encode_pretty_file(value: T, destination_path: path) -> result<unit, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-json-\")?\nlet file_path = work_directory / \"pretty.json\"\njson.encode_pretty_file(json.from_integer(1), file_path)?\nio.write_standard_output_line(filesystem.read_file(file_path)?)\nfilesystem.remove_directory_tree(work_directory)?", "1",
+            "encodes a scripts value as indented JSON and writes it atomically to a file",
+            ["not_encodable", "depth_exceeded", "too_large", "not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["filesystem_write"], true, false, false, false,
+            "writes the indented JSON encoding of {value} atomically into {destination_path}",
+            "encodes a scripts value as indented JSON and writes it atomically to a file; indentation, encoding and errors are those of `json.encode_pretty` and the atomic destination rules are those of `json.encode_file`."),
+        new(
+            "json.for_each_document_file", StdlibKind.ModuleFunction, null, "json", "for_each_document_file",
+            [new("file_path", "path"), new("visit", "function(json_value) -> result<unit, error>")], "result<unit, error>", "json.for_each_document_file(file_path: path, visit: function(json_value) -> result<unit, error>) -> result<unit, error>", "function visit_document(document: json_value) -> result<unit, error> {\n    io.write_standard_output_line(json.encode(document)?)\n    return ok()\n}\nlet work_directory = filesystem.make_temporary_directory(\"scripts-spec-json-\")?\nlet file_path = work_directory / \"lines.json\"\nfilesystem.write_file_overwrite(\"1\\n2\\n\", file_path)?\njson.for_each_document_file(file_path, visit_document)?\nfilesystem.remove_directory_tree(work_directory)?", "1\n2",
+            "streams a newline-delimited JSON file, calling a visitor for each document",
+            [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
+            "reads {file_path} line by line and calls {visit} for each JSON document",
+            "streams a newline-delimited JSON file, calling a visitor for each document; each non-blank line is parsed as one JSON document with the limits and errors of `json.decode_bytes` (the error subject is `line N`, 1-based, and no content is echoed), blank or whitespace-only lines are skipped, line length is capped at 268435456 bytes, and `visit` returns `ok(())` to continue or `error(e)` to stop, in which case that error is returned verbatim. Lines are read as raw UTF-8 bytes through the regular-file opener, so memory stays bounded by one line."),
         new(
             "json.null_value", StdlibKind.ModuleFunction, null, "json", "null_value",
             [], "json_value", "json.null_value() -> json_value", "io.write_standard_output_line(json.null_value().kind())\nio.write_standard_output_line(json.encode(json.null_value())?)", "null\nnull",
@@ -1488,6 +1572,13 @@ public static class StdlibCatalogData
             ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["filesystem_read"], false, false, false, false,
             "computes the SHA-256 of the bytes of {file_path}",
             "computes the SHA-256 digest of the file's **bytes**, streamed (no size cap, no UTF-8 decoding), and returns it as **lowercase hexadecimal** (64 characters). This is the stable content identity of a file: `filesystem.read_bytes` returns the bytes, but the digest is bounded, streamed and comparable across runs, so a file that is not text can be compared without loading it. Links followed; a directory → `is_a_directory`; a non-regular file (FIFO, device, socket) → `other`; an empty path → `not_found`. Two files are byte-identical iff their digests are equal."),
+        new(
+            "filesystem.hash_file", StdlibKind.ModuleFunction, null, "filesystem", "hash_file",
+            [new("file_path", "path"), new("algorithm", "string")], "result<string, error>", "filesystem.hash_file(file_path: path, algorithm: string) -> result<string, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"a.txt\"\nfilesystem.write_file_overwrite(\"abc\", file_path)?\nio.write_standard_output_line(filesystem.hash_file(file_path, \"sha256\")?)\nfilesystem.remove_directory_tree(work_directory)?", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "computes a byte digest of the file with a named algorithm, streamed without a size cap",
+            ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "invalid_argument", "other"], ["filesystem_read"], false, false, false, false,
+            "computes the {algorithm} digest of the bytes of {file_path}",
+            "computes a byte digest of the file with a named algorithm, streamed without a size cap; `algorithm` is `sha256`, `sha384`, `sha512`, `sha3_256`, `sha3_384` or `sha3_512` (an unknown name is `error(invalid_argument)` with the algorithm as subject) and the result is lowercase hexadecimal. Links are followed; a directory is `is_a_directory`; a non-regular file is `other`; reads are interruptible and use the regular-file opener. `filesystem.sha256_file` is the fixed SHA-256 form."),
         new(
             "filesystem.walk_directory", StdlibKind.ModuleFunction, null, "filesystem", "walk_directory",
             [new("root_path", "path")], "result<walk_report, error>", "filesystem.walk_directory(root_path: path) -> result<walk_report, error>", "let root_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nfilesystem.write_file_overwrite(\"\", root_directory / \"b.txt\")?\nfilesystem.make_directory(root_directory / \"a\")?\nlet report = filesystem.walk_directory(root_directory)?\nfor entry in report.entries {\n    io.write_standard_output_line(\"{entry.path.base_name()} {entry.kind}\")\n}\nio.write_standard_output_line(\"skipped {report.skipped_paths.length()}\")\nfilesystem.remove_directory_tree(root_directory)?", "a directory\nb.txt file\nskipped 0",
@@ -1797,6 +1888,13 @@ public static class StdlibCatalogData
             "derives {length} bytes from the secret key with HKDF-SHA-512",
             "same as `crypto.hkdf_sha256` with SHA-512; `length` is `1..16320`, otherwise `error(invalid_length)`."),
         new(
+            "crypto.pbkdf2_hmac_sha1", StdlibKind.ModuleFunction, null, "crypto", "pbkdf2_hmac_sha1",
+            [new("password", "secret"), new("salt", "bytes"), new("iterations", "integer"), new("length", "integer")], "result<bytes, error>", "crypto.pbkdf2_hmac_sha1(password: secret, salt: bytes, iterations: integer, length: integer) -> result<bytes, error>", "let password = crypto.secret_from_bytes(\"password\".to_bytes())\nlet derived = crypto.pbkdf2_hmac_sha1(password, \"salt\".to_bytes(), 1, 20)?\nio.write_standard_output_line(derived.to_hex())\ncrypto.release(password)", "0c60c80f961f0e71f3a9b524af6012062fe037a6",
+            "derives key material with PBKDF2-HMAC-SHA1 for legacy WPA-PSK interoperability",
+            ["released_secret", "invalid_argument", "invalid_length", "invalid_key_length"], ["none"], false, false, false, true,
+            "derives a key with PBKDF2-HMAC-SHA1 from the secret password and salt",
+            "derives key material with PBKDF2-HMAC-SHA1 for legacy WPA-PSK interoperability; the password is a live secret of at most 4096 bytes, the salt is at most 1024 bytes, `iterations` is 1..1000000 and `length` is 1..1024 bytes; the password is used as a span with no managed heap copy. SHA-1 is not exposed for general hashing or HMAC, only through this PBKDF2 primitive."),
+        new(
             "crypto.aes_256_gcm_seal", StdlibKind.ModuleFunction, null, "crypto", "aes_256_gcm_seal",
             [new("key", "secret"), new("nonce", "bytes"), new("plaintext", "bytes"), new("associated_data", "bytes")], "result<aead_sealed, error>", "crypto.aes_256_gcm_seal(key: secret, nonce: bytes, plaintext: bytes, associated_data: bytes) -> result<aead_sealed, error>", "let key = crypto.secret_from_bytes(\"0123456789abcdef0123456789abcdef\".to_bytes())\nlet sealed = crypto.aes_256_gcm_seal(key, \"0123456789ab\".to_bytes(), \"secret text\".to_bytes(), \"header\".to_bytes())?\nio.write_standard_output_line(\"{sealed.ciphertext.length()} {sealed.tag.length()}\")\ncrypto.release(key)", "11 16",
             "encrypts `plaintext` with AES-256-GCM (NIST SP 800-38D) under a 32-byte `key` and a 12-byte `nonce`, authenticating `associated_data`",
@@ -2097,6 +2195,13 @@ public static class StdlibCatalogData
             ["network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large", "invalid_url", "invalid_request", "response_failed"], ["network"], false, false, true, false,
             "sends the HTTP request {request}",
             "sends an `http_request` and returns the response under the run's network policy: only `https://` URLs are accepted (a plain `http://` URL is `invalid_url`); without a profile, or when the host and port are not allowlisted, it returns `error(network_denied)` and never opens a socket. The client connects only to the addresses pinned at policy load; TLS verification is always on with the policy minimum version and optional offline CRLs; cross-host redirects are refused unless the policy opts in, and a header carrying a `secret` is dropped on a host, port or scheme change. `network.cookies` adds the current origin's cookies (a script `Cookie` header is then `invalid_request`); `network.decompression` and the request's `decompression` flag decide decoding, and a stacked or unknown `Content-Encoding` is `response_failed`. The request body is capped at 1 MiB and the response at `body_limit_bytes` (the decompressed body when decoding is active); the total timeout is the policy total or the smaller request timeout, and the redirect chain is bounded by `redirects.maximum`. A non-2xx status is returned as `ok` with `status`; the response body is `bytes`; the final URL never carries userinfo."),
+        new(
+            "http.request_to_file", StdlibKind.ModuleFunction, null, "http", "request_to_file",
+            [new("request", "http_request"), new("destination_path", "path")], "result<http_response, error>", "http.request_to_file(request: http_request, destination_path: path) -> result<http_response, error>", "let request = http.new_request(\"GET\", \"https://example.com\")\nmatch http.request_to_file(request, p\"out.json\") {\n    ok(response) => io.write_standard_output_line(\"{response.status}\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "network_denied",
+            "sends an `http_request` and streams the response body atomically to a file",
+            ["network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large", "invalid_url", "invalid_request", "response_failed", "not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["network", "filesystem_write"], true, false, true, false,
+            "sends the HTTP request {request} and writes the response body into {destination_path}",
+            "sends an `http_request` and streams the response body atomically to a file: request validation, policy allowlist, TLS, redirects, cookies, decompression, headers, audit and the body limit are those of `http.request`. The final body is streamed to a scratch file in the destination directory, fsynced and renamed over `destination_path`; on a timeout, interruption, oversize body, network failure or write error the scratch file is removed and the previous destination is left untouched. The returned `http_response` carries the status, headers, final URL and an empty `body`; the destination write root is checked before the request."),
         new(
             "http.get", StdlibKind.ModuleFunction, null, "http", "get",
             [new("url", "string")], "result<http_response, error>", "http.get(url: string) -> result<http_response, error>", "match http.get(\"https://example.com\") {\n    ok(response) => io.write_standard_output_line(\"{response.status}\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "network_denied",

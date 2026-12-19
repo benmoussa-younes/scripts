@@ -76,19 +76,10 @@ internal static class BytesFunctions
         return new StringValue(Convert.ToHexString(HMACSHA256.HashData(key, message)).ToLowerInvariant());
     }
 
-    private static Value ConstantTimeEqual(RuntimeContext context, Value[] arguments)
-    {
-        var left = BytesAt(arguments, 0).Data.Span;
-        var right = BytesAt(arguments, 1).Data.Span;
-        var difference = left.Length ^ right.Length;
-        var length = Math.Min(left.Length, right.Length);
-        for (var index = 0; index < length; index++)
-        {
-            difference |= left[index] ^ right[index];
-        }
-
-        return BooleanValue.From(difference == 0);
-    }
+    private static Value ConstantTimeEqual(RuntimeContext context, Value[] arguments) =>
+        BooleanValue.From(CryptographicOperations.FixedTimeEquals(
+            BytesAt(arguments, 0).Data.Span,
+            BytesAt(arguments, 1).Data.Span));
 
     private static Value StringToBytes(RuntimeContext context, Value[] arguments) =>
         new BytesValue(Encoding.UTF8.GetBytes(((StringValue)arguments[0]).Text));

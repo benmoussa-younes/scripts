@@ -33,6 +33,7 @@ internal static class CryptoFunctions
         table["crypto.secret_from_bytes"] = SecretFromBytes;
         table["crypto.secret_to_bytes"] = SecretToBytes;
         table["crypto.release"] = Release;
+        table["crypto.pbkdf2_hmac_sha1"] = Pbkdf2HmacSha1;
     }
 
     private static Value Sha384(RuntimeContext context, Value[] arguments) =>
@@ -116,14 +117,36 @@ internal static class CryptoFunctions
             return Failure("invalid_length", "crypto.hkdf", "the derived key length is outside the HKDF limit");
         }
 
-        var derived = HKDF.DeriveKey(
-            algorithm,
-            material.ToArray(),
-            (int)length,
-            BytesAt(arguments, 1).Data.ToArray(),
-            BytesAt(arguments, 2).Data.ToArray());
-        return ResultValue.Ok(new BytesValue(derived));
+        var keyCopy = material.ToArray();
+        try
+        {
+            var derived = HKDF.DeriveKey(
+                algorithm,
+                keyCopy,
+                (int)length,
+                BytesAt(arguments, 1).Data.ToArray(),
+                BytesAt(arguments, 2).Data.ToArray());
+            return ResultValue.Ok(new BytesValue(derived));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(keyCopy);
+        }
     }
+
+    private delegate byte[] SealOperation(
+        ReadOnlySpan<byte> key,
+        ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> plaintext,
+        Span<byte> tag,
+        ReadOnlySpan<byte> associated);
+
+    private delegate byte[] OpenOperation(
+        ReadOnlySpan<byte> key,
+        ReadOnlySpan<byte> nonce,
+        ReadOnlySpan<byte> ciphertext,
+        ReadOnlySpan<byte> tag,
+        ReadOnlySpan<byte> associated);
 
     private static Value AesGcmSeal(RuntimeContext context, Value[] arguments) =>
         Seal(arguments, AesGcmNonceLength, static (key, nonce, plaintext, tag, associated) =>
@@ -161,12 +184,9 @@ internal static class CryptoFunctions
             return plaintext;
         });
 
-    private static Value Seal(
-        Value[] arguments,
-        int nonceLength,
-        Func<byte[], byte[], byte[], byte[], byte[], byte[]> seal)
+    private static Value Seal(Value[] arguments, int nonceLength, SealOperation seal)
     {
-        if (!TryKey(arguments[0], 32, "crypto.aead", out var key, out var keyFailure))
+        if (!TryAEADKey(arguments[0], out var secret, out var keyFailure))
         {
             return keyFailure;
         }
@@ -180,16 +200,13 @@ internal static class CryptoFunctions
         var plaintext = BytesAt(arguments, 2).Data;
         var associated = BytesAt(arguments, 3).Data;
         var tag = new byte[TagLength];
-        var sealedBytes = seal(key, nonce.ToArray(), plaintext.ToArray(), tag, associated.ToArray());
+        var sealedBytes = seal(secret.Span, nonce.Span, plaintext.Span, tag, associated.Span);
         return ResultValue.Ok(new RecordValue("aead_sealed", new BytesValue(sealedBytes), new BytesValue(tag)));
     }
 
-    private static Value Open(
-        Value[] arguments,
-        int nonceLength,
-        Func<byte[], byte[], byte[], byte[], byte[], byte[]> open)
+    private static Value Open(Value[] arguments, int nonceLength, OpenOperation open)
     {
-        if (!TryKey(arguments[0], 32, "crypto.aead", out var key, out var keyFailure))
+        if (!TryAEADKey(arguments[0], out var secret, out var keyFailure))
         {
             return keyFailure;
         }
@@ -214,7 +231,7 @@ internal static class CryptoFunctions
 
         try
         {
-            var plaintext = open(key, nonce.ToArray(), ciphertext.ToArray(), tag.ToArray(), BytesAt(arguments, 3).Data.ToArray());
+            var plaintext = open(secret.Span, nonce.Span, ciphertext.Span, tag.Span, BytesAt(arguments, 3).Data.Span);
             return ResultValue.Ok(new BytesValue(plaintext));
         }
         catch (CryptographicException)
@@ -223,25 +240,74 @@ internal static class CryptoFunctions
         }
     }
 
-    private static bool TryKey(Value argument, int length, string subject, out byte[] key, out Value failure)
+    private static bool TryAEADKey(Value argument, out SecretValue secret, out Value failure)
     {
-        key = [];
-        failure = UnitValue.Instance;
-        if (argument is not SecretValue secret || secret.IsReleased)
+        if (!TrySecret(argument, "crypto.aead", out secret, out failure))
         {
-            failure = Failure(argument is null ? "invalid_argument" : "released_secret", subject, "the key is not a live secret");
             return false;
         }
 
-        var material = secret.Span;
-        if (material.Length != length)
+        if (secret.Span.Length != 32)
         {
-            failure = Failure("invalid_key_length", subject, $"the key must be {length} bytes");
+            failure = Failure("invalid_key_length", "crypto.aead", "the key must be 32 bytes");
             return false;
         }
 
-        key = material.ToArray();
         return true;
+    }
+
+    private static bool TrySecret(Value argument, string subject, out SecretValue secret, out Value failure)
+    {
+        secret = null!;
+        failure = UnitValue.Instance;
+        if (argument is not SecretValue candidate)
+        {
+            failure = Failure("invalid_argument", subject, "the key is not a secret");
+            return false;
+        }
+
+        if (candidate.IsReleased)
+        {
+            failure = Failure("released_secret", subject, "the key was released");
+            return false;
+        }
+
+        secret = candidate;
+        return true;
+    }
+
+    private static Value Pbkdf2HmacSha1(RuntimeContext context, Value[] arguments)
+    {
+        if (!TrySecret(arguments[0], "crypto.pbkdf2_hmac_sha1", out var password, out var failure))
+        {
+            return failure;
+        }
+
+        var salt = BytesAt(arguments, 1).Data;
+        var iterations = ((IntegerValue)arguments[2]).Number;
+        var length = ((IntegerValue)arguments[3]).Number;
+        if (password.Span.Length > 4096)
+        {
+            return Failure("invalid_key_length", "crypto.pbkdf2_hmac_sha1", "the password must be at most 4096 bytes");
+        }
+
+        if (salt.Length > 1024)
+        {
+            return Failure("invalid_argument", "crypto.pbkdf2_hmac_sha1", "the salt must be at most 1024 bytes");
+        }
+
+        if (iterations < 1 || iterations > 1_000_000)
+        {
+            return Failure("invalid_argument", "crypto.pbkdf2_hmac_sha1", "the iteration count must be between 1 and 1000000");
+        }
+
+        if (length < 1 || length > 1024)
+        {
+            return Failure("invalid_length", "crypto.pbkdf2_hmac_sha1", "the derived length must be between 1 and 1024 bytes");
+        }
+
+        var derived = Rfc2898DeriveBytes.Pbkdf2(password.Span, salt.Span, (int)iterations, HashAlgorithmName.SHA1, (int)length);
+        return ResultValue.Ok(new BytesValue(derived));
     }
 
     private static Value RandomBytes(RuntimeContext context, Value[] arguments)

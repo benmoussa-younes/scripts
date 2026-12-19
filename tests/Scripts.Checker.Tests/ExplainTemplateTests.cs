@@ -6,39 +6,11 @@ using Scripts.Core;
 
 namespace Scripts.Checker.Tests;
 
-/// <summary>
-/// R3 acceptance criterion: every stdlib explanation template
-/// (<see cref="StdlibEntry.ExplainTemplate"/>, generated in StdlibData.g.cs) is
-/// instantiated by a test, and every instantiation renders with no unresolved
-/// placeholder left behind (no `{receiver}`, `{text}`, …).
-///
-/// Method (documented as required by the task):
-///  1. For each catalog entry we build a minimal scripts program whose statements call
-///     that entry (global function, module function, or method on a receiver of the
-///     right kind), then run loader -> <see cref="ProgramChecker"/> -> <see cref="ProgramExplainer"/>,
-///     exactly like `scripts explain` does (src/Scripts.App/ScriptsApplication.cs RunExplain).
-///  2. A template counts as *reached* when at least one of its literal segments
-///     (the text between two `{placeholder}` holes, or the whole template when it has
-///     none) appears verbatim in the rendered explanation. This is robust against the
-///     generated argument descriptions and cannot match by accident across entries.
-///  3. A template counts as *clean* when the rendered explanation contains no
-///     `{lowercase_identifier}` placeholder anymore.
-///
-/// The few entries whose call cannot be produced by a minimal program without doing
-/// real I/O at check time (e.g. an argument of type process_handle returned by another
-/// call) are still covered through the direct template substitution fallback below:
-/// every `{name}` must be a declared parameter, plus `{receiver}` for methods.
-/// </summary>
 public sealed class ExplainTemplateTests
 {
-    /// <summary>
-    /// A call snippet per entry, keyed by <c>(kind, qualified_name)</c> (<see cref="SnippetKey"/>).
-    /// `qualified_name` is unique across the catalogue (DESIGN §10); the key keeps the `kind`
-    /// for a stable, explicit identity.
-    /// </summary>
     private static readonly Dictionary<string, string> Snippets = new(StringComparer.Ordinal)
     {
-        // --- global functions ---
+
         [SnippetKey(StdlibKind.ModuleFunction, "io.write_standard_output_line")] = "io.write_standard_output_line(\"x\")",
         [SnippetKey(StdlibKind.Function, "assert")] = "assert(true, \"x\")",
         [SnippetKey(StdlibKind.ModuleFunction, "io.write_standard_error_line")] = "io.write_standard_error_line(\"x\")",
@@ -78,7 +50,11 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Function, "range")] = "let _r = range(0, 3)",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.read_file")] = "let _r = filesystem.read_file(p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.read_file_no_follow")] = "let _r = filesystem.read_file_no_follow(p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.read_secret_file")] = "let _r = filesystem.read_secret_file(p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.for_each_line")] = "filesystem.for_each_line(p\"/tmp/x\", line => ok())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.for_each_line_bounded")] = "filesystem.for_each_line_bounded(p\"/tmp/x\", 8, line => ok())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.for_each_chunk")] = "filesystem.for_each_chunk(p\"/tmp/x\", 8, chunk => ok())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.for_each_entry")] = "let _r = filesystem.for_each_entry(p\"/tmp/x\", entry => ok())?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.write_file_overwrite")] = "filesystem.write_file_overwrite(\"a\", p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.append_file")] = "filesystem.append_file(\"a\", p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.path_exists")] = "let _r = filesystem.path_exists(p\"/tmp/x\")",
@@ -119,27 +95,36 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "system.group_id")] = "let _r = system.group_id(\"root\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "system.cpu_count")] = "let _r = system.cpu_count()",
 
-        // --- module functions ---
+
         [SnippetKey(StdlibKind.ModuleFunction, "environment.get_variable")] = "let _r = environment.get_variable(\"PATH\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "environment.get_secret")] = "let _r = environment.get_secret(\"K\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "environment.set_variable")] = "environment.set_variable(\"K\", \"v\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "environment.remove_variable")] = "environment.remove_variable(\"K\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "environment.all_variables")] = "let _r = environment.all_variables()",
 
-        // --- intrinsic namespaces (available without import) ---
+
         [SnippetKey(StdlibKind.ModuleFunction, "io.read_standard_input")] = "let _r = io.read_standard_input()?",
         [SnippetKey(StdlibKind.ModuleFunction, "io.read_standard_input_line")] = "let _r = io.read_standard_input_line()?",
+        [SnippetKey(StdlibKind.ModuleFunction, "io.read_standard_input_secret")] = "let _r = io.read_standard_input_secret(16)?",
         [SnippetKey(StdlibKind.ModuleFunction, "io.write_standard_output")] = "io.write_standard_output(\"x\")",
         [SnippetKey(StdlibKind.ModuleFunction, "process.defer")] = "process.defer(() => io.write_standard_output_line(\"x\"))",
         [SnippetKey(StdlibKind.ModuleFunction, "process.pipeline")] = "let _r = process.pipeline([process.request(\"true\", [])])?",
         [SnippetKey(StdlibKind.ModuleFunction, "process.pipeline_to_file_overwrite")] = "let _r = process.pipeline_to_file_overwrite([], p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "json.encode")] = "let _r = json.encode(1)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.encode_bytes")] = "let _r = json.encode_bytes(1)?",
         [SnippetKey(StdlibKind.ModuleFunction, "json.encode_pretty")] = "let _r = json.encode_pretty(1)?",
         [SnippetKey(StdlibKind.ModuleFunction, "json.decode")] = "let _r = json.decode(\"1\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.decode_bytes")] = "let _r = json.decode_bytes(\"1\".to_bytes())?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.decode_file")] = "let _r = json.decode_file(p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.encode_file")] = "json.encode_file(1, p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.encode_pretty_file")] = "json.encode_pretty_file(1, p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "json.for_each_document_file")] = "json.for_each_document_file(p\"/tmp/x\", d => ok())?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.walk_directory")] = "let _r = filesystem.walk_directory(p\"/tmp\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.list_directory")] = "let _r = filesystem.list_directory(p\"/tmp\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.write_file_overwrite_atomically")] = "filesystem.write_file_overwrite_atomically(\"a\", p\"/tmp/x\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.read_file_bounded")] = "let _r = filesystem.read_file_bounded(p\"/tmp/x\", 8)?",
         [SnippetKey(StdlibKind.ModuleFunction, "filesystem.sha256_file")] = "let _r = filesystem.sha256_file(p\"/tmp/x\")?",
+        [SnippetKey(StdlibKind.ModuleFunction, "filesystem.hash_file")] = "let _r = filesystem.hash_file(p\"/tmp/x\", \"sha256\")?",
         [SnippetKey(StdlibKind.ModuleFunction, "process.request")] = "let _r = process.request(\"true\", [])",
         [SnippetKey(StdlibKind.ModuleFunction, "process.spawn")] = "let _r = process.spawn(\"true\", [])?",
         [SnippetKey(StdlibKind.ModuleFunction, "process.wait_for_process")] = "let _h = process.spawn(\"true\", [])?\nlet _r = process.wait_for_process(_h, 0)?",
@@ -177,7 +162,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "parallel.run_all")] = "let _r = parallel.run_all([], 1)?",
         [SnippetKey(StdlibKind.ModuleFunction, "parallel.walk_directory")] = "let _r = parallel.walk_directory(p\"/tmp\", 1, p => io.write_standard_output_line(\"x\"))?",
 
-        // --- path methods (§7.5.1) ---
+
         [SnippetKey(StdlibKind.Method, "path.base_name")] = "let _r = p\"/tmp/a\".base_name()",
         [SnippetKey(StdlibKind.Method, "path.extension")] = "let _r = p\"/tmp/a.txt\".extension()",
         [SnippetKey(StdlibKind.Method, "path.parent")] = "let _r = p\"/tmp/a\".parent()",
@@ -188,7 +173,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "path.file_stem")] = "let _r = p\"a/b.txt\".file_stem()",
         [SnippetKey(StdlibKind.Method, "path.with_extension")] = "let _r = p\"a/b.txt\".with_extension(\".md\")",
 
-        // --- string methods ---
+
         [SnippetKey(StdlibKind.Method, "string.length")] = "let _r = \"a\".length()",
         [SnippetKey(StdlibKind.Method, "string.split")] = "let _r = \"a,b\".split(\",\")",
         [SnippetKey(StdlibKind.Method, "string.trim_whitespace")] = "let _r = \" a \".trim_whitespace()",
@@ -212,7 +197,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "string.pad_start")] = "let _r = \"a\".pad_start(3, \"0\")?",
         [SnippetKey(StdlibKind.Method, "string.pad_end")] = "let _r = \"a\".pad_end(3, \"0\")?",
 
-        // --- list methods ---
+
         [SnippetKey(StdlibKind.Method, "list<T>.length")] = "let mutable _l = [1]\nlet _r = _l.length()",
         [SnippetKey(StdlibKind.Method, "list<T>.get_at_index")] = "let mutable _l = [1]\nlet _r = _l.get_at_index(0)?",
         [SnippetKey(StdlibKind.Method, "list<T>.append")] = "let mutable _l = [1]\n_l.append(2)",
@@ -239,7 +224,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "list<list<T>>.flatten")] = "let _r = [[1], [2]].flatten()",
         [SnippetKey(StdlibKind.Method, "list<T>.group_by")] = "let _r = [1, 2].group_by(item => item)",
 
-        // --- map methods ---
+
         [SnippetKey(StdlibKind.Method, "map<K,V>.length")] = "let _m = {\"a\": 1}\nlet _r = _m.length()",
         [SnippetKey(StdlibKind.Method, "map<K,V>.get_value")] = "let _m = {\"a\": 1}\nlet _r = _m.get_value(\"a\")?",
         [SnippetKey(StdlibKind.Method, "map<K,V>.contains_key")] = "let _m = {\"a\": 1}\nlet _r = _m.contains_key(\"a\")",
@@ -258,7 +243,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "json_value.as_map")] = "let _v = json.decode(\"1\")?\nlet _r = _v.as_map()?",
         [SnippetKey(StdlibKind.Method, "file_lock.release")] = "let _l = filesystem.acquire_file_lock(p\"/tmp/lock\", 0)?\n_l.release()?",
 
-        // --- result methods ---
+
         [SnippetKey(StdlibKind.Method, "result<T,E>.is_ok")] = "let parsed = \"1\".parse_integer()\nlet _r = parsed.is_ok()",
         [SnippetKey(StdlibKind.Method, "result<T,E>.value_or")] = "let parsed = \"1\".parse_integer()\nlet _r = parsed.value_or(0)",
         [SnippetKey(StdlibKind.Method, "result<T,E>.value_or_fail")] = "let parsed = \"1\".parse_integer()\nlet _r = parsed.value_or_fail()",
@@ -268,7 +253,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "option<T>.is_none")] = "let absent: option<integer> = none\nlet _r = absent.is_none()",
         [SnippetKey(StdlibKind.Method, "option<T>.value_or")] = "let absent: option<integer> = none\nlet _r = absent.value_or(0)",
 
-        // --- process_result method ---
+
         [SnippetKey(StdlibKind.Method, "process_result.require_success")] = "let _p = process.run(process.request(\"true\", []))?\nlet _r = _p.require_success()?",
         [SnippetKey(StdlibKind.Method, "pipeline_result.require_success")] = "let _p = process.pipeline([process.request(\"true\", [])])?\nlet _r = _p.require_success()?",
         [SnippetKey(StdlibKind.Method, "run_request.with_standard_input")] = "let _r = process.request(\"true\", []).with_standard_input(\"text\")",
@@ -277,7 +262,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "run_request.with_environment")] = "let _r = process.request(\"true\", []).with_environment({\"GREETING\": \"hi\"})",
         [SnippetKey(StdlibKind.Method, "run_request.with_timeout")] = "let _r = process.request(\"true\", []).with_timeout(1000)",
 
-        // --- numeric & list<float> math methods ---
+
         [SnippetKey(StdlibKind.Method, "integer.power")] = "let _r = 2.power(3)?",
         [SnippetKey(StdlibKind.Method, "integer.clamp")] = "let _r = 5.clamp(0, 10)?",
         [SnippetKey(StdlibKind.Method, "integer.minimum")] = "let _r = 3.minimum(7)",
@@ -314,6 +299,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha256")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha256(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha384")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha384(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.hkdf_sha512")] = "let _k = crypto.random_key(32)?\nlet _r = crypto.hkdf_sha512(_k, \"a\".to_bytes(), \"b\".to_bytes(), 16)?",
+        [SnippetKey(StdlibKind.ModuleFunction, "crypto.pbkdf2_hmac_sha1")] = "let _k = crypto.secret_from_bytes(\"p\".to_bytes())\nlet _r = crypto.pbkdf2_hmac_sha1(_k, \"s\".to_bytes(), 1, 16)?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.aes_256_gcm_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _r = crypto.aes_256_gcm_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.aes_256_gcm_open")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _s = crypto.aes_256_gcm_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?\nlet _r = crypto.aes_256_gcm_open(_k, _n, _s, \"b\".to_bytes())?",
         [SnippetKey(StdlibKind.ModuleFunction, "crypto.chacha20_poly1305_seal")] = "let _k = crypto.random_key(32)?\nlet _n = \"0123456789ab\".to_bytes()\nlet _r = crypto.chacha20_poly1305_seal(_k, _n, \"a\".to_bytes(), \"b\".to_bytes())?",
@@ -355,6 +341,7 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.ModuleFunction, "http.new_request")] = "let _r = http.new_request(\"GET\", \"https://example.com\")",
         [SnippetKey(StdlibKind.ModuleFunction, "http.header")] = "let _h = http.header(\"accept\", crypto.secret_from_bytes(\"text/plain\".to_bytes()))",
         [SnippetKey(StdlibKind.ModuleFunction, "http.request")] = "let _s = match http.request(http.new_request(\"GET\", \"https://example.com\")) {\n    ok(_) => 0\n    error(_) => 1\n}",
+        [SnippetKey(StdlibKind.ModuleFunction, "http.request_to_file")] = "let _s = match http.request_to_file(http.new_request(\"GET\", \"https://example.com\"), p\"/tmp/x\") {\n    ok(_) => 0\n    error(_) => 1\n}",
         [SnippetKey(StdlibKind.ModuleFunction, "http.get")] = "let _s = match http.get(\"https://example.com\") {\n    ok(_) => 0\n    error(_) => 1\n}",
         [SnippetKey(StdlibKind.ModuleFunction, "http.post")] = "let _s = match http.post(\"https://example.com\", \"x\".to_bytes()) {\n    ok(_) => 0\n    error(_) => 1\n}",
         [SnippetKey(StdlibKind.ModuleFunction, "http.put")] = "let _s = match http.put(\"https://example.com\", \"x\".to_bytes()) {\n    ok(_) => 0\n    error(_) => 1\n}",
@@ -369,7 +356,6 @@ public sealed class ExplainTemplateTests
         [SnippetKey(StdlibKind.Method, "http_request.without_decompression")] = "let _r = http.new_request(\"GET\", \"https://example.com\").without_decompression()",
     };
 
-    /// <summary>`(kind, qualified_name)` — unique across the catalogue.</summary>
     private static string SnippetKey(StdlibKind kind, string qualifiedName) => kind + ":" + qualifiedName;
 
     private static string SnippetKeyOf(StdlibEntry entry) => SnippetKey(entry.Kind, entry.QualifiedName);
@@ -379,7 +365,7 @@ public sealed class ExplainTemplateTests
     [Fact]
     public void There_are_the_catalog_entries()
     {
-        Assert.Equal(310, StdlibCatalog.All.Count);
+        Assert.Equal(325, StdlibCatalog.All.Count);
     }
 
     [Fact]
@@ -416,14 +402,9 @@ public sealed class ExplainTemplateTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         var unreached = StdlibCatalog.All.Select(SnippetKeyOf).Where(name => !reached.Contains(name)).Order(StringComparer.Ordinal).ToList();
         Assert.True(unreached.Count == 0, "Templates never reached: " + string.Join(", ", unreached));
-        Assert.Equal(310, reached.Count);
+        Assert.Equal(325, reached.Count);
     }
 
-    /// <summary>
-    /// Fallback documented by the task: instance each template by substituting every declared
-    /// parameter (plus `{receiver}` for methods); the result must contain no known placeholder
-    /// and the template must only use declared placeholders.
-    /// </summary>
     [Fact]
     public void Every_template_only_uses_declared_placeholders_and_renders_clean()
     {
@@ -476,13 +457,9 @@ public sealed class ExplainTemplateTests
         return ProgramExplainer.Explain(loaded, check.Warnings);
     }
 
-    /// <summary>
-    /// True when the rendered explanation contains one of the template's literal segments
-    /// (the text between two holes). A template without holes is matched as a whole.
-    /// </summary>
     private static bool ReachesTemplate(string explanation, string template)
     {
-        // The explainer prepends nothing but may prefix destructive/dangerous markers; the template text itself is kept.
+
         foreach (var segment in LiteralSegments(template))
         {
             if (explanation.Contains(segment, StringComparison.Ordinal))
@@ -496,9 +473,9 @@ public sealed class ExplainTemplateTests
 
     private static IEnumerable<string> LiteralSegments(string template)
     {
-        // Segments are the literal runs between holes. We keep runs of at least 4 characters
-        // and try the longest first; each snippet calls exactly one stdlib entry, so an
-        // accidental match with another template is impossible.
+
+
+
         var segments = Regex.Split(template, @"\{[a-zA-Z_][a-zA-Z0-9_]*\}")
             .Select(segment => segment.Trim())
             .Where(segment => segment.Length >= 4)

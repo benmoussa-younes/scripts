@@ -11,9 +11,10 @@ public class PureRegistrationTests
 
     private static bool IsPureScope(StdlibEntry entry) => entry.Kind switch
     {
-        // process_result, pipeline_result, run_request and file_lock methods live in the system scope (SystemStdlib).
+
         StdlibKind.Method => entry.ReceiverTypeText is not ("process_result" or "pipeline_result" or "run_request" or "file_lock" or "temporary_directory" or "http_request"),
-        StdlibKind.ModuleFunction => entry.ModuleName is "path" or "environment" or "json" or "encoding" or "csv" or "cli",
+        StdlibKind.ModuleFunction => entry.ModuleName is "path" or "environment" or "json" or "encoding" or "csv" or "cli"
+            && entry.QualifiedName is not ("json.decode_file" or "json.encode_file" or "json.encode_pretty_file" or "json.for_each_document_file"),
         _ => GlobalFunctionNames.Contains(entry.Name),
     };
 
@@ -26,7 +27,7 @@ public class PureRegistrationTests
 
     [Fact]
     public void ScopeHasTheExpectedCatalogEntryCount() =>
-        Assert.Equal(165, StdlibCatalog.All.Count(IsPureScope));
+        Assert.Equal(168, StdlibCatalog.All.Count(IsPureScope));
 
     [Fact]
     public void EveryCatalogEntryInScopeIsRegistered()

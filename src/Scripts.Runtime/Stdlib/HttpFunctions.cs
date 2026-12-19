@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Scripts.Runtime.Http;
+using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Stdlib;
 
-/// <summary>The http module and the http_request copy methods.</summary>
 internal static class HttpFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -13,6 +13,7 @@ internal static class HttpFunctions
         table["http.new_request"] = NewRequest;
         table["http.header"] = Header;
         table["http.request"] = Request;
+        table["http.request_to_file"] = RequestToFile;
         table["http.get"] = Get;
         table["http.post"] = Post;
         table["http.put"] = Put;
@@ -42,6 +43,24 @@ internal static class HttpFunctions
 
     private static Value Request(RuntimeContext context, Value[] arguments) =>
         Execute(context, HttpRequestData.FromRecord((RecordValue)arguments[0]));
+
+    private static Value RequestToFile(RuntimeContext context, Value[] arguments)
+    {
+        var request = HttpRequestData.FromRecord((RecordValue)arguments[0]);
+        var destinationPath = SystemValues.PathAt(arguments, 1);
+        try
+        {
+            return ResultValue.Ok(HttpOperations.SendToFile(context, request, destinationPath));
+        }
+        catch (HttpFailureException failure)
+        {
+            return ResultValue.Error(ErrorValues.Error(failure.Kind, failure.Subject, failure.Reason));
+        }
+        catch (IoFailureException failure)
+        {
+            return SystemValues.IoFailure(failure);
+        }
+    }
 
     private static Value Get(RuntimeContext context, Value[] arguments) =>
         Execute(context, new HttpRequestData("GET", SystemValues.TextAt(arguments, 0), [], new BytesValue([]), 0));

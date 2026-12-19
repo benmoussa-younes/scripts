@@ -126,6 +126,7 @@ function write_changelog_section(fixture: path, previous: string, requested: str
 function initialize_repository(base: path, fixture: path, previous_tag: string) {
     write_file(fixture / "NOTES.md", "fixture base\n")
     expect_git("git init", git(fixture, ["init", "-q", "-b", "main"]), 0, base)
+    expect_git("git hooks off", git(fixture, ["config", "core.hooksPath", "/dev/null"]), 0, base)
     expect_git("git add base", git(fixture, ["add", "-A"]), 0, base)
     expect_git("git commit base", git(fixture, [
         "-c", "user.name=Fixture",

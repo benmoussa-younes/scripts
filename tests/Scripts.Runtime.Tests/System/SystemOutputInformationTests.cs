@@ -217,7 +217,7 @@ public sealed class SystemInformationTests
         Assert.Equal("Linux", information.GetText("kernel_name"));
         Assert.Equal(File.ReadAllText("/proc/sys/kernel/hostname").Trim(), information.GetText("host_name"));
         Assert.Equal(File.ReadAllText("/proc/sys/kernel/osrelease").Trim(), information.GetText("kernel_release"));
-        // x86-64 only: the suite runs on the one supported architecture.
+
         Assert.Equal("x86_64", information.GetText("machine_architecture"));
     }
 
@@ -240,10 +240,9 @@ public sealed class SystemCoverageTests
         "assert",
     ];
 
-    /// <summary>The system-scope methods (not global functions): process_result.require_success, pipeline_result.require_success, file_lock.release and the http_request copy methods.</summary>
     private static readonly string[] SystemMethodNames =
-    [
-        "process_result.require_success",
+[
+    "process_result.require_success",
         "pipeline_result.require_success",
         "file_lock.release",
         "http_request.with_header",
@@ -253,23 +252,18 @@ public sealed class SystemCoverageTests
         "http_request.without_decompression",
     ];
 
-    /// <summary>The run_request copy methods (SPEC-STDLIB §7.3, the alternative to the six-argument constructor).</summary>
     private static readonly string[] ExecRequestMethodNames =
-    [
-        "run_request.with_standard_input",
+[
+    "run_request.with_standard_input",
         "run_request.with_standard_input_from_file",
         "run_request.with_working_directory",
         "run_request.with_environment",
         "run_request.with_timeout",
     ];
 
-    /// <summary>
-    /// The intrinsic-namespace entries implemented by <see cref="SystemStdlib"/> (always available, never imported): they are
-    /// registered under their fully qualified catalog name, not as global functions.
-    /// </summary>
     private static readonly string[] StandardModuleNames =
-    [
-        "io.read_standard_input", "io.read_standard_input_line", "io.write_standard_output", "io.write_standard_output_line", "io.write_standard_error_line", "io.write_standard_error", "process.arguments", "process.defer", "process.find_program_path", "process.identifier", "process.set_umask", "process.request", "process.run",
+[
+    "io.read_standard_input", "io.read_standard_input_line", "io.read_standard_input_secret", "io.write_standard_output", "io.write_standard_output_line", "io.write_standard_error_line", "io.write_standard_error", "process.arguments", "process.defer", "process.find_program_path", "process.identifier", "process.set_umask", "process.request", "process.run",
         "process.run_inherit",
         "process.spawn", "process.wait_for_process", "process.terminate",
         "process.script_path",
@@ -277,7 +271,7 @@ public sealed class SystemCoverageTests
         "process.exit_with_code",
         "process.exit_with_message",
         "process.pipeline_to_file_overwrite",
-        "http.new_request", "http.header", "http.request", "http.get", "http.post",
+        "http.new_request", "http.header", "http.request", "http.request_to_file", "http.get", "http.post",
         "http.put", "http.patch", "http.delete", "http.head", "http.options",
         "time.unix_seconds", "time.monotonic_milliseconds", "time.sleep_milliseconds", "time.to_utc_iso8601", "time.to_local_iso8601", "time.parse_iso8601",
         "random.bytes_hex", "random.bytes_base64", "random.integer_below",
@@ -292,7 +286,9 @@ public sealed class SystemCoverageTests
         "crypto.signing_key_generate", "crypto.signing_public_key", "crypto.sign", "crypto.verify",
         "crypto.argon2id_hash", "crypto.argon2id_verify", "crypto.xchacha20_poly1305_seal", "crypto.xchacha20_poly1305_open",
         "crypto.composite_key_generate", "crypto.composite_public_key", "crypto.composite_sign", "crypto.composite_verify",
-        "filesystem.read_file", "filesystem.read_bytes", "filesystem.write_bytes", "filesystem.read_file_no_follow", "filesystem.for_each_line", "filesystem.read_file_bounded", "filesystem.write_file_overwrite",
+        "crypto.pbkdf2_hmac_sha1",
+        "json.decode_file", "json.encode_file", "json.encode_pretty_file", "json.for_each_document_file",
+        "filesystem.read_file", "filesystem.read_bytes", "filesystem.write_bytes", "filesystem.read_file_no_follow", "filesystem.for_each_line", "filesystem.for_each_line_bounded", "filesystem.for_each_chunk", "filesystem.for_each_entry", "filesystem.read_file_bounded", "filesystem.read_secret_file", "filesystem.write_file_overwrite", "filesystem.hash_file",
         "filesystem.write_file_overwrite_atomically", "filesystem.append_file", "filesystem.path_exists",
         "filesystem.get_path_status", "filesystem.get_file_system_status", "filesystem.remove_file", "filesystem.remove_empty_directory",
         "filesystem.remove_directory_tree", "filesystem.make_directory", "filesystem.make_directory_with_permissions", "filesystem.make_directory_tree",
@@ -336,7 +332,7 @@ public sealed class SystemCoverageTests
             Assert.Contains(name, StdlibRegistry.ImplementedNames);
         }
 
-        // The system method is registered and resolvable too, but it is a method, not a global function.
+
         Assert.All(SystemMethodNames, name => Assert.Contains(name, StdlibRegistry.ImplementedNames));
     }
 
