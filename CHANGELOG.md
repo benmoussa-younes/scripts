@@ -39,10 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read buffers cap growth at the read limit plus one byte, secret reads size
   and zeroize their buffers, and HTTP downloads check interruption through
   the commit.
-- The interpreter keeps call frames in inline slots, caches standard calls per
-  thread, dispatches member and module calls from checked targets, uses
-  positional call fast paths and skips copying fresh streaming callback
-  values. JSON pretty output writes one buffer, the JSON reader reuses
+- The interpreter keeps scope slots inline, caches standard calls per thread,
+  dispatches member and module calls from checked targets, uses positional
+  call fast paths and skips copying fresh streaming callback values. JSON
+  pretty output writes through one buffer, the JSON reader reuses
   duplicate-key sets per depth, record field names and user-record JSON tables
   are cached, `list.distinct` uses a hash set and `string.index_of` has an
   ASCII fast path.
@@ -51,7 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `describe` publishes the crypto error kinds in the closed `error.kind` set,
   and `check --effects` records literal paths for JSON and HTTP file
-  functions.
+  functions. `help`, the man page, `describe` group notes and `explain`
+  templates match the current command, option and stdlib surface.
 
 ## [0.7.3] - 2026-12-19
 

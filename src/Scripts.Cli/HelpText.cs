@@ -46,7 +46,7 @@ public static class HelpText
         lines.Add("            English, one sentence per statement; flags destructive operations.");
         lines.Add("            --json-out writes the same steps as one JSON document.");
         lines.Add("  describe  Writes the complete language description as JSON to stdout: keywords,");
-        lines.Add("            types, functions, error codes, exit codes, limits, grammar.");
+        lines.Add("            types, functions, groups, error codes, exit codes, limits, grammar.");
         lines.Add("  help      Prints this help (like --help).");
         lines.Add("  version   Prints the version (like --version).");
         lines.Add(string.Empty);
@@ -82,10 +82,12 @@ public static class HelpText
         lines.Add("                  imports are allowed. Without the flag, a file that declares `public` is");
         lines.Add("                  refused by check, run and explain.");
         lines.Add("  --effects       (check) Writes the transitive capability manifest as JSON on stdout;");
-        lines.Add("                  the script is not run. The manifest carries warning_count and");
-        lines.Add("                  denied_warnings; human warnings print only when --deny-warnings fails.");
+        lines.Add("                  the script is not run. The manifest carries effects, programs,");
+        lines.Add("                  literal paths, unknown, warning_count and denied_warnings; human");
+        lines.Add("                  warnings print only when --deny-warnings fails.");
         lines.Add("  --profile FILE  (run) Reads a JSON capability policy and enforces it with Landlock,");
-        lines.Add("                  seccomp, rlimits and an environment allowlist. It fails closed.");
+        lines.Add("                  seccomp, rlimits, an environment allowlist and a per-child");
+        lines.Add("                  namespace. It fails closed.");
         lines.Add("  --              (run) End of options; useful if the script is named -x.scs. check,");
         lines.Add("                  explain, format and describe reject it.");
         lines.Add("  -               (run, check, format --check) Reads the script from the standard input,");
@@ -100,9 +102,11 @@ public static class HelpText
         lines.Add("                  groups and error codes stay complete. No match exits 0 with an");
         lines.Add("                  empty functions array.");
         lines.Add("  --compact       (describe) Emits only the requested functions with their signatures,");
-        lines.Add("                  description, effects and risk flags; no examples, grammar or error table.");
+        lines.Add("                  description, error kinds, effects and risk flags; no examples,");
+        lines.Add("                  grammar or error table.");
         lines.Add("                  (run, check) Shortens each diagnostic of --errors-json to code,");
-        lines.Add("                  severity, message, file, line, column and suggestion.");
+        lines.Add("                  severity, message, file, line, column and suggestion; requires");
+        lines.Add("                  --errors-json.");
         lines.Add("  --version       Prints the version (scripts " + LanguageReference.Version + ") and exits.");
         lines.Add("  --help          Prints this help and exits; scripts <command> --help does the same.");
         lines.Add(string.Empty);

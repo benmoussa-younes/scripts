@@ -79,7 +79,7 @@ public static class StdlibCatalogData
             [new("file_path", "path")], "result<secret, error>", "filesystem.read_secret_file(file_path: path) -> result<secret, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"secret.txt\"\nfilesystem.write_file_overwrite(\"valeur\", file_path)?\nlet secret = filesystem.read_secret_file(file_path)?\nio.write_standard_output_line(\"{crypto.secret_to_bytes(secret)?.length()}\")\ncrypto.release(secret)\nfilesystem.remove_directory_tree(work_directory)?", "6",
             "reads a regular file into an opaque secret without decoding it as text",
             ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "too_large", "other"], ["filesystem_read"], false, false, false, false,
-            "reads the secret file {file_path} into an opaque secret",
+            "reads {file_path} into an opaque secret",
             "reads a regular file into an opaque secret without decoding it as text; the file is opened through the regular-file opener (links followed; a directory is `is_a_directory`, a non-regular file is `other`), the size cap is 1048576 bytes (`too_large`), and the temporary read buffer is zeroized before returning. The returned `secret` holds an exact copy that `crypto.release` zeroizes and that is never rendered, interpolated, formatted as JSON or logged; error subjects and messages never contain the file content."),
         new(
             "filesystem.read_file", StdlibKind.ModuleFunction, null, "filesystem", "read_file",
@@ -122,7 +122,7 @@ public static class StdlibCatalogData
             "walks a directory tree in depth-first pre-order, calling a visitor per entry without retaining the entries",
             [.. BuiltinTypes.KindsOf("error")!], ["filesystem_read"], false, false, false, false,
             "walks {root_path} recursively calling {visit} for each entry without retaining the entries",
-            "walks a directory tree in depth-first pre-order, calling a visitor per entry without retaining the entries; the traversal, sorting, `directory_entry` kinds and skip rules are exactly those of `filesystem.walk_directory`. The visitor returns `ok(())` to continue or `error(e)` to stop, in which case `error(e)` is returned verbatim and the walk stops. On success the result is the list of `walk_skip` paths the walk could not list or decode; memory stays proportional to the current directory depth and the skipped list, not the tree size."),
+            "walks a directory tree in depth-first pre-order, calling a visitor per entry without retaining the entries; the traversal, sorting, `directory_entry` kinds and skip rules are exactly those of `filesystem.walk_directory`. The visitor returns `ok(())` to continue or `error(e)` to stop, in which case `error(e)` is returned verbatim and the walk stops. On success the result is the list of `walk_skip` records for the paths the walk could not list or decode; memory stays proportional to the current directory depth and the skipped list, not the tree size."),
         new(
             "filesystem.write_file_overwrite", StdlibKind.ModuleFunction, null, "filesystem", "write_file_overwrite",
             [new("content", "string"), new("destination_path", "path")], "result<unit, error>", "filesystem.write_file_overwrite(content: string, destination_path: path) -> result<unit, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"note.txt\"\nfilesystem.write_file_overwrite(\"bonjour\", file_path)?\nfilesystem.write_file_overwrite(\"salut\", file_path)?\nio.write_standard_output_line(filesystem.read_file(file_path)?)\nfilesystem.remove_directory_tree(work_directory)?", "salut",
@@ -422,7 +422,7 @@ public static class StdlibCatalogData
             [new("name", "string")], "result<secret, error>", "environment.get_secret(name: string) -> result<secret, error>", "environment.set_variable(\"SCRIPTS_SPEC_SECRET\", \"valeur\")?\nlet secret = environment.get_secret(\"SCRIPTS_SPEC_SECRET\")?\nio.write_standard_output_line(\"{crypto.secret_to_bytes(secret)?.length()}\")\ncrypto.release(secret)\nmatch environment.get_secret(\"SCRIPTS_SPEC_SECRET_ABSENT\") {\n    ok(_) => io.write_standard_output_line(\"unexpected\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "6\nnot_found",
             "reads an environment variable into an opaque secret without a renderable string",
             ["not_found", "invalid_argument", "permission_denied"], ["environment_read"], false, false, false, false,
-            "reads the environment variable {name} into an opaque secret",
+            "reads {name} from the environment into an opaque secret",
             "reads an environment variable into an opaque secret without a renderable string; name validation, the policy allowlist and the audit record are those of `environment.get_variable`. The value is UTF-8 encoded into the secret; the operating-system environment and the CLR string still hold the original value in process memory, so this avoids accidental rendering, interpolation, JSON encoding and logging, not process inspection."),
         new(
             "environment.set_variable", StdlibKind.ModuleFunction, null, "environment", "set_variable",
@@ -1577,7 +1577,7 @@ public static class StdlibCatalogData
             [new("file_path", "path"), new("algorithm", "string")], "result<string, error>", "filesystem.hash_file(file_path: path, algorithm: string) -> result<string, error>", "let work_directory = filesystem.make_temporary_directory(\"scripts-spec-\")?\nlet file_path = work_directory / \"a.txt\"\nfilesystem.write_file_overwrite(\"abc\", file_path)?\nio.write_standard_output_line(filesystem.hash_file(file_path, \"sha256\")?)\nfilesystem.remove_directory_tree(work_directory)?", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             "computes a byte digest of the file with a named algorithm, streamed without a size cap",
             ["not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "invalid_argument", "other"], ["filesystem_read"], false, false, false, false,
-            "computes the {algorithm} digest of the bytes of {file_path}",
+            "computes the digest of the bytes of {file_path} with {algorithm}",
             "computes a byte digest of the file with a named algorithm, streamed without a size cap; `algorithm` is `sha256`, `sha384`, `sha512`, `sha3_256`, `sha3_384` or `sha3_512` (an unknown name is `error(invalid_argument)` with the algorithm as subject) and the result is lowercase hexadecimal. Links are followed; a directory is `is_a_directory`; a non-regular file is `other`; reads are interruptible and use the regular-file opener. `filesystem.sha256_file` is the fixed SHA-256 form."),
         new(
             "filesystem.walk_directory", StdlibKind.ModuleFunction, null, "filesystem", "walk_directory",
@@ -2200,7 +2200,7 @@ public static class StdlibCatalogData
             [new("request", "http_request"), new("destination_path", "path")], "result<http_response, error>", "http.request_to_file(request: http_request, destination_path: path) -> result<http_response, error>", "let request = http.new_request(\"GET\", \"https://example.com\")\nmatch http.request_to_file(request, p\"out.json\") {\n    ok(response) => io.write_standard_output_line(\"{response.status}\")\n    error(failure) => io.write_standard_output_line(failure.kind)\n}", "network_denied",
             "sends an `http_request` and streams the response body atomically to a file",
             ["network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large", "invalid_url", "invalid_request", "response_failed", "not_found", "permission_denied", "not_a_directory", "is_a_directory", "invalid_path", "other"], ["network", "filesystem_write"], true, false, true, false,
-            "sends the HTTP request {request} and writes the response body into {destination_path}",
+            "sends {request} and writes the response body to {destination_path}",
             "sends an `http_request` and streams the response body atomically to a file: request validation, policy allowlist, TLS, redirects, cookies, decompression, headers, audit and the body limit are those of `http.request`. The final body is streamed to a scratch file in the destination directory, fsynced and renamed over `destination_path`; on a timeout, interruption, oversize body, network failure or write error the scratch file is removed and the previous destination is left untouched. The returned `http_response` carries the status, headers, final URL and an empty `body`; the destination write root is checked before the request."),
         new(
             "http.get", StdlibKind.ModuleFunction, null, "http", "get",
