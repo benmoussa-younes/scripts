@@ -3,8 +3,8 @@
 Scripts is a statically typed, interpreted language for Linux system
 automation — files, processes, services, CLI arguments, environment and HTTP —
 shipped as one native executable. It is for people who automate Linux hosts and
-want readable code that is checked before it runs, without a runtime and
-dependency set to install.
+want readable code that is checked before it runs, without a language runtime or
+package ecosystem to install.
 
 ## Why
 
@@ -15,8 +15,8 @@ dependency set to install.
   `option<T>`), records and modules replace fragile shell quoting, with no
   build step and one native executable with no .NET runtime.
 - Processes are explicit requests: arguments are arguments, never a shell
-  string; a literal interpreter or launcher target is refused with
-  `SCRIPTS-PROCESS-0001`, and `process.run_shell` does not exist.
+  string; a literal interpreter or launcher target is refused by `process.run`
+  with `SCRIPTS-PROCESS-0001`, and `process.run_shell` does not exist.
 - Capabilities are inspectable and enforceable: `scripts check --effects`
   prints the transitive manifest, and `scripts run --profile policy.json`
   applies a capability policy with Landlock, seccomp, rlimits, an environment
@@ -28,17 +28,18 @@ dependency set to install.
 ## Get started
 
 Prerequisites: Linux x86-64-v3 (AVX2, Haswell 2013+), glibc 2.34 or newer,
-`libsodium` and OpenSSL; no .NET runtime for the released binary. Building
-from source needs the .NET SDK 10, clang, zlib1g-dev and Git.
+`libsodium`, OpenSSL and `util-linux` 2.36 or newer; no .NET runtime for the
+released binary. Building from source needs the .NET SDK 10, clang, zlib1g-dev
+and Git.
 
 Install a release package:
 
 ```sh
-sudo apt install ./scripts_0.8.0_amd64.deb
+sudo apt install ./scripts_0.8.1_amd64.deb
 scripts --version
 # or from the binary tarball
-tar -xzf scripts_0.8.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.8.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.8.1_linux-x64.tar.gz
+sudo install -m 755 scripts-0.8.1/scripts /usr/local/bin/scripts
 ```
 
 Write and run a first script:
@@ -68,7 +69,9 @@ src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts --version
 Runnable, self-contained examples live in [`samples/`](samples/README.md):
 start with `scripts run samples/01-basics/main.scs`, then follow the folder
 index for language, stdlib, modules, files, processes, CLI, parallel, crypto,
-HTTP and system samples.
+HTTP, system, effects and policy samples.
+
+## Verify releases
 
 Verify a signed tag and the attestation:
 
@@ -89,8 +92,8 @@ gh attestation verify <asset> --repo benmoussa-younes/scripts
 
 ## Contributing
 
-- External contributions are not accepted; unsolicited pull requests may be
-  closed without review.
+- Issues and discussions are disabled; unsolicited pull requests from outside
+  are closed without review.
 - Fork the project to change it; the licence grants use, study, change and
   redistribution.
 - Workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md)
