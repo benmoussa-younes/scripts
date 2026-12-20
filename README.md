@@ -54,6 +54,13 @@ src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts --version
 `scripts describe --format json` is the machine-readable language reference;
 `scripts explain <file>` explains one script.
 
+## Samples
+
+Runnable, self-contained examples live in [`samples/`](samples/README.md):
+start with `scripts run samples/01-basics/main.scs`, then follow the folder
+index for language, stdlib, modules, files, processes, CLI, parallel, crypto,
+HTTP and system samples.
+
 Scripts 0.8.0 is the current release.
 
 Verify a signed tag and the attestation:

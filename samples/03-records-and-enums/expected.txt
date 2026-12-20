@@ -1,0 +1,7 @@
+pattern: healthy replicas=2
+record: api api.internal:8443 healthy replicas=2
+enum: down
+json: {"name":"api","endpoint":{"host":"api.internal","port":8443},"health":"healthy","replicas":2}
+decoded: api 8443 healthy equal=true
+optional: true web.internal
+sample ok: 03-records-and-enums

@@ -1,0 +1,59 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+let key = crypto.secret_from_bytes("0123456789abcdef0123456789abcdef".to_bytes())
+let nonce = "0123456789ab".to_bytes()
+let sha384_hex = crypto.sha384("abc".to_bytes()).to_hex()
+let sha384_short = sha384_hex.substring(0, 16)?
+io.write_standard_output_line("hash: sha384={sha384_short} sha512={crypto.sha512("abc".to_bytes()).to_hex().length()} sha3={crypto.sha3_256("abc".to_bytes()).to_hex()} {crypto.sha3_384("abc".to_bytes()).to_hex().length()} {crypto.sha3_512("abc".to_bytes()).to_hex().length()}")
+io.write_standard_output_line("mac: hmac384={crypto.hmac_sha384(key, "message".to_bytes())?.to_hex().length()} hmac512={crypto.hmac_sha512(key, "message".to_bytes())?.to_hex().length()}")
+io.write_standard_output_line("kdf: hkdf={crypto.hkdf_sha256(key, "salt".to_bytes(), "info".to_bytes(), 32)?.to_hex()}")
+io.write_standard_output_line("kdf: hkdf384={crypto.hkdf_sha384(key, "salt".to_bytes(), "info".to_bytes(), 32)?.to_hex().length()} hkdf512={crypto.hkdf_sha512(key, "salt".to_bytes(), "info".to_bytes(), 32)?.to_hex().length()}")
+let password = crypto.secret_from_bytes("password".to_bytes())
+let derived = crypto.pbkdf2_hmac_sha1(password, "salt".to_bytes(), 1, 20)?
+io.write_standard_output_line("pbkdf2: {derived.to_hex()}")
+let aes = crypto.aes_256_gcm_seal(key, nonce, "secret text".to_bytes(), "header".to_bytes())?
+io.write_standard_output_line("aes: plain={crypto.aes_256_gcm_open(key, nonce, aes, "header".to_bytes())?.to_string()?} sizes={aes.ciphertext.length()},{aes.tag.length()}")
+match crypto.aes_256_gcm_open(key, nonce, aes, "other".to_bytes()) {
+    ok(_) => io.write_standard_output_line("aes tamper: unexpected")
+    error(failure) => io.write_standard_output_line("aes tamper: {failure.kind}")
+}
+let chacha = crypto.chacha20_poly1305_seal(key, nonce, "secret text".to_bytes(), "".to_bytes())?
+io.write_standard_output_line("chacha: {crypto.chacha20_poly1305_open(key, nonce, chacha, "".to_bytes())?.to_string()?}")
+let xnonce = "0123456789abcdefghijklmn".to_bytes()
+let xchacha = crypto.xchacha20_poly1305_seal(key, xnonce, "secret text".to_bytes(), "".to_bytes())?
+io.write_standard_output_line("xchacha: {crypto.xchacha20_poly1305_open(key, xnonce, xchacha, "".to_bytes())?.to_string()?}")
+let stored = crypto.argon2id_hash(password, 1, 8192)?
+io.write_standard_output_line("argon2id: prefix={stored.starts_with(r"$argon2id$v=19$m=8,t=1,p=1$")} valid={crypto.argon2id_verify(password, stored)?} wrong={crypto.argon2id_verify(crypto.secret_from_bytes("wrong".to_bytes()), stored)?}")
+let kem = crypto.kem_generate("ml_kem_768")?
+let kem_public = crypto.kem_public_key(kem)?
+let kem_sealed = crypto.kem_encapsulate(kem_public)?
+let receiver = crypto.kem_decapsulate(kem, kem_sealed.ciphertext)?
+io.write_standard_output_line("kem: public={kem_public.length()} ciphertext={kem_sealed.ciphertext.length()} shared={crypto.secret_to_bytes(receiver)?.constant_time_equal(crypto.secret_to_bytes(kem_sealed.shared_secret)?)}")
+let signing = crypto.signing_key_generate("ml_dsa_65")?
+let signing_public = crypto.signing_public_key(signing)?
+let signature = crypto.sign(signing, "message".to_bytes(), "".to_bytes())?
+io.write_standard_output_line("ml-dsa: public={signing_public.length()} signature={signature.length()} valid={crypto.verify(signing_public, "message".to_bytes(), signature, "".to_bytes())?} altered={crypto.verify(signing_public, "other".to_bytes(), signature, "".to_bytes())?}")
+let composite = crypto.composite_key_generate()?
+let composite_public = crypto.composite_public_key(composite)?
+let composite_signature = crypto.composite_sign(composite, "message".to_bytes(), "ctx".to_bytes())?
+io.write_standard_output_line("composite: public={composite_public.length()} signature={composite_signature.length()} valid={crypto.composite_verify(composite_public, "message".to_bytes(), composite_signature, "ctx".to_bytes())?}")
+let random_bytes = crypto.random_bytes(16)?
+let random_key = crypto.random_key(32)?
+io.write_standard_output_line("random: bytes={random_bytes.length()} key={crypto.secret_to_bytes(random_key)?.length()}")
+crypto.release(random_key)
+crypto.release(key)
+crypto.release(password)
+let password_released = crypto.secret_from_bytes("temp".to_bytes())
+crypto.release(password_released)
+match crypto.secret_to_bytes(password_released) {
+    ok(_) => io.write_standard_output_line("release: unexpected")
+    error(failure) => io.write_standard_output_line("release: {failure.kind}")
+}
+crypto.release(password_released)
+crypto.release(kem)
+crypto.release(kem_sealed.shared_secret)
+crypto.release(receiver)
+crypto.release(signing)
+crypto.release(composite)
+io.write_standard_output_line("sample ok: 12-crypto-and-secrets")

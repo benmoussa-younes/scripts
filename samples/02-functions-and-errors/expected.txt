@@ -1,0 +1,11 @@
+factorial(6) = 720
+closure: 15
+parse: 42
+error: out_of_range (-3)
+is_ok=true value=7
+mapped: not_found:key
+ignored: done
+some: 4 true
+none: true default=0
+collected: 2,3,5
+sample ok: 02-functions-and-errors

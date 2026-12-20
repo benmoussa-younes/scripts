@@ -1,0 +1,37 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+let definition = cli.definition(
+    "copy files",
+    [
+        cli.option("name", "text", true, []),
+        cli.option("count", "integer", false, []),
+        cli.option("verbose", "boolean", false, []),
+        cli.option("colour", "enum", false, ["red", "green"]),
+    ],
+    [cli.positional("source", "path", true, [])])
+let parsed = cli.parse(definition, ["--name", "Ada", "--count", "3", "--verbose", "--colour", "green", "source.txt"])?
+let source = parsed.path("source")?
+io.write_standard_output_line("cli: name={parsed.text("name")?} count={parsed.integer("count")?} colour={parsed.text("colour")?} source={source.to_string()} verbose={parsed.has("verbose")} help={parsed.is_help()}")
+let help = cli.parse(definition, ["--help"])?
+io.write_standard_output_line("help: {help.is_help()} mentions={help.help_text().contains("copy files")}")
+match cli.parse(definition, ["--name", "Ada"]) {
+    ok(_) => io.write_standard_output_line("missing: unexpected")
+    error(failure) => io.write_standard_output_line("missing: {failure.kind} {failure.subject}")
+}
+match cli.parse(definition, ["--name", "Ada", "--colour", "blue", "source.txt"]) {
+    ok(_) => io.write_standard_output_line("invalid: unexpected")
+    error(failure) => io.write_standard_output_line("invalid: {failure.kind} {failure.subject}")
+}
+environment.set_variable("SCRIPTS_SAMPLE_VARIABLE", "sample value")?
+let variable = environment.get_variable("SCRIPTS_SAMPLE_VARIABLE")?
+let all_variables = environment.all_variables()
+io.write_standard_output_line("environment: value={variable} present={all_variables.contains_key("SCRIPTS_SAMPLE_VARIABLE")}")
+let child = process.run(process.request("printenv", ["SCRIPTS_SAMPLE_VARIABLE"]))?
+io.write_standard_output_line("child: {child.standard_output.trim_whitespace()}")
+environment.remove_variable("SCRIPTS_SAMPLE_VARIABLE")?
+match environment.get_variable("SCRIPTS_SAMPLE_VARIABLE") {
+    ok(_) => io.write_standard_output_line("removed: unexpected")
+    error(failure) => io.write_standard_output_line("removed: {failure.kind}")
+}
+io.write_standard_output_line("sample ok: 10-cli-and-environment")

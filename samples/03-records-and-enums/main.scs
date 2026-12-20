@@ -1,0 +1,51 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+record Endpoint {
+    host: string,
+    port: integer
+}
+
+enum Health {
+    healthy,
+    degraded,
+    down
+}
+
+record Service {
+    name: string,
+    endpoint: Endpoint,
+    health: Health,
+    replicas: option<integer>
+}
+
+let endpoint = Endpoint(host = "api.internal", port = 8443)
+let service = Service(name = "api", endpoint = endpoint, health = Health.healthy, replicas = some(2))
+match service {
+    Service { health, replicas } => io.write_standard_output_line("pattern: {health} replicas={replicas.value_or(0)}")
+}
+let Service { name, health, replicas } = service
+io.write_standard_output_line("record: {name} {endpoint.host}:{endpoint.port} {health} replicas={replicas.value_or(0)}")
+let same = service == Service(name = "api", endpoint = endpoint, health = Health.healthy, replicas = some(2))
+assert(same, "structural equality")
+let label = match Health.down {
+    Health.healthy => "ok"
+    Health.degraded => "slow"
+    Health.down => "down"
+}
+io.write_standard_output_line("enum: {label}")
+let encoded = json.encode(service)?
+io.write_standard_output_line("json: {encoded}")
+let decoded = Service.from_json(encoded)?
+io.write_standard_output_line("decoded: {decoded.name} {decoded.endpoint.port} {decoded.health} equal={decoded == service}")
+let raw = json.encode({
+    "name": json.from_string("web"),
+    "endpoint": json.object({
+        "host": json.from_string("web.internal"),
+        "port": json.from_integer(80)
+    }),
+    "health": json.from_string("degraded")
+})?
+let inferred = Service.from_json(raw)?
+io.write_standard_output_line("optional: {inferred.replicas.is_none()} {inferred.endpoint.host}")
+io.write_standard_output_line("sample ok: 03-records-and-enums")

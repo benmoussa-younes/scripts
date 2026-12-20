@@ -1,0 +1,24 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+let line = "  scripts: typed automation  "
+io.write_standard_output_line("string: [{line.trim_whitespace()}] upper={line.trim_whitespace().uppercased()}")
+io.write_standard_output_line("string: split={line.trim_whitespace().split(": ").join("|")} prefix={line.trim_whitespace().strip_prefix("scripts")}")
+io.write_standard_output_line("string: replace={line.trim_whitespace().replace(" ", "_")} first={line.trim_whitespace().replace_first(" ", "_")}")
+io.write_standard_output_line("string: checks={line.contains("typed")} {line.starts_with("  scripts")} {line.ends_with("  ")}")
+io.write_standard_output_line("string: parse={line.trim_whitespace().split(" ")[0].length()} {"42".parse_integer()?} {"ff".parse_integer_radix(16)?} {"2.5".parse_float()?}")
+io.write_standard_output_line("string: regex={line.trim_whitespace().matches("^scripts:")?} {line.trim_whitespace().capture_groups("^\\s*(\\w+):")?.join(",")}")
+io.write_standard_output_line("string: regex2={line.trim_whitespace().replace_regex("\\s+", "-")?.trim_whitespace()} {line.trim_whitespace().split_regex("\\s+")?.join("|")} {line.trim_whitespace().find_all_regex("\\w+")?.join(",")}")
+io.write_standard_output_line("string: pad={"42".pad_start(5, "0")?} {"x".pad_end(4, ".")?} {"ab".repeat(3)?} {"abc".substring(1, 2)?} {"abc".index_of("b")?}")
+io.write_standard_output_line("string: format={r"{1}-{0}".format_template(["b", "a"])?} chars={"aé".characters().length()} bytes={line.trim_whitespace().to_bytes().length()}")
+io.write_standard_output_line("string: hash={line.trim_whitespace().sha256()}")
+let path_value = p"/srv/app/archive.tar.gz"
+io.write_standard_output_line("path: name={path_value.base_name()} stem={path_value.file_stem()} ext={path_value.extension()}")
+io.write_standard_output_line("path: parent={path_value.parent()} absolute={path_value.is_absolute()} normalized={p"a//b/../c".normalized()}")
+io.write_standard_output_line("path: with_extension={path_value.with_extension(".xz")} join={path_value.parent() / "next.txt"}")
+io.write_standard_output_line("path: glob={p"src/lib/main.scs".matches_glob("**/*.scs")?} {p"src/lib/main.scs".matches_glob("*.scs")?}")
+let text = "café"
+io.write_standard_output_line("encoding: base64={encoding.base64_encode(text)} back={encoding.base64_decode(encoding.base64_encode(text))?}")
+io.write_standard_output_line("encoding: hex={encoding.hex_encode(text)} back={encoding.hex_decode(encoding.hex_encode(text))?}")
+io.write_standard_output_line("encoding: url={encoding.url_encode("a b&c")} back={encoding.url_decode(encoding.url_encode("a b&c"))?}")
+io.write_standard_output_line("sample ok: 06-strings-paths-encoding")

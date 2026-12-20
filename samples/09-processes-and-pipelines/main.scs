@@ -1,0 +1,68 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+let work = filesystem.create_temporary_directory("scripts-process-sample-")?
+process.defer(() => work.release().ignore_error())
+let directory = work.path()?
+let input_path = directory / "input.txt"
+filesystem.write_file_overwrite("from a file\n", input_path)?
+let echoed = process.run(process.request("echo", ["hello"]))?
+io.write_standard_output_line("run: {echoed.exit_code} {echoed.standard_output.trim_whitespace()} {echoed.program}")
+let failing = process.run(process.request("false", []))?
+io.write_standard_output_line("exit code: {failing.exit_code} require_success={failing.require_success().is_ok()}")
+let stdin_outcome = process.run(process.request("cat", []).with_standard_input("from stdin\n"))?
+let file_outcome = process.run(process.request("cat", []).with_standard_input_from_file(input_path))?
+io.write_standard_output_line("stdin: {stdin_outcome.standard_output.trim_whitespace()} file: {file_outcome.standard_output.trim_whitespace()}")
+let pwd_outcome = process.run(process.request("pwd", []).with_working_directory(directory))?
+io.write_standard_output_line("working directory: {pwd_outcome.standard_output.trim_whitespace() == directory.to_string()}")
+let env_outcome = process.run(process.request("printenv", ["SCRIPTS_SAMPLE_ENV"]).with_environment({"SCRIPTS_SAMPLE_ENV": "overlay"}))?
+io.write_standard_output_line("environment: {env_outcome.standard_output.trim_whitespace()}")
+let inherited = process.run_inherit(process.request("true", []))?
+io.write_standard_output_line("inherit: {inherited}")
+let found = process.find_program_path("echo")?
+io.write_standard_output_line("program: {(found).is_absolute()} {(found).base_name()} pid_positive={process.identifier() > 0} script={process.script_path().base_name()} args={process.arguments().length()}")
+let handle = process.spawn("printf", ["spawned"])?
+let spawned = process.wait_for_process(handle, 5000)?
+io.write_standard_output_line("spawn: {spawned.standard_output} {spawned.exit_code}")
+let slow = process.spawn("sleep", ["5"])?
+process.terminate(slow)?
+match process.wait_for_process(slow, 1000) {
+    ok(outcome) => io.write_standard_output_line("terminate: unexpected {outcome.exit_code}")
+    error(failure) => io.write_standard_output_line("terminate: {failure.kind}")
+}
+match process.run(process.request("sleep", ["5"]).with_timeout(50)) {
+    ok(outcome) => io.write_standard_output_line("timeout: unexpected {outcome.exit_code}")
+    error(failure) => io.write_standard_output_line("timeout: {failure.kind}")
+}
+let previous_umask = process.set_umask(0o077)?
+let private_directory = directory / "private"
+filesystem.make_directory(private_directory)?
+io.write_standard_output_line("umask: {filesystem.get_path_status(private_directory)?.permissions == 0o700}")
+let _restored = process.set_umask(previous_umask)?
+let pipeline = process.pipeline([
+    process.request("printf", ["alpha\nbeta\n"]),
+    process.request("grep", ["beta"]),
+    process.request("tr", ["a-z", "A-Z"])
+])?
+io.write_standard_output_line("pipeline: {pipeline.standard_output.trim_whitespace()} stages={pipeline.stage_results.length()} ok={pipeline.require_success().is_ok()}")
+let broken = process.pipeline([
+    process.request("printf", ["x\n"]),
+    process.request("false", []),
+    process.request("cat", [])
+])?
+match broken.require_success() {
+    ok(_) => io.write_standard_output_line("pipeline failure: unexpected")
+    error(failure) => io.write_standard_output_line("pipeline failure: {failure.kind} {failure.subject}")
+}
+let destination = directory / "pipeline.txt"
+let stages = process.pipeline_to_file_overwrite([
+    process.request("printf", ["one\ntwo\n"]),
+    process.request("grep", ["two"])
+], destination)?
+io.write_standard_output_line("pipeline file: {filesystem.read_file(destination)?.trim_whitespace()} stages={stages.length()}")
+match process.run(process.request("scripts-sample-absent-program", [])) {
+    ok(outcome) => io.write_standard_output_line("absent: unexpected {outcome.exit_code}")
+    error(failure) => io.write_standard_output_line("absent: {failure.kind}")
+}
+work.release()?
+io.write_standard_output_line("sample ok: 09-processes-and-pipelines")

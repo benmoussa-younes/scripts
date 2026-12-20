@@ -1,0 +1,18 @@
+list: length=5 sorted=1,3,3,5,8 reversed=1,3,8,3,5
+list: distinct=5,3,8,1 sum=20 min=1 max=8
+list: evens=8 squares=25,9,64,9,1
+list: fold=20 count=2 any=true all=true
+list: find=5 slice=3,8,3
+mutable: a,x,c removed=b
+layout: flatten=1,2,3 chunks=2,2,1
+sorted_by: alice,Bob,Charlie
+group_by: keys=1,2,3 two=bb,cc
+floats: 4.0
+collect: 1,2
+map: keys=alice,bob values=30,25 length=2
+map: alice=30 has=true missing_ok=false
+map: merged=alice,bob,carol bob=26
+map: filtered=alice scaled=60
+map: mutable=y removed=true
+value semantics: 5 2 3
+sample ok: 04-collections

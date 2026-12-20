@@ -1,0 +1,42 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+function visit_path(target: path) -> unit {
+    io.write_standard_output_line("walk: {target.base_name()}")
+}
+
+let work = filesystem.create_temporary_directory("scripts-parallel-sample-")?
+process.defer(() => work.release().ignore_error())
+let root = work.path()?
+let tree = root / "tree"
+filesystem.make_directory_tree(tree / "sub")?
+filesystem.write_file_overwrite("", tree / "b.txt")?
+filesystem.write_file_overwrite("", tree / "a.txt")?
+filesystem.write_file_overwrite("", tree / "sub" / "c.txt")?
+let items = [1, 2, 3, 4, 5]
+let parallel_squares = parallel.transform(items, 4, n => n * n)?
+let sequential_squares = parallel.transform(items, 1, n => n * n)?
+io.write_standard_output_line("transform: {parallel_squares.transform(n => "{n}").join(",")} same={parallel_squares == sequential_squares}")
+let requests = [
+    process.request("echo", ["first"]),
+    process.request("false", []),
+    process.request("printf", ["third"])
+]
+let results = parallel.run_all(requests, 4)?
+io.write_standard_output_line("run_all: {results.transform(result => "{result.exit_code}:{result.standard_output.trim_whitespace()}").join("|")}")
+let sequential_results = parallel.run_all(requests, 1)?
+io.write_standard_output_line("run_all same={results.transform(result => "{result.exit_code}").join(",") == sequential_results.transform(result => "{result.exit_code}").join(",")}")
+match parallel.transform(items, 0, n => n) {
+    ok(_) => io.write_standard_output_line("bound: unexpected")
+    error(failure) => io.write_standard_output_line("bound: {failure.kind}")
+}
+let walked = parallel.walk_directory(tree, 4, visit_path)?
+io.write_standard_output_line("walk order: {walked.transform(path_value => path_value.base_name()).join(",")}")
+let expected_order = filesystem.walk_directory(tree)?.entries.transform(entry => entry.path)
+io.write_standard_output_line("walk same={walked == expected_order}")
+match parallel.walk_directory(tree, 257, visit_path) {
+    ok(_) => io.write_standard_output_line("walk bound: unexpected")
+    error(failure) => io.write_standard_output_line("walk bound: {failure.kind}")
+}
+work.release()?
+io.write_standard_output_line("sample ok: 11-parallel")

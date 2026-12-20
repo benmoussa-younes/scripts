@@ -1,0 +1,16 @@
+run: 0 hello echo
+exit code: 1 require_success=false
+stdin: from stdin file: from a file
+working directory: true
+environment: overlay
+inherit: 0
+program: true echo pid_positive=true script=main.scs args=0
+spawn: spawned 0
+terminate: invalid_argument
+timeout: timed_out
+umask: true
+pipeline: BETA stages=3 ok=true
+pipeline failure: other false
+pipeline file: two stages=2
+absent: not_found
+sample ok: 09-processes-and-pipelines

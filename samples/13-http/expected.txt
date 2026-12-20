@@ -1,0 +1,6 @@
+request: POST https://example.com/api headers=1 name=authorization body=7 timeout=250 decompression=false
+headers: 2 accept
+request without profile: get=network_denied post=network_denied put=network_denied patch=network_denied delete=network_denied head=network_denied options=network_denied
+request refused: network_denied
+file refused: network_denied created=false
+sample ok: 13-http

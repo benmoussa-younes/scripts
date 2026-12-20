@@ -1,0 +1,27 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+public let APP_NAME = "units"
+public let VERSION = 2
+
+public record Distance {
+    kilometres: integer,
+    metres: integer
+}
+
+public enum Status {
+    ready,
+    busy
+}
+
+function hidden_convert(kilometres: integer) -> integer {
+    return kilometres * 1000
+}
+
+public function total_metres(distance: Distance) -> integer {
+    return hidden_convert(distance.kilometres) + distance.metres
+}
+
+public function describe(distance: Distance) -> string {
+    return "{distance.kilometres} km {distance.metres} m"
+}

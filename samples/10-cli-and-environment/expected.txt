@@ -1,0 +1,8 @@
+cli: name=Ada count=3 colour=green source=source.txt verbose=true help=false
+help: true mentions=true
+missing: not_found source
+invalid: invalid_argument --colour
+environment: value=sample value present=true
+child: sample value
+removed: not_found
+sample ok: 10-cli-and-environment

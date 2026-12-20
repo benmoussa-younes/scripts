@@ -1,0 +1,7 @@
+system: kernel=Linux host_nonempty=true arch_nonempty=true
+system: user=true uid=true gid=true root=true root_group=true cpus=true
+time: parse=1797770096 utc=2026-12-20T12:34:56Z next=true
+time: local_has_t=true seconds_positive=true monotonic=true sleep=true
+random: hex_len=32 base64_len=24 hex_valid=true base64_valid=true range=true
+conversions: 3.0 3 111
+sample ok: 14-system-time-and-random
