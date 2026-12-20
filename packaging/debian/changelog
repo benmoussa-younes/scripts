@@ -1,3 +1,15 @@
+scripts (0.8.1) unstable; urgency=medium
+
+  * Samples: add runnable per-feature examples with expected outputs and a
+    gate helper verifier, including capability-manifest and policy samples.
+  * Documentation: clarify the README purpose and sections, move release
+    verification out of Samples, align Contributing with CONTRIBUTING.md and
+    drop the current-release status sentence from the release checks.
+  * Packaging: refresh the Debian description and man page for the current
+    surface.
+
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sun, 20 Dec 2026 10:00:00 +0000
+
 scripts (0.8.0) unstable; urgency=medium
 
   * Safety and streaming: add bounded filesystem chunk, line and directory

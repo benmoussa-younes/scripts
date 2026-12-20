@@ -1,0 +1,89 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function outcome_text(label: string, outcome: result<http_response, error>) -> string {
+    return match outcome {
+        ok(response) => "{label}=ok:{response.status}"
+        error(failure) => "{label}={failure.kind}"
+    }
+}
+
+let work = filesystem.create_temporary_directory("scripts-http-sample-")?
+
+process.defer(() => work.release().ignore_error())
+
+let destination = work.path()? / "body.txt"
+let token = crypto.secret_from_bytes("sample-token".to_bytes())
+
+let authorization = http.header("authorization", token)
+
+let base_request = http.new_request("POST", "https://example.com/api")
+
+let header_request = base_request.with_header(authorization)
+
+let body_request = header_request.with_body("payload".to_bytes())
+
+let timed_request = body_request.with_timeout(250)
+
+let request = timed_request.without_decompression()
+
+io.write_standard_output_line("request: {request.method} {request.url}")
+
+io.write_standard_output_line("request: headers={request.headers.length()}")
+
+let header_name = request.headers[0].name
+let body_size = request.body.length()
+
+io.write_standard_output_line("request: header={header_name} body={body_size}")
+
+io.write_standard_output_line("request: timeout={request.timeout_milliseconds}")
+
+io.write_standard_output_line("request: decompression={request.decompression}")
+
+let with_headers = request.with_headers([http.header("accept", token)])
+
+let header_count = with_headers.headers.length()
+
+let second_header = with_headers.headers[1].name
+io.write_standard_output_line("headers: count={header_count} second={second_header}")
+
+let verbs = [
+    outcome_text("get", http.get("https://example.com")),
+    outcome_text("post", http.post("https://example.com", "x".to_bytes())),
+    outcome_text("put", http.put("https://example.com", "x".to_bytes())),
+    outcome_text("patch", http.patch("https://example.com", "x".to_bytes())),
+    outcome_text("delete", http.delete("https://example.com")),
+    outcome_text("head", http.head("https://example.com")),
+    outcome_text("options", http.options("https://example.com"))
+]
+
+io.write_standard_output_line("request without profile:")
+
+for verb in verbs {
+    io.write_standard_output_line("  {verb}")
+}
+
+match http.request(request) {
+    ok(response) => io.write_standard_output_line("request: unexpected {response.status}")
+
+    error(failure) => io.write_standard_output_line("request refused: {failure.kind}")
+}
+
+let file_request = http.new_request("GET", "https://example.com")
+
+match http.request_to_file(file_request, destination) {
+    ok(response) => io.write_standard_output_line("file: unexpected {response.status}")
+
+    error(failure) => {
+        let created = filesystem.path_exists(destination)
+
+        io.write_standard_output_line("file refused: {failure.kind} created={created}")
+    }
+}
+
+crypto.release(token)
+
+work.release()?
+
+io.write_standard_output_line("sample ok: 13-http")

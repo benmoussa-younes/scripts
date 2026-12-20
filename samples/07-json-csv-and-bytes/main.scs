@@ -1,0 +1,148 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function visit_document(document: json_value) -> result<unit, error> {
+    let fields = document.as_map()?
+
+    let n_value = fields.get_value("n")?
+
+    let value = n_value.as_integer()?
+
+    io.write_standard_output_line("ndjson: {value}")
+
+    return ok()
+}
+
+let document = json.object({
+    "name": json.from_string("ada"),
+    "count": json.from_integer(3),
+    "ratio": json.from_float(1.5),
+    "active": json.from_boolean(true),
+    "tags": json.array([json.from_string("a"), json.from_string("b")]),
+    "nothing": json.null_value()
+})
+
+let text = json.encode(document)?
+
+io.write_standard_output_line("json: {text}")
+
+let pretty = json.encode_pretty({"a": [1, 2]})?
+
+io.write_standard_output_line("pretty: {pretty.replace("\n", "|")}")
+
+let decoded = json.decode(text)?
+
+let fields = decoded.as_map()?
+
+io.write_standard_output_line("decoded: kind={decoded.kind()} keys={fields.keys().join(",")}")
+
+let name_value = fields.get_value("name")?.as_string()?
+
+let count_value = fields.get_value("count")?.as_integer()?
+
+let active_value = fields.get_value("active")?.as_boolean()?
+
+let nothing_kind = fields.get_value("nothing")?.kind()
+
+io.write_standard_output_line("decoded: {name_value} {count_value} {active_value} {nothing_kind}")
+
+let tags = fields.get_value("tags")?.as_list()?
+
+io.write_standard_output_line("tags: {tags.length()} {tags[0].as_string()?},{tags[1].as_string()?}")
+
+match json.decode("[1,") {
+    ok(_) => io.write_standard_output_line("unexpected")
+
+    error(failure) => io.write_standard_output_line("decode error: {failure.kind}")
+}
+
+let encoded_bytes = json.encode_bytes([1, 2])?
+
+let decoded_bytes = json.decode_bytes(encoded_bytes)?
+
+io.write_standard_output_line("bytes json: {encoded_bytes.to_string()?} {decoded_bytes.kind()}")
+
+let work = filesystem.create_temporary_directory("scripts-json-sample-")?
+
+process.defer(() => work.release().ignore_error())
+
+let directory = work.path()?
+
+let compact_path = directory / "data.json"
+let pretty_path = directory / "pretty.json"
+let lines_path = directory / "lines.ndjson"
+
+json.encode_file({"port": 8080, "retries": 3}, compact_path)?
+
+json.encode_pretty_file({"ok": true}, pretty_path)?
+
+let first_line = json.encode({"n": json.from_integer(1)})?
+
+let second_line = json.encode({"n": json.from_integer(2)})?
+
+let ndjson = first_line + "\n\n" + second_line + "\n"
+filesystem.write_file_overwrite(ndjson, lines_path)?
+
+let compact_text = filesystem.read_file(compact_path)?.trim_whitespace()
+
+let pretty_lines = filesystem.read_file(pretty_path)?.lines().length()
+
+let decoded_file = json.decode_file(compact_path)?
+
+let decoded_fields = decoded_file.as_map()?
+
+let port_value = decoded_fields.get_value("port")?
+
+let port = port_value.as_integer()?
+
+io.write_standard_output_line("json files: compact={compact_text} pretty_lines={pretty_lines}")
+
+io.write_standard_output_line("json files: port={port}")
+
+json.for_each_document_file(lines_path, visit_document)?
+
+let rows = [["name", "note"], ["ada", "a,b"], ["grace", "line\nbreak"]]
+
+let csv_text = csv.encode(rows)
+
+let parsed_rows = csv.parse(csv_text)?
+
+let single_row = csv.parse_row(csv.encode_row(["x", "y"]))?
+
+let csv_equal = parsed_rows == rows
+let csv_row_count = parsed_rows.length()
+
+let single_row_text = single_row.join("+")
+
+io.write_standard_output_line("csv: equal={csv_equal} rows={csv_row_count} row={single_row_text}")
+
+let data = "abc".to_bytes()
+
+let slice = data.slice(1, 2)?
+
+let data_length = data.length()
+
+let data_hex = data.to_hex()
+
+let data_sha = data.sha256()
+
+io.write_standard_output_line("bytes: length={data_length} hex={data_hex}")
+
+io.write_standard_output_line("bytes: sha={data_sha}")
+
+let byte_index = data.get_at_index(1)?
+
+let slice_text = slice.to_string()?
+
+let same_bytes = data.constant_time_equal("abc".to_bytes())
+
+let hmac_length = data.hmac_sha256("key".to_bytes()).length()
+
+io.write_standard_output_line("bytes: index={byte_index} slice={slice_text} equal={same_bytes}")
+
+io.write_standard_output_line("bytes: hmac_len={hmac_length}")
+
+work.release()?
+
+io.write_standard_output_line("sample ok: 07-json-csv-and-bytes")

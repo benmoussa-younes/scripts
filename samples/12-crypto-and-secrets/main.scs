@@ -1,0 +1,193 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let key_bytes = "0123456789abcdef0123456789abcdef".to_bytes()
+
+let key = crypto.secret_from_bytes(key_bytes)
+
+let nonce = "0123456789ab".to_bytes()
+
+let message = "message".to_bytes()
+
+let abc = "abc".to_bytes()
+
+let sha384_hex = crypto.sha384(abc).to_hex()
+
+let sha384_short = sha384_hex.substring(0, 16)?
+
+let sha512_length = crypto.sha512(abc).to_hex().length()
+
+let sha3_256_hex = crypto.sha3_256(abc).to_hex()
+
+let sha3_384_length = crypto.sha3_384(abc).to_hex().length()
+
+let sha3_512_length = crypto.sha3_512(abc).to_hex().length()
+
+io.write_standard_output_line("hash: sha384={sha384_short} sha512_len={sha512_length}")
+
+io.write_standard_output_line("hash: sha3_256={sha3_256_hex}")
+
+io.write_standard_output_line("hash: sha3_384_len={sha3_384_length} sha3_512_len={sha3_512_length}")
+
+let hmac384_length = crypto.hmac_sha384(key, message)?.to_hex().length()
+
+let hmac512_length = crypto.hmac_sha512(key, message)?.to_hex().length()
+
+io.write_standard_output_line("mac: hmac384_len={hmac384_length} hmac512_len={hmac512_length}")
+
+let hkdf256 = crypto.hkdf_sha256(key, "salt".to_bytes(), "info".to_bytes(), 32)?
+
+let hkdf384 = crypto.hkdf_sha384(key, "salt".to_bytes(), "info".to_bytes(), 32)?
+
+let hkdf512 = crypto.hkdf_sha512(key, "salt".to_bytes(), "info".to_bytes(), 32)?
+
+io.write_standard_output_line("kdf: hkdf256={hkdf256.to_hex()}")
+
+let hkdf384_length = hkdf384.to_hex().length()
+
+let hkdf512_length = hkdf512.to_hex().length()
+
+io.write_standard_output_line("kdf: hkdf384_len={hkdf384_length} hkdf512_len={hkdf512_length}")
+
+let password = crypto.secret_from_bytes("password".to_bytes())
+
+let derived = crypto.pbkdf2_hmac_sha1(password, "salt".to_bytes(), 1, 20)?
+
+io.write_standard_output_line("pbkdf2: {derived.to_hex()}")
+
+let aes = crypto.aes_256_gcm_seal(key, nonce, "secret text".to_bytes(), "header".to_bytes())?
+
+let aes_plain = crypto.aes_256_gcm_open(key, nonce, aes, "header".to_bytes())?
+
+let aes_sizes = "{aes.ciphertext.length()},{aes.tag.length()}"
+io.write_standard_output_line("aes: plain={aes_plain.to_string()?} sizes={aes_sizes}")
+
+match crypto.aes_256_gcm_open(key, nonce, aes, "other".to_bytes()) {
+    ok(_) => io.write_standard_output_line("aes tamper: unexpected")
+
+    error(failure) => io.write_standard_output_line("aes tamper: {failure.kind}")
+}
+
+let chacha = crypto.chacha20_poly1305_seal(key, nonce, "secret text".to_bytes(), "".to_bytes())?
+
+let chacha_plain = crypto.chacha20_poly1305_open(key, nonce, chacha, "".to_bytes())?
+
+io.write_standard_output_line("chacha: {chacha_plain.to_string()?}")
+
+let xnonce = "0123456789abcdefghijklmn".to_bytes()
+
+let xchacha = crypto.xchacha20_poly1305_seal(key, xnonce, "secret text".to_bytes(), "".to_bytes())?
+
+let xchacha_plain = crypto.xchacha20_poly1305_open(key, xnonce, xchacha, "".to_bytes())?
+
+io.write_standard_output_line("xchacha: {xchacha_plain.to_string()?}")
+
+let stored = crypto.argon2id_hash(password, 1, 8192)?
+
+let argon_prefix = stored.starts_with(r"$argon2id$v=19$m=8,t=1,p=1$")
+
+let argon_valid = crypto.argon2id_verify(password, stored)?
+
+let wrong_password = crypto.secret_from_bytes("wrong".to_bytes())
+
+let argon_wrong = crypto.argon2id_verify(wrong_password, stored)?
+
+io.write_standard_output_line("argon2id: prefix={argon_prefix} valid={argon_valid}")
+
+io.write_standard_output_line("argon2id: wrong={argon_wrong}")
+
+let kem = crypto.kem_generate("ml_kem_768")?
+
+let kem_public = crypto.kem_public_key(kem)?
+
+let kem_sealed = crypto.kem_encapsulate(kem_public)?
+
+let receiver = crypto.kem_decapsulate(kem, kem_sealed.ciphertext)?
+
+let receiver_bytes = crypto.secret_to_bytes(receiver)?
+
+let shared_bytes = crypto.secret_to_bytes(kem_sealed.shared_secret)?
+
+let shared_same = receiver_bytes.constant_time_equal(shared_bytes)
+
+let kem_public_length = kem_public.length()
+
+let kem_ciphertext_length = kem_sealed.ciphertext.length()
+
+io.write_standard_output_line("kem: public={kem_public_length} ciphertext={kem_ciphertext_length}")
+
+io.write_standard_output_line("kem: shared={shared_same}")
+
+let signing = crypto.signing_key_generate("ml_dsa_65")?
+
+let signing_public = crypto.signing_public_key(signing)?
+
+let signature = crypto.sign(signing, message, "".to_bytes())?
+
+let signature_valid = crypto.verify(signing_public, message, signature, "".to_bytes())?
+
+let signature_altered = crypto.verify(signing_public, "other".to_bytes(), signature, "".to_bytes())?
+
+let signing_public_length = signing_public.length()
+
+let signature_length = signature.length()
+
+io.write_standard_output_line("ml-dsa: public={signing_public_length} signature={signature_length}")
+
+io.write_standard_output_line("ml-dsa: valid={signature_valid} altered={signature_altered}")
+
+let composite = crypto.composite_key_generate()?
+
+let context = "ctx".to_bytes()
+
+let comp_public = crypto.composite_public_key(composite)?
+
+let comp_sig = crypto.composite_sign(composite, message, context)?
+
+let composite_valid = crypto.composite_verify(comp_public, message, comp_sig, context)?
+
+io.write_standard_output_line("composite: public={comp_public.length()}")
+
+io.write_standard_output_line("composite: signature={comp_sig.length()}")
+
+io.write_standard_output_line("composite: valid={composite_valid}")
+
+let random_bytes = crypto.random_bytes(16)?
+
+let random_key = crypto.random_key(32)?
+
+let random_key_length = crypto.secret_to_bytes(random_key)?.length()
+
+io.write_standard_output_line("random: bytes={random_bytes.length()} key={random_key_length}")
+
+crypto.release(random_key)
+
+crypto.release(wrong_password)
+
+crypto.release(key)
+
+crypto.release(password)
+
+let released_secret = crypto.secret_from_bytes("temp".to_bytes())
+
+crypto.release(released_secret)
+
+match crypto.secret_to_bytes(released_secret) {
+    ok(_) => io.write_standard_output_line("release: unexpected")
+
+    error(failure) => io.write_standard_output_line("release: {failure.kind}")
+}
+crypto.release(released_secret)
+
+crypto.release(kem)
+
+crypto.release(kem_sealed.shared_secret)
+
+crypto.release(receiver)
+
+crypto.release(signing)
+
+crypto.release(composite)
+
+io.write_standard_output_line("sample ok: 12-crypto-and-secrets")

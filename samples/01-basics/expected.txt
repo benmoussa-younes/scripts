@@ -1,0 +1,8 @@
+hello from Scripts, Linux
+types: integer, float, boolean, string, path
+odd under 8: 1,3,5,7
+match: medium
+integer: ff 256 6 10
+float: 3.00 3 2 3
+ratio: 0.333
+sample ok: 01-basics

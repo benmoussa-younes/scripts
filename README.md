@@ -1,35 +1,45 @@
 # Scripts
 
-A statically typed scripting language for Linux system automation, shipped as
-one native executable.
+Scripts is a statically typed, interpreted language for Linux system
+automation — files, processes, services, CLI arguments, environment and HTTP —
+shipped as one native executable. It is for people who automate Linux hosts and
+want readable code that is checked before it runs, without a language runtime or
+package ecosystem to install.
 
 ## Why
 
 - Orchestrates the programs, files and services a Linux system is made of,
   where a shell script becomes hard to read and Python brings a runtime and a
   dependency set.
-- Static checks, typed errors and one binary with no .NET runtime.
-- Not a general-purpose language: use Bash for a few lines of shell, Python
-  for its ecosystem, Go or Rust for services and compute.
-- A program is launched only through an explicit request, never a shell string. An interpreter target refused by `process.run` exits with `SCRIPTS-PROCESS-0001`.
-- `scripts run --profile policy.json` applies a capability policy with
-  Landlock, seccomp, rlimits and a per-child namespace, and fails closed when
-  the kernel cannot enforce it.
+- Stays readable as it grows: static checks, typed errors (`result<T, E>`,
+  `option<T>`), records and modules replace fragile shell quoting, with no
+  build step and one native executable with no .NET runtime.
+- Processes are explicit requests: arguments are arguments, never a shell
+  string; a literal interpreter or launcher target is refused by `process.run`
+  with `SCRIPTS-PROCESS-0001`, and `process.run_shell` does not exist.
+- Capabilities are inspectable and enforceable: `scripts check --effects`
+  prints the transitive manifest, and `scripts run --profile policy.json`
+  applies a capability policy with Landlock, seccomp, rlimits, an environment
+  allowlist and a per-child namespace, failing closed when the kernel cannot
+  enforce it.
+- Deliberately scoped: not a general-purpose language. Use Bash for a few lines
+  of shell, Python for its ecosystem, Go or Rust for services and compute.
 
 ## Get started
 
 Prerequisites: Linux x86-64-v3 (AVX2, Haswell 2013+), glibc 2.34 or newer,
-`libsodium` and OpenSSL; no .NET runtime for the released binary. Building
-from source needs the .NET SDK 10, clang, zlib1g-dev and Git.
+`libsodium`, OpenSSL and `util-linux` 2.36 or newer; no .NET runtime for the
+released binary. Building from source needs the .NET SDK 10, clang, zlib1g-dev
+and Git.
 
 Install a release package:
 
 ```sh
-sudo apt install ./scripts_0.8.0_amd64.deb
+sudo apt install ./scripts_0.8.1_amd64.deb
 scripts --version
 # or from the binary tarball
-tar -xzf scripts_0.8.0_linux-x64.tar.gz
-sudo install -m 755 scripts-0.8.0/scripts /usr/local/bin/scripts
+tar -xzf scripts_0.8.1_linux-x64.tar.gz
+sudo install -m 755 scripts-0.8.1/scripts /usr/local/bin/scripts
 ```
 
 Write and run a first script:
@@ -54,7 +64,14 @@ src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts --version
 `scripts describe --format json` is the machine-readable language reference;
 `scripts explain <file>` explains one script.
 
-Scripts 0.8.0 is the current release.
+## Samples
+
+Runnable, self-contained examples live in [`samples/`](samples/README.md):
+start with `scripts run samples/01-basics/main.scs`, then follow the folder
+index for language, stdlib, modules, files, processes, CLI, parallel, crypto,
+HTTP, system, effects and policy samples.
+
+## Verify releases
 
 Verify a signed tag and the attestation:
 
@@ -75,8 +92,8 @@ gh attestation verify <asset> --repo benmoussa-younes/scripts
 
 ## Contributing
 
-- External contributions are not accepted; unsolicited pull requests may be
-  closed without review.
+- Issues and discussions are disabled; unsolicited pull requests from outside
+  are closed without review.
 - Fork the project to change it; the licence grants use, study, change and
   redistribution.
 - Workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md)

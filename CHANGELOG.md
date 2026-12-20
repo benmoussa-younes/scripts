@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] - 2026-12-20
+
+### Added
+
+- Runnable `samples/` directory with one folder per feature type, covering
+  language basics, modules, stdlib, process, CLI, parallel, crypto, HTTP,
+  system, effects (`check --effects`) and capability policies
+  (`run --profile`), with expected outputs and a gate verifier.
+- `samples/15-effects` and `samples/16-policy` pin the exact
+  `check --effects` manifests and show a Landlock/seccomp policy with allowed
+  workspace reads and denied outside access.
+
+### Changed
+
+- Expand the README description: language purpose, process and capability
+  model, and section structure; move release verification out of Samples and
+  align Contributing with `CONTRIBUTING.md`.
+- Packaging and release checks no longer require a per-release status sentence
+  in the README; the release helper updates only the versioned install
+  commands.
+- Refresh the Debian description and man page for the current surface.
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
@@ -641,7 +663,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
-[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/benmoussa-younes/scripts/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/benmoussa-younes/scripts/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/benmoussa-younes/scripts/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/benmoussa-younes/scripts/compare/v0.7.1...v0.7.2

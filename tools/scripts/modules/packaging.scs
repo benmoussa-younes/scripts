@@ -185,9 +185,6 @@ public function findings(root: path) -> list<string> {
     if not readme.contains("sudo install -m 755 scripts-{version_text}/scripts /usr/local/bin/scripts") {
         failures.append("README.md: no install line for scripts-{version_text}/scripts")
     }
-    if not readme.contains("Scripts {version_text} is the current release") {
-        failures.append("README.md: no 'Scripts {version_text} is the current release'")
-    }
 
     let workflow_commands = commands_outside_comments(release_workflow)
     let checker_commands = commands_outside_comments(release_checker)

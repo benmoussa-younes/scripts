@@ -1,0 +1,93 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+record Endpoint {
+    host: string,
+    port: integer
+}
+
+enum Health {
+    healthy,
+    degraded,
+    down
+}
+
+record Service {
+    name: string,
+    endpoint: Endpoint,
+    health: Health,
+    replicas: option<integer>
+}
+
+let endpoint = Endpoint(
+    host = "api.internal",
+    port = 8443
+)
+
+let service = Service(
+    name = "api",
+    endpoint = endpoint,
+    health = Health.healthy,
+    replicas = some(2)
+)
+
+match service {
+    Service { health, replicas } => {
+        let count = replicas.value_or(0)
+
+        io.write_standard_output_line("pattern: {health} replicas={count}")
+    }
+}
+
+let Service { name, health, replicas } = service
+let replica_count = replicas.value_or(0)
+
+io.write_standard_output_line("record: {name} {endpoint.host}:{endpoint.port}")
+
+io.write_standard_output_line("record: health={health} replicas={replica_count}")
+
+let same_service = Service(
+    name = "api",
+    endpoint = endpoint,
+    health = Health.healthy,
+    replicas = some(2)
+)
+
+assert(service == same_service, "structural equality")
+
+let label = match Health.down {
+    Health.healthy => "ok"
+    Health.degraded => "slow"
+    Health.down => "down"
+}
+io.write_standard_output_line("enum: {label}")
+
+let encoded = json.encode(service)?
+
+io.write_standard_output_line("json: {encoded}")
+
+let decoded = Service.from_json(encoded)?
+
+io.write_standard_output_line("decoded: {decoded.name} {decoded.endpoint.port} {decoded.health}")
+
+io.write_standard_output_line("decoded equal={decoded == service}")
+
+let raw_service = json.object({
+    "name": json.from_string("web"),
+    "endpoint": json.object({
+        "host": json.from_string("web.internal"),
+        "port": json.from_integer(80)
+    }),
+    "health": json.from_string("degraded")
+})
+
+let raw = json.encode(raw_service)?
+
+let inferred = Service.from_json(raw)?
+
+let optional_none = inferred.replicas.is_none()
+
+io.write_standard_output_line("optional: none={optional_none} host={inferred.endpoint.host}")
+
+io.write_standard_output_line("sample ok: 03-records-and-enums")

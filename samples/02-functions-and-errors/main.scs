@@ -1,0 +1,105 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function factorial(n: integer) -> integer {
+    if n <= 1 {
+        return 1
+    }
+    return n * factorial(n - 1)
+}
+
+function make_adder(base: integer) -> function(integer) -> integer {
+    return value => base + value
+}
+
+function parse_positive(text: string) -> result<integer, error> {
+    let number = text.parse_integer()?
+
+    if number <= 0 {
+        return error("out_of_range", "expected a positive integer", text)
+    }
+    return ok(number)
+}
+
+function first_even(values: list<integer>) -> option<integer> {
+    for value in values {
+        if value % 2 == 0 {
+            return some(value)
+        }
+    }
+    return none
+}
+
+function error_label(failure: error) -> string {
+    return "{failure.kind}:{failure.subject}"
+}
+
+function parse_number(text: string) -> result<integer, error> {
+    return text.parse_integer()
+}
+
+io.write_standard_output_line("factorial(6) = {factorial(6)}")
+
+let add10 = make_adder(10)
+
+io.write_standard_output_line("closure: {add10(5)}")
+
+let positive = parse_positive("42")?
+
+io.write_standard_output_line("parse: {positive}")
+
+match parse_positive("-3") {
+    ok(value) => io.write_standard_output_line("unexpected {value}")
+
+    error(failure) => io.write_standard_output_line("error: {failure.kind} ({failure.subject})")
+}
+
+let parsed = parse_positive("7")
+
+io.write_standard_output_line("is_ok={parsed.is_ok()} value={parsed.value_or(0)}")
+
+let failed: result<integer, error> = error("not_found", "missing", "key")
+
+let mapped: result<integer, string> = failed.transform_error(error_label)
+
+match mapped {
+    ok(_) => io.write_standard_output_line("unexpected")
+
+    error(failure) => io.write_standard_output_line("mapped: {failure}")
+}
+
+let cleanup: result<unit, error> = error("not_found", "ignored", "key")
+
+cleanup.ignore_error()
+
+io.write_standard_output_line("ignored: done")
+
+let second = [10, 20].get_at_index(1).value_or_fail()
+
+assert(second == 20, "value_or_fail")
+
+let found = first_even([1, 3, 4, 6])
+
+match found {
+    some(value) => io.write_standard_output_line("some: {value} {found.is_some()}")
+
+    none => io.write_standard_output_line("unexpected")
+}
+
+let absent = first_even([1, 3])
+
+io.write_standard_output_line("none: {absent.is_none()} default={absent.value_or(0)}")
+
+let parsed_list = ["2", "3", "5"].transform(parse_number)
+
+let collected = parsed_list.collect()?
+
+let mutable collected_text: list<string> = []
+
+for value in collected {
+    collected_text.append("{value}")
+}
+io.write_standard_output_line("collected: {collected_text.join(",")}")
+
+io.write_standard_output_line("sample ok: 02-functions-and-errors")

@@ -1,0 +1,10 @@
+{
+  "schema_version": 2,
+  "filesystem": {
+    "read": ["${workspace}"]
+  },
+  "environment": {
+    "allow": ["PATH", "HOME", "LANG"]
+  },
+  "network": false
+}

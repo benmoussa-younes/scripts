@@ -1,0 +1,12 @@
+transform: 1,4,9,16,25 same=true
+run_all: 0:first|1:|0:third
+run_all same=true
+bound: invalid_worker_count
+walk: a.txt
+walk: b.txt
+walk: sub
+walk: c.txt
+walk order: a.txt,b.txt,sub,c.txt
+walk same=true
+walk bound: invalid_worker_count
+sample ok: 11-parallel

@@ -1,0 +1,186 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function visit_line(line: string) -> result<unit, error> {
+    io.write_standard_output_line("line: [{line}]")
+
+    return ok()
+}
+
+function visit_bounded(line: string) -> result<unit, error> {
+    io.write_standard_output_line("bounded: {line.length()}")
+
+    return ok()
+}
+
+function visit_chunk(chunk: bytes) -> result<unit, error> {
+    io.write_standard_output_line("chunk: {chunk.length()}")
+
+    return ok()
+}
+
+function visit_entry(entry: directory_entry) -> result<unit, error> {
+    io.write_standard_output_line("entry: {entry.path.base_name()} {entry.kind}")
+
+    return ok()
+}
+
+let work = filesystem.create_temporary_directory("scripts-files-sample-")?
+
+process.defer(() => work.release().ignore_error())
+
+let root = work.path()?
+
+let lines_path = root / "lines.txt"
+filesystem.write_file_overwrite("alpha\nbeta\n", lines_path)?
+
+filesystem.append_file("gamma\n", lines_path)?
+
+io.write_standard_output_line("text: {filesystem.read_file(lines_path)?.lines().join("|")}")
+
+let under = filesystem.read_file_bounded(lines_path, 100)?
+
+let over = filesystem.read_file_bounded(lines_path, 3).is_ok()
+
+io.write_standard_output_line("bounded: under={under.length()} over={over}")
+
+let atomic_path = root / "atomic.txt"
+filesystem.write_file_overwrite_atomically("atomic\n", atomic_path)?
+
+io.write_standard_output_line("atomic: {filesystem.read_file(atomic_path)?.trim_whitespace()}")
+
+let exclusive_path = root / "exclusive.txt"
+filesystem.write_file_exclusive("exclusive\n", exclusive_path)?
+
+match filesystem.write_file_exclusive("again\n", exclusive_path) {
+    ok(_) => io.write_standard_output_line("exclusive: unexpected")
+
+    error(failure) => io.write_standard_output_line("exclusive: {failure.kind}")
+}
+
+let bytes_path = root / "data.bin"
+filesystem.write_bytes("abcdefg".to_bytes(), bytes_path)?
+
+let bytes_content = filesystem.read_bytes(bytes_path)?
+
+io.write_standard_output_line("bytes: {bytes_content.to_hex()}")
+
+filesystem.for_each_line(lines_path, visit_line)?
+
+filesystem.for_each_line_bounded(lines_path, 8, visit_bounded)?
+
+filesystem.for_each_chunk(bytes_path, 3, visit_chunk)?
+
+let sha256_hash = filesystem.hash_file(bytes_path, "sha256")?
+
+let sha256_same = filesystem.sha256_file(bytes_path)? == sha256_hash
+let sha3_hash = filesystem.hash_file(bytes_path, "sha3_256")?
+
+io.write_standard_output_line("hash: sha256={sha256_hash} same={sha256_same}")
+
+io.write_standard_output_line("hash: sha3={sha3_hash}")
+
+let tree = root / "tree"
+filesystem.make_directory_tree(tree / "sub")?
+
+filesystem.make_directory_with_permissions(tree / "private", 0o700)?
+
+filesystem.write_file_overwrite("a\n", tree / "a.txt")?
+
+filesystem.write_file_overwrite("b\n", tree / "sub" / "b.txt")?
+
+filesystem.write_file_overwrite("c\n", tree / "sub" / "c.md")?
+
+filesystem.touch(tree / "empty.txt")?
+
+let listing = filesystem.list_directory(tree)?
+
+let mutable listing_text: list<string> = []
+
+for entry in listing {
+    listing_text.append("{entry.path.base_name()}:{entry.kind}")
+}
+io.write_standard_output_line("list: {listing_text.sorted().join(",")}")
+
+let report = filesystem.walk_directory(tree)?
+
+let walk_count = report.entries.length()
+
+let skip_count = report.skipped_paths.length()
+
+io.write_standard_output_line("walk: count={walk_count} skipped={skip_count}")
+
+let globbed = filesystem.glob(tree, "**/*.txt")?
+
+let mutable glob_text: list<string> = []
+
+for path_value in globbed {
+    glob_text.append(path_value.base_name())
+}
+io.write_standard_output_line("glob: {glob_text.sorted().join(",")}")
+
+let skipped = filesystem.for_each_entry(tree, visit_entry)?
+
+io.write_standard_output_line("stream entries: skipped={skipped.length()}")
+
+let link = root / "link.txt"
+let target = tree / "a.txt"
+filesystem.make_symbolic_link(target_path = target, link_path = link)?
+
+filesystem.make_hard_link(existing_path = target, new_path = tree / "hard.txt")?
+
+let link_target = filesystem.read_link(link)?
+
+let real_link = filesystem.get_real_path(link)?
+
+let real_target = filesystem.get_real_path(target)?
+
+let file_status = filesystem.get_path_status(target)?
+
+let target_matches = link_target == target
+let real_matches = real_link == real_target
+io.write_standard_output_line("links: target={target_matches} real={real_matches}")
+
+io.write_standard_output_line("links: count={file_status.link_count}")
+
+filesystem.copy_file(source_path = target, destination_path = root / "copy.txt")?
+
+filesystem.move_path(source_path = root / "copy.txt", destination_path = root / "moved.txt")?
+
+let moved_exists = filesystem.path_exists(root / "moved.txt")
+
+let copy_exists = filesystem.path_exists(root / "copy.txt")
+
+io.write_standard_output_line("copy move: moved={moved_exists} copy={copy_exists}")
+
+let status = filesystem.get_path_status(root / "moved.txt")?
+
+let fs_status = filesystem.get_file_system_status(root)?
+
+io.write_standard_output_line("status: kind={status.kind} size={status.size_bytes}")
+
+io.write_standard_output_line("status: fs_ok={fs_status.block_size > 0}")
+
+io.write_standard_output_line("status: name_ok={fs_status.maximum_name_length > 0}")
+
+filesystem.remove_file(root / "moved.txt")?
+
+let lock_path = root / "state.lock"
+let lock = filesystem.acquire_file_lock(lock_path, 0)?
+
+let lock_status = filesystem.get_path_status(lock_path)?
+
+match filesystem.acquire_file_lock(lock_path, 10) {
+    ok(_) => io.write_standard_output_line("lock: unexpected")
+
+    error(failure) => {
+        let private_lock = lock_status.permissions == 0o600
+        io.write_standard_output_line("lock: {failure.kind} private={private_lock}")
+    }
+}
+lock.release()?
+
+work.release()?
+
+io.write_standard_output_line("sample ok: 08-files-and-streaming")

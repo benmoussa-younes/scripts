@@ -1,0 +1,5 @@
+module: units v2
+sum: 12500 m
+label: 12 km 500 m
+enum: ready
+sample ok: 05-modules

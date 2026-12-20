@@ -1,0 +1,195 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function fail(message: string) -> unit {
+    io.write_standard_error_line("test-samples: FAIL {message}")
+    process.exit_with_code(1)
+}
+
+function run_tool(binary: path, repository: path, arguments: list<string>) -> process_result {
+    return match process.run(
+        process.request(binary.to_string(), arguments).with_working_directory(repository).with_timeout(60000)) {
+        ok(outcome) => outcome
+        error(failure) => process.exit_with_message(251, "test-samples: cannot run scripts: {failure.message}")
+    }
+}
+
+function has_valid_header(content: string) -> boolean {
+    let lines = content.lines()
+    if lines.length() < 3 {
+        return false
+    }
+    if lines[0] != "#!/usr/bin/env -S scripts run" {
+        return false
+    }
+    let copyright_prefix = "# " + "SPDX-File" + "CopyrightText: "
+    let license_prefix = "# " + "SPDX-License-" + "Identifier: "
+    if lines[1] != copyright_prefix + "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>" {
+        return false
+    }
+    if lines[2] != license_prefix + "GPL-3.0-or-later" {
+        return false
+    }
+    let mutable index = 3
+    while index < lines.length() {
+        if lines[index].trim_start().starts_with("#") {
+            return false
+        }
+        index += 1
+    }
+    return true
+}
+
+function has_effects_manifest(text: string) -> boolean {
+    match json.decode(text) {
+        ok(document) => {
+            match document.as_map() {
+                ok(fields) => {
+                    let mutable valid_version = false
+                    match fields.get_value("schema_version") {
+                        ok(version) => {
+                            match version.as_integer() {
+                                ok(number) => {
+                                    valid_version = number == 1
+                                }
+                                error(_) => {
+                                }
+                            }
+                        }
+                        error(_) => {
+                        }
+                    }
+                    if not valid_version {
+                        return false
+                    }
+                    let mutable found = false
+                    match fields.get_value("effects") {
+                        ok(effects_value) => {
+                            match effects_value.as_list() {
+                                ok(effects) => {
+                                    for effect in effects {
+                                        match effect.as_string() {
+                                            ok(name) => {
+                                                if name == "stdout" {
+                                                    found = true
+                                                }
+                                            }
+                                            error(_) => {
+                                            }
+                                        }
+                                    }
+                                }
+                                error(_) => {
+                                }
+                            }
+                        }
+                        error(_) => {
+                        }
+                    }
+                    return found
+                }
+                error(_) => {
+                    return false
+                }
+            }
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+let repository = process.script_path().parent().parent().parent().parent()
+let binary = repository / "src/Scripts.App/bin/Release/net10.0/linux-x64/publish/scripts"
+if not filesystem.path_exists(binary) {
+    fail("missing published scripts binary: {binary}")
+}
+let runner_directory = filesystem.create_temporary_directory("scripts-samples-test-")?
+process.defer(() => runner_directory.release().ignore_error())
+let runner = runner_directory.path()? / "sample-runner"
+filesystem.copy_file(source_path = binary, destination_path = runner)?
+filesystem.set_permissions(runner, 0o755)?
+
+let samples_root = repository / "samples"
+let entries = filesystem.list_directory(samples_root)?
+let folders = entries.filter(entry => entry.kind == "directory").transform(entry => entry.path).sorted_by(folder => folder.base_name())
+let mutable sample_count = 0
+for folder in folders {
+    let label = folder.base_name()
+    let main_path = folder / "main.scs"
+    let expected_path = folder / "expected.txt"
+    if not filesystem.path_exists(main_path) {
+        fail("{label}: missing main.scs")
+    }
+    if not filesystem.path_exists(expected_path) {
+        fail("{label}: missing expected.txt")
+    }
+    let source = filesystem.read_file(main_path)?
+    if not has_valid_header(source) {
+        fail("{label}: main.scs must have the shebang, the two SPDX lines and no other comment")
+    }
+    let checked = run_tool(binary = runner, repository = repository, arguments = ["check", "--deny-warnings", "--brief", main_path.to_string()])
+    if checked.exit_code != 0 {
+        fail("{label}: check exit {checked.exit_code}: {checked.standard_error.trim_whitespace()}")
+    }
+    let effects = run_tool(binary = runner, repository = repository, arguments = ["check", "--effects", main_path.to_string()])
+    if effects.exit_code != 0 or not has_effects_manifest(effects.standard_output) {
+        fail("{label}: check --effects failed or did not report the stdout effect")
+    }
+    let effects_path = folder / "effects.txt"
+    if filesystem.path_exists(effects_path) {
+        let expected_effects = filesystem.read_file(effects_path)?
+        if effects.standard_output != expected_effects {
+            fail("{label}: effects mismatch\n--- expected ---\n{expected_effects}\n--- actual ---\n{effects.standard_output}")
+        }
+    }
+    let mutable run_arguments: list<string> = ["run", "--no-warnings"]
+    let policy_path = folder / "policy.json"
+    if filesystem.path_exists(policy_path) {
+        run_arguments.append("--profile")
+        run_arguments.append(policy_path.to_string())
+    }
+    run_arguments.append(main_path.to_string())
+    let executed = run_tool(binary = runner, repository = repository, arguments = run_arguments)
+    if executed.exit_code != 0 {
+        fail("{label}: run exit {executed.exit_code}: {executed.standard_error.trim_whitespace()}")
+    }
+    if executed.standard_error != "" {
+        fail("{label}: run wrote to stderr: {executed.standard_error.trim_whitespace()}")
+    }
+    let expected = filesystem.read_file(expected_path)?
+    if executed.standard_output != expected {
+        fail("{label}: output mismatch\n--- expected ---\n{expected}\n--- actual ---\n{executed.standard_output}")
+    }
+    io.write_standard_output_line("ok   {label}")
+    sample_count += 1
+}
+
+let sample_files = filesystem.glob(samples_root, "**/*.scs")?.sorted_by(file => file.to_string())
+let mutable module_count = 0
+for file in sample_files {
+    if file.base_name() == "main.scs" {
+        continue
+    }
+    let label = "{file.parent().parent().base_name()}/{file.parent().base_name()}/{file.base_name()}"
+    let source = filesystem.read_file(file)?
+    if not has_valid_header(source) {
+        fail("{label}: module must have the shebang, the two SPDX lines and no other comment")
+    }
+    let checked = run_tool(binary = runner, repository = repository, arguments = ["check", "--module", "--deny-warnings", "--brief", file.to_string()])
+    if checked.exit_code != 0 {
+        fail("{label}: module check exit {checked.exit_code}: {checked.standard_error.trim_whitespace()}")
+    }
+    io.write_standard_output_line("ok   module {label}")
+    module_count += 1
+}
+
+if sample_count == 0 {
+    fail("no sample folders found")
+}
+if module_count == 0 {
+    fail("no sample modules found")
+}
+runner_directory.release()?
+io.write_standard_output_line("test-samples: PASS ({sample_count} samples, {module_count} modules)")

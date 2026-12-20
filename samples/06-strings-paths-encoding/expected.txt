@@ -1,0 +1,23 @@
+string: [scripts: typed automation] upper=SCRIPTS: TYPED AUTOMATION
+string: split=scripts|typed automation
+string: prefix=: typed automation
+string: replace=scripts:_typed_automation first=scripts:_typed automation
+string: checks=true true true
+string: parse=8 42
+string: parse=255 2.5
+string: regex=true scripts:,scripts
+string: regex2=scripts:-typed-automation scripts:|typed|automation
+string: regex2 tokens=scripts,typed,automation
+string: pad=00042 x... ababab bc 1
+string: format=a-b chars=2
+string: bytes=25
+string: hash=989f8462ccac479af6d02b4c367b4554053199f54ee6d9c221f52017b34796c8
+path: name=archive.tar.gz stem=archive.tar
+path: ext=gz parent=/srv/app
+path: absolute=true normalized=a/c
+path: with_extension=/srv/app/archive.tar.xz join=/srv/app/next.txt
+path: glob=true false
+encoding: base64=Y2Fmw6k= back=café
+encoding: hex=636166c3a9 back=café
+encoding: url=a%20b%26c back=a b&c
+sample ok: 06-strings-paths-encoding

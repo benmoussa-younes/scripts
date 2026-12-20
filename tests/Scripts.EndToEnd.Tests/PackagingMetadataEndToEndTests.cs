@@ -14,7 +14,7 @@ public sealed class PackagingMetadataEndToEndTests
     private const string DependencySbom = "PackageName: libsodium23\nPackageLicenseConcluded: ISC\nPackageName: libsodium26\nPackageLicenseConcluded: ISC\nPackageName: libssl3t64\nPackageLicenseConcluded: Apache-2.0\n";
     private const string ChangelogMarkdown = "# Changelog\n\n## [0.2.0] - 2026-11-21\n\n- A change.\n";
     private const string Readme =
-        "Scripts 0.2.0 is the current release.\n\nsudo apt install ./scripts_0.2.0_amd64.deb\ntar -xzf scripts_0.2.0_linux-x64.tar.gz\nsudo install -m 755 scripts-0.2.0/scripts /usr/local/bin/scripts\ngit verify-tag v0.2.0\ngh attestation verify scripts_0.2.0_amd64.deb --repo example/scripts\n";
+        "sudo apt install ./scripts_0.2.0_amd64.deb\ntar -xzf scripts_0.2.0_linux-x64.tar.gz\nsudo install -m 755 scripts-0.2.0/scripts /usr/local/bin/scripts\ngit verify-tag v0.2.0\ngh attestation verify scripts_0.2.0_amd64.deb --repo example/scripts\n";
 
     private const string ReleaseWorkflow =
         "jobs:\n  build:\n    steps:\n      - name: Verify\n        run: |\n          gpg --batch --import packaging/maintainer-key.asc\n          packaging/verify-release.scs --require-tag\n      - name: Attest\n        uses: actions/attest-build-provenance@4d101475d8b2\n        with:\n          subject-path: artifacts/*\n      - name: Upload\n        uses: actions/upload-artifact@v6\n        with:\n          path: artifacts/*\n  release:\n    needs: build\n    steps:\n      - name: Create\n        run: gh release create v0.2.0 artifacts/*\n";
@@ -56,7 +56,6 @@ public sealed class PackagingMetadataEndToEndTests
                     Readme,
                     "packaging/debian/control: 2 Version lines, expected exactly one"
                 ),
-                (Changelog, Control, ChangelogMarkdown, Readme.Replace("is the current release", "is the previous release", StringComparison.Ordinal), "README.md: no 'Scripts 0.2.0 is the current release'"),
                 (
                     Changelog,
                     Control,

@@ -1,0 +1,5 @@
+input: policy input
+outside: permission_denied
+environment: permission_denied
+process: permission_denied
+sample ok: 16-policy

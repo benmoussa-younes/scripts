@@ -1,0 +1,77 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let definition = cli.definition(
+    "copy files",
+    [
+        cli.option("name", "text", true, []),
+        cli.option("count", "integer", false, []),
+        cli.option("verbose", "boolean", false, []),
+        cli.option("colour", "enum", false, ["red", "green"]),
+    ],
+    [cli.positional("source", "path", true, [])])
+
+let parsed = cli.parse(definition, [
+    "--name", "Ada",
+    "--count", "3",
+    "--verbose",
+    "--colour", "green",
+    "source.txt"
+])?
+
+let source = parsed.path("source")?
+
+let name_value = parsed.text("name")?
+
+let count_value = parsed.integer("count")?
+
+let colour = parsed.text("colour")?
+
+io.write_standard_output_line("cli: name={name_value} count={count_value} colour={colour}")
+
+io.write_standard_output_line("cli: source={source.to_string()}")
+
+io.write_standard_output_line("cli: verbose={parsed.has("verbose")} help={parsed.is_help()}")
+
+let help = cli.parse(definition, ["--help"])?
+
+let mentions = help.help_text().contains("copy files")
+
+io.write_standard_output_line("help: flag={help.is_help()} mentions={mentions}")
+
+match cli.parse(definition, ["--name", "Ada"]) {
+    ok(_) => io.write_standard_output_line("missing: unexpected")
+
+    error(failure) => io.write_standard_output_line("missing: {failure.kind} {failure.subject}")
+}
+
+match cli.parse(definition, ["--name", "Ada", "--colour", "blue", "source.txt"]) {
+    ok(_) => io.write_standard_output_line("invalid: unexpected")
+
+    error(failure) => io.write_standard_output_line("invalid: {failure.kind} {failure.subject}")
+}
+
+environment.set_variable("SCRIPTS_SAMPLE_VARIABLE", "sample value")?
+
+let variable = environment.get_variable("SCRIPTS_SAMPLE_VARIABLE")?
+
+let all_variables = environment.all_variables()
+
+let present = all_variables.contains_key("SCRIPTS_SAMPLE_VARIABLE")
+
+io.write_standard_output_line("environment: value={variable} present={present}")
+
+let child = process.run(process.request("printenv", ["SCRIPTS_SAMPLE_VARIABLE"]))?
+
+io.write_standard_output_line("child: {child.standard_output.trim_whitespace()}")
+
+environment.remove_variable("SCRIPTS_SAMPLE_VARIABLE")?
+
+match environment.get_variable("SCRIPTS_SAMPLE_VARIABLE") {
+    ok(_) => io.write_standard_output_line("removed: unexpected")
+
+    error(failure) => io.write_standard_output_line("removed: {failure.kind}")
+}
+
+io.write_standard_output_line("sample ok: 10-cli-and-environment")
