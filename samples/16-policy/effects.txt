@@ -1,0 +1,1 @@
+{"schema_version":1,"effects":["environment_read","filesystem_read","process","stdout"],"programs":["echo"],"paths":["README.md","samples/16-policy/input.txt"],"unknown":false,"warning_count":0,"denied_warnings":false}

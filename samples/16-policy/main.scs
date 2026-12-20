@@ -1,0 +1,29 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let input = filesystem.read_file(p"samples/16-policy/input.txt")?
+
+io.write_standard_output_line("input: {input.trim_whitespace()}")
+
+match filesystem.read_file(p"README.md") {
+    ok(_) => io.write_standard_output_line("outside: unexpected")
+
+    error(failure) => io.write_standard_output_line("outside: {failure.kind}")
+}
+
+match environment.get_variable("USER") {
+    ok(_) => io.write_standard_output_line("environment: unexpected")
+
+    error(failure) => io.write_standard_output_line("environment: {failure.kind}")
+}
+
+let request = process.request("echo", ["denied"])
+
+match process.run(request) {
+    ok(outcome) => io.write_standard_output_line("process: unexpected {outcome.exit_code}")
+
+    error(failure) => io.write_standard_output_line("process: {failure.kind}")
+}
+
+io.write_standard_output_line("sample ok: 16-policy")

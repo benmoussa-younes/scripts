@@ -1,0 +1,3 @@
+input: effects input
+process: from process
+sample ok: 15-effects

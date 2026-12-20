@@ -137,7 +137,21 @@ for folder in folders {
     if effects.exit_code != 0 or not has_effects_manifest(effects.standard_output) {
         fail("{label}: check --effects failed or did not report the stdout effect")
     }
-    let executed = run_tool(binary = runner, repository = repository, arguments = ["run", "--no-warnings", main_path.to_string()])
+    let effects_path = folder / "effects.txt"
+    if filesystem.path_exists(effects_path) {
+        let expected_effects = filesystem.read_file(effects_path)?
+        if effects.standard_output != expected_effects {
+            fail("{label}: effects mismatch\n--- expected ---\n{expected_effects}\n--- actual ---\n{effects.standard_output}")
+        }
+    }
+    let mutable run_arguments: list<string> = ["run", "--no-warnings"]
+    let policy_path = folder / "policy.json"
+    if filesystem.path_exists(policy_path) {
+        run_arguments.append("--profile")
+        run_arguments.append(policy_path.to_string())
+    }
+    run_arguments.append(main_path.to_string())
+    let executed = run_tool(binary = runner, repository = repository, arguments = run_arguments)
     if executed.exit_code != 0 {
         fail("{label}: run exit {executed.exit_code}: {executed.standard_error.trim_whitespace()}")
     }

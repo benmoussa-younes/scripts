@@ -1,23 +1,28 @@
 # Samples
 
-Runnable, self-contained examples for Scripts 0.8.0. Each directory is one
+Runnable, self-contained examples for Scripts. Each directory is one
 feature type with a `main.scs` entry and its `expected.txt`;
 `05-modules` also imports a module under `lib/`.
 
 Every sample starts with the shebang and the two SPDX lines and has no other
-comment. Each sample passes `scripts check --deny-warnings`,
+comment. Every sample except `16-policy` passes `scripts check --deny-warnings`,
 `scripts check --effects` and `scripts run --no-warnings` with exit 0, in under
-a second. Samples run without root, make no network call, read no host secret
-and write or remove only files under a temporary directory they release. The
-HTTP sample builds requests and shows the default refusal without a profile.
+a second; `16-policy` passes the same checks and runs with
+`--profile samples/16-policy/policy.json`. Samples run without root, make no
+network call, use no secret-source reader and write or remove only files under
+a temporary directory they release. The HTTP sample builds requests and shows
+the default refusal without a profile; `15-effects` pins the exact
+`check --effects` manifest and `16-policy` shows allowed workspace reads and
+denied outside access, environment and process launch.
 
 Run one sample from the repository root:
 
 ```sh
 scripts check samples/01-basics/main.scs
-scripts check --effects samples/08-files-and-streaming/main.scs
+scripts check --effects samples/15-effects/main.scs
 scripts run samples/01-basics/main.scs
 scripts run --no-warnings samples/05-modules/main.scs
+scripts run --profile samples/16-policy/policy.json samples/16-policy/main.scs
 ```
 
 Run the verifier over every sample entry and module:
@@ -44,10 +49,12 @@ scripts run tools/scripts/binaries/test-samples.scs
 | [`12-crypto-and-secrets/`](12-crypto-and-secrets/main.scs) | `crypto` hashes, HMAC, HKDF, PBKDF2-SHA1, AES-256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, Argon2id, ML-KEM, ML-DSA, composite signatures, `secret` lifecycle and release |
 | [`13-http/`](13-http/main.scs) | `http.new_request`, `http.header` with a `secret`, request modifiers, all verbs, `http.request`/`http.request_to_file` refused with `network_denied` without a profile |
 | [`14-system-time-and-random/`](14-system-time-and-random/main.scs) | `system` information and identifiers, `time` parsing/formatting/monotonic/sleep, `random` byte and integer invariants, conversions |
+| [`15-effects/`](15-effects/main.scs) | literal path read and `process.request` program, with the exact `check --effects` manifest compared in [`effects.txt`](15-effects/effects.txt) |
+| [`16-policy/`](16-policy/main.scs) | `--profile policy.json` with a Landlock/seccomp policy: allowed workspace read, denied outside read, denied environment-variable read and process launch, with its exact [`effects.txt`](16-policy/effects.txt) |
 
 ## Feature matrix
 
-| Scripts 0.8.0 namespace | Sample |
+| Scripts namespace or capability | Sample |
 | --- | --- |
 | `assert`, `io`, `integer`, `float`, `to_float`, `to_integer` | [`01-basics`](01-basics/main.scs) |
 | `result<T,E>`, `option<T>` | [`02-functions-and-errors`](02-functions-and-errors/main.scs) |
@@ -63,10 +70,14 @@ scripts run tools/scripts/binaries/test-samples.scs
 | `crypto`, `secret` | [`12-crypto-and-secrets`](12-crypto-and-secrets/main.scs) |
 | `http`, `http_request` | [`13-http`](13-http/main.scs) |
 | `system`, `time`, `random` | [`14-system-time-and-random`](14-system-time-and-random/main.scs) |
+| `check --effects` capability manifest | [`15-effects`](15-effects/main.scs) |
+| `run --profile` capability policy | [`16-policy`](16-policy/main.scs) |
 
 Intentionally not called by samples: the secret-source readers
 (`environment.get_secret`, `filesystem.read_secret_file`,
 `io.read_standard_input_secret`), interactive standard input, successful HTTP
 traffic, `process.exit_with_code`/`process.exit_with_message`, ownership
 changes that need root, and SLH-DSA key generation (kept out to stay under one
-second). `scripts describe --format json` lists the complete surface.
+second). `scripts describe --format json` lists the complete surface. The
+verifier runs `16-policy` with its `policy.json`; every other sample runs
+without a profile.

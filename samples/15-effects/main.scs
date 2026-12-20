@@ -1,0 +1,15 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let input = filesystem.read_file(p"samples/15-effects/input.txt")?
+
+io.write_standard_output_line("input: {input.trim_whitespace()}")
+
+let request = process.request("echo", ["from process"])
+
+let outcome = process.run(request)?
+
+io.write_standard_output_line("process: {outcome.standard_output.trim_whitespace()}")
+
+io.write_standard_output_line("sample ok: 15-effects")
