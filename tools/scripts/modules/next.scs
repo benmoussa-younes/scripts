@@ -128,7 +128,6 @@ public function update_readme(text: string, current: string, requested: string) 
         "sudo apt install ./scripts_{current}_amd64.deb",
         "tar -xzf scripts_{current}_linux-x64.tar.gz",
         "sudo install -m 755 scripts-{current}/scripts",
-        "Scripts {current} is the current release",
     ]
     for marker in required {
         if not result.contains(marker) {

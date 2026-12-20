@@ -125,7 +125,6 @@ public function metadata_findings(changelog: string, control: string, changelog_
         "sudo apt install ./scripts_{version}_amd64.deb",
         "tar -xzf scripts_{version}_linux-x64.tar.gz",
         "sudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts",
-        "Scripts {version} is the current release",
     ]
     for marker in required_readme {
         if not readme.contains(marker) {

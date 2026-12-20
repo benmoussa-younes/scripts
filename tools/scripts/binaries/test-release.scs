@@ -105,7 +105,7 @@ function create_fixture(base: path, name: string, version: string, previous: str
     write_file(fixture / "packaging/debian/changelog", "scripts ({version}) unstable; urgency=medium\n\n  * Fixture release.\n\n -- Test Maintainer <test@example.com>  Fri, 04 Dec 2026 20:00:00 +0000\n\nscripts ({previous}) unstable; urgency=medium\n\n  * Previous release.\n\n -- Test Maintainer <test@example.com>  Thu, 03 Dec 2026 20:00:00 +0000\n")
     write_file(fixture / "packaging/debian/control", "Package: scripts\nVersion: {version}\nSection: utils\nPriority: optional\nArchitecture: amd64\nMaintainer: Test Maintainer <test@example.com>\nDescription: fixture\n")
     write_file(fixture / "CHANGELOG.md", "# Changelog\n\n## [{version}] - 2026-12-04\n\n### Changed\n\n- Fixture release.\n\n[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v{version}...HEAD\n[{version}]: https://github.com/benmoussa-younes/scripts/compare/v{previous}...v{version}\n")
-    write_file(fixture / "README.md", "# Scripts\n\nA fixture project.\n\n## Get started\n\n```sh\nsudo apt install ./scripts_{version}_amd64.deb\ntar -xzf scripts_{version}_linux-x64.tar.gz\nsudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts\n```\n\nScripts {version} is the current release.\n")
+    write_file(fixture / "README.md", "# Scripts\n\nA fixture project.\n\n## Get started\n\n```sh\nsudo apt install ./scripts_{version}_amd64.deb\ntar -xzf scripts_{version}_linux-x64.tar.gz\nsudo install -m 755 scripts-{version}/scripts /usr/local/bin/scripts\n```\n")
     write_file(fixture / "packaging/maintainer-key.asc", key_text)
     return fixture
 }
@@ -237,7 +237,6 @@ expect_text("next keeps the previous CHANGELOG section", markdown_after, "## [9.
 expect_text("next adds the CHANGELOG link", markdown_after, "[9.8.8]:", base)
 expect_text("next updates the README package", readme_after, "scripts_9.8.8_amd64.deb", base)
 expect_text("next updates the README tarball", readme_after, "scripts-9.8.8/scripts", base)
-expect_text("next updates the README status", readme_after, "Scripts 9.8.8 is the current release", base)
 let tags_after_next = git(next_fixture, ["tag", "--list"]).standard_output.trim_whitespace()
 expect_equal("next does not create a tag", tags_after_next, "v9.8.6", base)
 

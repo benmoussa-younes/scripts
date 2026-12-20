@@ -70,8 +70,6 @@ start with `scripts run samples/01-basics/main.scs`, then follow the folder
 index for language, stdlib, modules, files, processes, CLI, parallel, crypto,
 HTTP and system samples.
 
-Scripts 0.8.0 is the current release.
-
 Verify a signed tag and the attestation:
 
 ```sh
