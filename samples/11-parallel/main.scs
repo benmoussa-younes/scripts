@@ -1,42 +1,109 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 function visit_path(target: path) -> unit {
     io.write_standard_output_line("walk: {target.base_name()}")
 }
 
+function list_text(values: list<integer>) -> string {
+    let mutable parts: list<string> = []
+
+    for value in values {
+        parts.append("{value}")
+    }
+    return parts.join(",")
+}
+
 let work = filesystem.create_temporary_directory("scripts-parallel-sample-")?
+
 process.defer(() => work.release().ignore_error())
+
 let root = work.path()?
+
 let tree = root / "tree"
 filesystem.make_directory_tree(tree / "sub")?
+
 filesystem.write_file_overwrite("", tree / "b.txt")?
+
 filesystem.write_file_overwrite("", tree / "a.txt")?
+
 filesystem.write_file_overwrite("", tree / "sub" / "c.txt")?
+
 let items = [1, 2, 3, 4, 5]
-let parallel_squares = parallel.transform(items, 4, n => n * n)?
-let sequential_squares = parallel.transform(items, 1, n => n * n)?
-io.write_standard_output_line("transform: {parallel_squares.transform(n => "{n}").join(",")} same={parallel_squares == sequential_squares}")
+
+let parallel_squares = parallel.transform(items, 4, number => number * number)?
+
+let sequential_squares = parallel.transform(items, 1, number => number * number)?
+
+let same_squares = parallel_squares == sequential_squares
+io.write_standard_output_line("transform: {list_text(parallel_squares)} same={same_squares}")
+
 let requests = [
     process.request("echo", ["first"]),
     process.request("false", []),
     process.request("printf", ["third"])
 ]
+
 let results = parallel.run_all(requests, 4)?
-io.write_standard_output_line("run_all: {results.transform(result => "{result.exit_code}:{result.standard_output.trim_whitespace()}").join("|")}")
+
+let mutable result_text: list<string> = []
+
+for result in results {
+    result_text.append("{result.exit_code}:{result.standard_output.trim_whitespace()}")
+}
+io.write_standard_output_line("run_all: {result_text.join("|")}")
+
 let sequential_results = parallel.run_all(requests, 1)?
-io.write_standard_output_line("run_all same={results.transform(result => "{result.exit_code}").join(",") == sequential_results.transform(result => "{result.exit_code}").join(",")}")
-match parallel.transform(items, 0, n => n) {
+
+let mutable parallel_codes: list<string> = []
+
+for result in results {
+    parallel_codes.append("{result.exit_code}")
+}
+let mutable sequential_codes: list<string> = []
+
+for result in sequential_results {
+    sequential_codes.append("{result.exit_code}")
+}
+let parallel_codes_text = parallel_codes.join(",")
+
+let sequential_codes_text = sequential_codes.join(",")
+
+io.write_standard_output_line("run_all same={parallel_codes_text == sequential_codes_text}")
+
+match parallel.transform(items, 0, number => number) {
     ok(_) => io.write_standard_output_line("bound: unexpected")
+
     error(failure) => io.write_standard_output_line("bound: {failure.kind}")
 }
+
 let walked = parallel.walk_directory(tree, 4, visit_path)?
-io.write_standard_output_line("walk order: {walked.transform(path_value => path_value.base_name()).join(",")}")
-let expected_order = filesystem.walk_directory(tree)?.entries.transform(entry => entry.path)
+
+let mutable walked_names: list<string> = []
+
+for path_value in walked {
+    walked_names.append(path_value.base_name())
+}
+io.write_standard_output_line("walk order: {walked_names.join(",")}")
+
+let walked_report = filesystem.walk_directory(tree)?
+
+let skipped_entries = walked_report.skipped_paths.length()
+
+assert(skipped_entries == 0, "walk skipped entries")
+
+let walked_entries = walked_report.entries
+let expected_order = walked_entries.transform(entry => entry.path)
+
 io.write_standard_output_line("walk same={walked == expected_order}")
+
 match parallel.walk_directory(tree, 257, visit_path) {
     ok(_) => io.write_standard_output_line("walk bound: unexpected")
+
     error(failure) => io.write_standard_output_line("walk bound: {failure.kind}")
 }
+
 work.release()?
+
 io.write_standard_output_line("sample ok: 11-parallel")

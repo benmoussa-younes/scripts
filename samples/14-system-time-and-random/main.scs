@@ -1,15 +1,74 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 let information = system.get_information()?
-io.write_standard_output_line("system: kernel={information.kernel_name} host_nonempty={information.host_name.length() > 0} arch_nonempty={information.machine_architecture.length() > 0}")
-io.write_standard_output_line("system: user={system.user_name().length() > 0} uid={system.effective_user_id() >= 0} gid={system.effective_group_id() >= 0} root={system.user_id("root")? == 0} root_group={system.group_id("root")? == 0} cpus={system.cpu_count() > 0}")
+
+let host_nonempty = information.host_name.length() > 0
+let architecture_nonempty = information.machine_architecture.length() > 0
+
+io.write_standard_output_line("system: kernel={information.kernel_name}")
+
+io.write_standard_output_line("system: host={host_nonempty} arch={architecture_nonempty}")
+
+let user_nonempty = system.user_name().length() > 0
+let uid_valid = system.effective_user_id() >= 0
+let gid_valid = system.effective_group_id() >= 0
+let root_id = system.user_id("root")?
+
+let root_group_id = system.group_id("root")?
+
+let cpu_count = system.cpu_count()
+
+io.write_standard_output_line("system: user={user_nonempty} uid={uid_valid} gid={gid_valid}")
+
+io.write_standard_output_line("system: root={root_id == 0} root_group={root_group_id == 0}")
+
+io.write_standard_output_line("system: cpus={cpu_count > 0}")
+
 let epoch = time.parse_iso8601("2026-12-20T12:34:56Z")?
-io.write_standard_output_line("time: parse={epoch} utc={time.to_utc_iso8601(epoch)?} next={time.parse_iso8601("1970-01-01T01:00:00+01:00")? == 0}")
-io.write_standard_output_line("time: local_has_t={time.to_local_iso8601(epoch)?.contains("T")} seconds_positive={time.unix_seconds() > 0} monotonic={time.monotonic_milliseconds() >= 0} sleep={time.sleep_milliseconds(0).is_ok()}")
+
+let utc_text = time.to_utc_iso8601(epoch)?
+
+let offset_epoch = time.parse_iso8601("1970-01-01T01:00:00+01:00")?
+
+io.write_standard_output_line("time: parse={epoch} utc={utc_text} offset_zero={offset_epoch == 0}")
+
+let local_text = time.to_local_iso8601(epoch)?
+
+let seconds_positive = time.unix_seconds() > 0
+let monotonic = time.monotonic_milliseconds() >= 0
+let sleep_ok = time.sleep_milliseconds(0).is_ok()
+
+let local_has_t = local_text.contains("T")
+
+io.write_standard_output_line("time: local_has_t={local_has_t} seconds={seconds_positive}")
+
+io.write_standard_output_line("time: monotonic={monotonic} sleep={sleep_ok}")
+
 let hex_value = random.bytes_hex(16)?
+
 let base64_value = random.bytes_base64(16)?
+
 let below = random.integer_below(10)?
-io.write_standard_output_line("random: hex_len={hex_value.length()} base64_len={base64_value.length()} hex_valid={hex_value.matches(r"^[0-9a-f]{32}$")?} base64_valid={base64_value.matches(r"^[A-Za-z0-9+/]{22}==$")?} range={below >= 0 and below < 10}")
-io.write_standard_output_line("conversions: {to_float(3)} {to_integer(3.7)?} {7.to_radix(2)?}")
+
+let hex_valid = hex_value.matches(r"^[0-9a-f]{32}$")?
+
+let base64_valid = base64_value.matches(r"^[A-Za-z0-9+/]{22}==$")?
+
+let range_valid = below >= 0 and below < 10
+io.write_standard_output_line("random: hex_len={hex_value.length()}")
+
+io.write_standard_output_line("random: base64_len={base64_value.length()} hex_valid={hex_valid}")
+
+io.write_standard_output_line("random: base64_valid={base64_valid} range={range_valid}")
+
+let converted_float = to_float(3)
+
+let converted_integer = to_integer(3.7)?
+
+let binary = 7.to_radix(2)?
+
+io.write_standard_output_line("conversions: {converted_float} {converted_integer} {binary}")
+
 io.write_standard_output_line("sample ok: 14-system-time-and-random")

@@ -1,16 +1,23 @@
-hash: sha384=cb00753f45a35e8b sha512=128 sha3=3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532 96 128
-mac: hmac384=96 hmac512=128
-kdf: hkdf=28fca426041dba05582c710bd1c002af9bad4f4dac95d0306938649ae096b466
-kdf: hkdf384=64 hkdf512=64
+hash: sha384=cb00753f45a35e8b sha512_len=128
+hash: sha3_256=3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532
+hash: sha3_384_len=96 sha3_512_len=128
+mac: hmac384_len=96 hmac512_len=128
+kdf: hkdf256=28fca426041dba05582c710bd1c002af9bad4f4dac95d0306938649ae096b466
+kdf: hkdf384_len=64 hkdf512_len=64
 pbkdf2: 0c60c80f961f0e71f3a9b524af6012062fe037a6
 aes: plain=secret text sizes=11,16
 aes tamper: authentication_failed
 chacha: secret text
 xchacha: secret text
-argon2id: prefix=true valid=true wrong=false
-kem: public=1206 ciphertext=1088 shared=true
-ml-dsa: public=1974 signature=3309 valid=true altered=false
-composite: public=1984 signature=3373 valid=true
+argon2id: prefix=true valid=true
+argon2id: wrong=false
+kem: public=1206 ciphertext=1088
+kem: shared=true
+ml-dsa: public=1974 signature=3309
+ml-dsa: valid=true altered=false
+composite: public=1984
+composite: signature=3373
+composite: valid=true
 random: bytes=16 key=32
 release: released_secret
 sample ok: 12-crypto-and-secrets

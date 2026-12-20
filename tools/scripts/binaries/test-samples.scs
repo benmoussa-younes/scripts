@@ -1,6 +1,7 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 function fail(message: string) -> unit {
     io.write_standard_error_line("test-samples: FAIL {message}")
     process.exit_with_code(1)

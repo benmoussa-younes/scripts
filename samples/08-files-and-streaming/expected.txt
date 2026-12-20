@@ -12,7 +12,8 @@ bounded: 5
 chunk: 3
 chunk: 3
 chunk: 1
-hash: 7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a true 7d55114476dfc6a2fbeaa10e221a8d0f32fc8f2efb69a6e878f4633366917a62
+hash: sha256=7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a same=true
+hash: sha3=7d55114476dfc6a2fbeaa10e221a8d0f32fc8f2efb69a6e878f4633366917a62
 list: a.txt:file,empty.txt:file,private:directory,sub:directory
 walk: count=6 skipped=0
 glob: a.txt,b.txt,empty.txt
@@ -23,8 +24,11 @@ entry: sub directory
 entry: b.txt file
 entry: c.md file
 stream entries: skipped=0
-links: true true 2
-copy move: true false
-status: file size=2 fs=true true
-lock: timed_out true
+links: target=true real=true
+links: count=2
+copy move: moved=true copy=false
+status: kind=file size=2
+status: fs_ok=true
+status: name_ok=true
+lock: timed_out private=true
 sample ok: 08-files-and-streaming

@@ -1,13 +1,17 @@
 json: {"name":"ada","count":3,"ratio":1.5,"active":true,"tags":["a","b"],"nothing":null}
 pretty: {|  "a": [|    1,|    2|  ]|}
-decoded: kind=map keys=name,count,ratio,active,tags,nothing name=ada count=3 active=true empty=null
+decoded: kind=map keys=name,count,ratio,active,tags,nothing
+decoded: ada 3 true null
 tags: 2 a,b
 decode error: invalid_syntax
 bytes json: [1,2] list
-json files: {"port":8080,"retries":3} pretty_lines=3 decoded=8080
+json files: compact={"port":8080,"retries":3} pretty_lines=3
+json files: port=8080
 ndjson: 1
 ndjson: 2
 csv: equal=true rows=3 row=x+y
-bytes: length=3 hex=616263 sha=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
-bytes: index=98 slice=bc equal=true hmac_len=64
+bytes: length=3 hex=616263
+bytes: sha=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+bytes: index=98 slice=bc equal=true
+bytes: hmac_len=64
 sample ok: 07-json-csv-and-bytes

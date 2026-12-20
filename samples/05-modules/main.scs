@@ -1,15 +1,24 @@
 #!/usr/bin/env -S scripts run
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 import "lib/units.scs" as units
-let distance = units.Distance(kilometres = 12, metres = 500)
+let distance = units.Distance(
+    kilometres = 12,
+    metres = 500
+)
+
 io.write_standard_output_line("module: {units.APP_NAME} v{units.VERSION}")
+
 io.write_standard_output_line("sum: {units.total_metres(distance)} m")
+
 io.write_standard_output_line("label: {units.describe(distance)}")
+
 let health = units.Status.ready
 let status = match health {
     units.Status.ready => "ready"
     units.Status.busy => "busy"
 }
 io.write_standard_output_line("enum: {status}")
+
 io.write_standard_output_line("sample ok: 05-modules")
