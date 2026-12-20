@@ -1,20 +1,29 @@
 # Scripts
 
-A statically typed scripting language for Linux system automation, shipped as
-one native executable.
+Scripts is a statically typed, interpreted language for Linux system
+automation — files, processes, services, CLI arguments, environment and HTTP —
+shipped as one native executable. It is for people who automate Linux hosts and
+want readable code that is checked before it runs, without a runtime and
+dependency set to install.
 
 ## Why
 
 - Orchestrates the programs, files and services a Linux system is made of,
   where a shell script becomes hard to read and Python brings a runtime and a
   dependency set.
-- Static checks, typed errors and one binary with no .NET runtime.
-- Not a general-purpose language: use Bash for a few lines of shell, Python
-  for its ecosystem, Go or Rust for services and compute.
-- A program is launched only through an explicit request, never a shell string. An interpreter target refused by `process.run` exits with `SCRIPTS-PROCESS-0001`.
-- `scripts run --profile policy.json` applies a capability policy with
-  Landlock, seccomp, rlimits and a per-child namespace, and fails closed when
-  the kernel cannot enforce it.
+- Stays readable as it grows: static checks, typed errors (`result<T, E>`,
+  `option<T>`), records and modules replace fragile shell quoting, with no
+  build step and one native executable with no .NET runtime.
+- Processes are explicit requests: arguments are arguments, never a shell
+  string; a literal interpreter or launcher target is refused with
+  `SCRIPTS-PROCESS-0001`, and `process.run_shell` does not exist.
+- Capabilities are inspectable and enforceable: `scripts check --effects`
+  prints the transitive manifest, and `scripts run --profile policy.json`
+  applies a capability policy with Landlock, seccomp, rlimits, an environment
+  allowlist and a per-child namespace, failing closed when the kernel cannot
+  enforce it.
+- Deliberately scoped: not a general-purpose language. Use Bash for a few lines
+  of shell, Python for its ecosystem, Go or Rust for services and compute.
 
 ## Get started
 
