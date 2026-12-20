@@ -5,7 +5,7 @@
 let repository = process.script_path().parent().parent().parent().parent()
 let mutable failures = 0
 
-for helper in ["tools/scripts/binaries/test-scripts.scs", "tools/scripts/binaries/test-release.scs"] {
+for helper in ["tools/scripts/binaries/test-scripts.scs", "tools/scripts/binaries/test-release.scs", "tools/scripts/binaries/test-samples.scs"] {
     let target = (repository / helper).to_string()
     let request = process.request(target, []).with_working_directory(repository).with_timeout(600000)
     match process.run_inherit(request) {
