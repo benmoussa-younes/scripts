@@ -5,7 +5,6 @@ using System.Text;
 
 namespace Scripts.Core;
 
-/// <summary>Semantic types. Structural equality; ToString renders canonical scripts type syntax.</summary>
 public abstract record ScriptType
 {
     public sealed override string ToString()
@@ -102,7 +101,6 @@ public sealed record FunctionType(IReadOnlyList<ScriptType> Parameters, ScriptTy
     }
 }
 
-/// <summary>Built-in record or error type such as process_result or error.</summary>
 public sealed record NamedType(string Name) : ScriptType
 {
     internal override void Render(StringBuilder builder) => builder.Append(Name);
@@ -118,13 +116,11 @@ public sealed record EnumType(string Name) : ScriptType
     internal override void Render(StringBuilder builder) => builder.Append(Name);
 }
 
-/// <summary>Type variable of a stdlib signature (T, U, K, V, E, F); never appears in user programs.</summary>
 public sealed record TypeVariable(string Name) : ScriptType
 {
     internal override void Render(StringBuilder builder) => builder.Append(Name);
 }
 
-/// <summary>Internal poison type used to suppress cascading errors; compatible with everything.</summary>
 public sealed record ErrorType : ScriptType
 {
     public static readonly ErrorType Instance = new();
@@ -150,10 +146,8 @@ public static class ScriptTypes
             or "directory_entry" or "walk_report" or "walk_skip" or "run_request" or "http_header" or "http_request" or "http_response"
             or "cli_option" or "cli_definition" or "aead_sealed" or "kem_sealed" or "error";
 
-    /// <summary>Opaque built-in value type with methods but no public fields (json_value, file_lock).</summary>
     public static bool IsOpaqueTypeName(string name) => name is "json_value" or "file_lock" or "bytes" or "secret" or "cli_arguments" or "temporary_directory";
 
-    /// <summary>Every nominal (non-primitive, non-generic) built-in type name.</summary>
     public static bool IsNominalTypeName(string name) => IsRecordOrErrorName(name) || IsOpaqueTypeName(name);
 
     public static bool IsErrorTypeName(string name) =>
@@ -163,7 +157,6 @@ public static class ScriptTypes
         name.Length == 1 && "TUKVEF".Contains(name[0], StringComparison.Ordinal);
 }
 
-/// <summary>Fields of the built-in records and error types (DESIGN 3.4 / 3.5), in declaration order.</summary>
 public static class BuiltinTypes
 {
     private static readonly Dictionary<string, (string Name, ScriptType Type)[]> FieldTable = new(StringComparer.Ordinal)
@@ -241,27 +234,51 @@ public static class BuiltinTypes
         ["error"] = [("kind", ScriptTypes.String), ("message", ScriptTypes.String), ("subject", ScriptTypes.String)],
     };
 
+    private static readonly Dictionary<string, string[]> FieldNameTable = BuildFieldNameTable();
+
+    private static Dictionary<string, string[]> BuildFieldNameTable()
+    {
+        var table = new Dictionary<string, string[]>(FieldTable.Count, StringComparer.Ordinal);
+        foreach (var pair in FieldTable)
+        {
+            var names = new string[pair.Value.Length];
+            for (var index = 0; index < names.Length; index++)
+            {
+                names[index] = pair.Value[index].Name;
+            }
+
+            table[pair.Key] = names;
+        }
+
+        return table;
+    }
+
+    public static IReadOnlyList<string> FieldNamesOf(string typeName) =>
+        FieldNameTable.TryGetValue(typeName, out var names) ? names : [];
+
     private static readonly Dictionary<string, string[]> KindTable = new(StringComparer.Ordinal)
     {
         ["error"] =
         [
-            // Union of the former error sets (I/O, process, value), values unchanged;
-            // the duplicates not_found / permission_denied / other merge (21 unique values).
+
+
             "not_found", "permission_denied", "already_exists", "not_a_directory", "is_a_directory",
             "directory_not_empty", "invalid_path", "invalid_encoding", "too_large", "cross_device", "same_file",
             "invalid_argument", "timed_out",
             "invalid_integer", "invalid_float", "invalid_regex", "invalid_format", "out_of_range",
             "missing_key", "missing_index",
-            // json: decoding / encoding failures (same `kind` as the rest, no `JsonError` type).
+
             "invalid_syntax", "depth_exceeded", "not_encodable",
-            // parallel: refused worker bound, transform/visit failure, unspawnable child (no `ParallelError`).
+
             "invalid_worker_count", "transform_failed", "spawn_failed",
-            // process: a refused launcher or script launcher (card 8).
+
             "launcher_refused", "script_launcher_refused",
-            // http: policy/DNS/TLS/redirect/limit and request-shape failures (no `HttpError` type).
+
             "network_denied", "dns_failed", "tls_failed", "timeout", "redirect_refused", "body_too_large",
             "invalid_url", "invalid_request", "response_failed",
             "other", "end_of_file",
+            "authentication_failed", "invalid_key_length", "invalid_length", "invalid_nonce_length",
+            "released_secret", "unsupported_algorithm", "unsupported_platform",
         ],
         ["walk_skip"] = ["permission_denied", "invalid_encoding", "other"],
         ["cli_option"] = ["text", "path", "integer", "enum", "boolean"],
@@ -270,7 +287,6 @@ public static class BuiltinTypes
     public static IReadOnlyList<string> RecordAndErrorTypeNames { get; } =
         ["process_result", "pipeline_result", "path_status", "file_system_status", "system_information", "process_handle", "directory_entry", "walk_report", "walk_skip", "run_request", "http_header", "http_request", "http_response", "cli_option", "cli_definition", "aead_sealed", "kem_sealed", "error"];
 
-    /// <summary>Opaque built-in value types with methods but no public fields.</summary>
     public static IReadOnlyList<string> OpaqueTypeNames { get; } = ["json_value", "file_lock", "bytes", "secret", "cli_arguments", "temporary_directory"];
 
     public static IReadOnlyList<(string Name, ScriptType Type)> FieldsOf(string typeName) =>
@@ -289,12 +305,10 @@ public static class BuiltinTypes
         return null;
     }
 
-    /// <summary>Closed set of allowed values of the kind field, or null when the type has none.</summary>
     public static IReadOnlyList<string>? KindsOf(string typeName) => KindTable.TryGetValue(typeName, out var kinds) ? kinds : null;
 
     public static IReadOnlyList<string> PathStatusKinds { get; } = ["file", "directory", "symlink", "other"];
 
-    /// <summary>Closed set of the <c>kind</c> field of a record that classifies a path, or null when it has none.</summary>
     public static IReadOnlyList<string>? PathKindKindsOf(string typeName) =>
         typeName is "path_status" or "directory_entry" ? PathStatusKinds : null;
 
@@ -329,7 +343,6 @@ public static class BuiltinTypes
     public static string SummaryOf(string typeName) => Summaries.TryGetValue(typeName, out var summary) ? summary : string.Empty;
 }
 
-/// <summary>Parses canonical type text from stdlib signatures: list&lt;T&gt;, result&lt;unit, error&gt;, function(T) -&gt; boolean.</summary>
 public static class TypeText
 {
     public static ScriptType Parse(string text)

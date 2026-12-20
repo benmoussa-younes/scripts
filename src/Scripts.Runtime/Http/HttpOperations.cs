@@ -9,25 +9,45 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using Scripts.Core;
+using Scripts.Runtime.Platform;
 
 namespace Scripts.Runtime.Http;
 
-/// <summary>
-/// The typed HTTP client. Two layers bound a request: this class checks the policy allowlist
-/// before it connects, and Landlock bounds the TCP ports in the kernel. TLS verification is never
-/// disabled; the policy only chooses the floor.
-/// </summary>
 internal static class HttpOperations
 {
     internal const long RequestBodyLimitBytes = 1024 * 1024;
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    public static RecordValue Send(RuntimeContext context, HttpRequestData request)
+    public static RecordValue Send(RuntimeContext context, HttpRequestData request) =>
+        SendWithDestination(context, request, destinationPath: null);
+
+    public static RecordValue SendToFile(RuntimeContext context, HttpRequestData request, string destinationPath) =>
+        SendWithDestination(context, request, destinationPath);
+
+    private static RecordValue SendWithDestination(RuntimeContext context, HttpRequestData request, string? destinationPath)
     {
         if (context.Policy is not { } policy || !policy.NetworkCapability.IsEnabled)
         {
             throw HttpFailureException.NetworkDenied(string.Empty);
+        }
+
+        if (destinationPath is not null)
+        {
+            if (!PolicyPathChecks.AllowsWritePath(policy, destinationPath, followLinks: false))
+            {
+                throw new IoFailureException(
+                    IoErrorKinds.PermissionDenied,
+                    destinationPath,
+                    "the capability policy does not allow this path");
+            }
+
+            if (destinationPath.Length == 0)
+            {
+                throw new IoFailureException(IoErrorKinds.InvalidPath, destinationPath, "the path is empty");
+            }
+
+            _ = NativeFileSystem.ToNativePath(destinationPath);
         }
 
         if (request.TimeoutMilliseconds < 0)
@@ -77,7 +97,7 @@ internal static class HttpOperations
         var totalMilliseconds = request.TimeoutMilliseconds == 0
             ? policy.NetworkCapability.TotalTimeoutMilliseconds
             : Math.Min(request.TimeoutMilliseconds, policy.NetworkCapability.TotalTimeoutMilliseconds);
-        return SendCore(context, policy, request, url, totalMilliseconds, jar, decompressionEnabled).GetAwaiter().GetResult();
+        return SendCore(context, policy, request, url, totalMilliseconds, jar, decompressionEnabled, destinationPath).GetAwaiter().GetResult();
     }
 
     private static async Task<RecordValue> SendCore(
@@ -87,10 +107,10 @@ internal static class HttpOperations
         HttpUrl url,
         long totalMilliseconds,
         CookieJar? jar,
-        bool decompressionEnabled)
+        bool decompressionEnabled,
+        string? destinationPath)
     {
-        using var handler = CreateHandler(policy, decompressionEnabled);
-        using var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        var client = context.GetOrCreateHttpTransport(policy).GetClient(decompressionEnabled);
         using var timeoutSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(totalMilliseconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, context.Interruption.CancellationToken);
         var token = linked.Token;
@@ -210,7 +230,30 @@ internal static class HttpOperations
                 byte[] body;
                 try
                 {
-                    body = await ReadBoundedAsync(response.Content, policy.NetworkCapability.BodyLimitBytes, token, currentUrl.Host);
+                    if (destinationPath is null)
+                    {
+                        body = await ReadBoundedAsync(response.Content, policy.NetworkCapability.BodyLimitBytes, token, currentUrl.Host);
+                    }
+                    else
+                    {
+                        await WriteResponseBodyToFileAsync(
+                            response.Content,
+                            policy.NetworkCapability.BodyLimitBytes,
+                            token,
+                            currentUrl.Host,
+                            destinationPath,
+                            () => context.ThrowIfInterrupted());
+                        body = [];
+                    }
+                }
+                catch (InterruptionTermination)
+                {
+                    throw;
+                }
+                catch (IoFailureException failure)
+                {
+                    context.PolicyAudit?.RecordHttp("error", currentUrl.Host, currentUrl.Port, currentMethod, 0, failure.Kind);
+                    throw;
                 }
                 catch (Exception exception)
                 {
@@ -228,13 +271,14 @@ internal static class HttpOperations
         }
     }
 
-    private static SocketsHttpHandler CreateHandler(ScriptsPolicy policy, bool decompressionEnabled)
+    internal static SocketsHttpHandler CreateHandler(ScriptsPolicy policy, bool decompressionEnabled)
     {
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
             UseCookies = false,
             AllowAutoRedirect = false,
+            MaxResponseHeadersLength = 64,
             AutomaticDecompression = decompressionEnabled
                 ? policy.NetworkCapability.Decompression.Methods
                 : DecompressionMethods.None,
@@ -378,26 +422,82 @@ internal static class HttpOperations
             throw HttpFailureException.BodyTooLarge(host, limit);
         }
 
+        var capacity = content.Headers.ContentLength is { } length && length is > 0 and <= int.MaxValue
+            ? (int)length
+            : 0;
+        using var buffer = new MemoryStream(capacity);
+        await ReadBodyToSinkAsync(
+            content,
+            limit,
+            cancellationToken,
+            host,
+            chunk =>
+            {
+                buffer.Write(chunk.Span);
+                return ValueTask.CompletedTask;
+            });
+        return buffer.ToArray();
+    }
+
+    internal static async Task WriteResponseBodyToFileAsync(
+        HttpContent content,
+        long limit,
+        CancellationToken cancellationToken,
+        string host,
+        string destinationPath,
+        Action checkInterrupted)
+    {
+        using var target = FileContentOperations.AtomicFileTarget.Create(destinationPath);
+        await ReadBodyToSinkAsync(
+            content,
+            limit,
+            cancellationToken,
+            host,
+            chunk =>
+            {
+                target.Append(chunk.Span);
+                return ValueTask.CompletedTask;
+            });
+        checkInterrupted();
+        cancellationToken.ThrowIfCancellationRequested();
+        target.Commit(() =>
+        {
+            checkInterrupted();
+            cancellationToken.ThrowIfCancellationRequested();
+        });
+    }
+
+    private static async Task<long> ReadBodyToSinkAsync(
+        HttpContent content,
+        long limit,
+        CancellationToken cancellationToken,
+        string host,
+        Func<ReadOnlyMemory<byte>, ValueTask> sink)
+    {
+        if (content.Headers.ContentLength is { } contentLength && contentLength > limit)
+        {
+            throw HttpFailureException.BodyTooLarge(host, limit);
+        }
+
         await using var stream = await content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
+        var chunk = new byte[64 * 1024];
+        long total = 0;
         while (true)
         {
-            var read = await stream.ReadAsync(chunk, cancellationToken);
+            var read = await stream.ReadAsync(chunk.AsMemory(), cancellationToken);
             if (read == 0)
             {
-                break;
+                return total;
             }
 
-            if (buffer.Length + read > limit)
+            total += read;
+            if (total > limit)
             {
                 throw HttpFailureException.BodyTooLarge(host, limit);
             }
 
-            buffer.Write(chunk, 0, read);
+            await sink(chunk.AsMemory(0, read));
         }
-
-        return buffer.ToArray();
     }
 
     private static MapValue BuildResponseHeaders(HttpResponseMessage response)

@@ -5,7 +5,6 @@ using Scripts.Core;
 
 namespace Scripts.Runtime.Interpreter;
 
-/// <summary>Declared function (top-level or nested) together with the scope it closes over.</summary>
 internal sealed class UserFunctionValue(string name, IReadOnlyList<Parameter> parameters, BlockStatement body, Scope closureScope, FunctionDeclaration declaration) : FunctionValue
 {
     public string Name { get; } = name;
@@ -18,6 +17,10 @@ internal sealed class UserFunctionValue(string name, IReadOnlyList<Parameter> pa
 
     public Scope ClosureScope { get; } = closureScope;
 
+    public bool ClosureFree { get; } = !ClosureAnalysis.ContainsClosure(body);
+
+    public override bool IsPure { get; } = !ProgramExecution.MayHaveSideEffects(body);
+
     public override int Arity => Parameters.Count;
 }
 
@@ -28,6 +31,10 @@ internal sealed class LambdaValue(IReadOnlyList<LambdaParameter> parameters, Exp
     public Expression Body { get; } = body;
 
     public Scope ClosureScope { get; } = closureScope;
+
+    public bool ClosureFree { get; } = !ClosureAnalysis.ContainsClosure(body);
+
+    public override bool IsPure { get; } = !ProgramExecution.MayHaveSideEffects(body);
 
     public override int Arity => Parameters.Count;
 }

@@ -5,6 +5,60 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-19
+
+### Added
+
+- `filesystem.for_each_chunk`, `filesystem.for_each_line_bounded`,
+  `filesystem.for_each_entry` and `filesystem.hash_file` for bounded streaming
+  reads, streaming directory walks and streamed digests.
+- `environment.get_secret`, `filesystem.read_secret_file` and
+  `io.read_standard_input_secret` to load secret material without a renderable
+  string.
+- `json.encode_bytes`, `json.decode_bytes`, `json.decode_file`,
+  `json.encode_file`, `json.encode_pretty_file` and
+  `json.for_each_document_file` for byte, file and newline-delimited JSON
+  workflows.
+- `crypto.pbkdf2_hmac_sha1` for legacy WPA-PSK interoperability.
+- `http.request_to_file` writes a response body atomically to a file without
+  buffering it in memory.
+
+### Changed
+
+- JSON decoding checks number ranges in a single pass and enforces
+  `maximum_json_bytes` and `maximum_json_nodes`; encoding builds UTF-8 bytes
+  directly, including the indented file form.
+- File reads share the regular-file opener, check interruption during long
+  reads and enforce the policy read roots before opening.
+- The HTTP client reuses one handler and client per run and decompression mode,
+  caps response header length explicitly and streams bounded reads with a
+  larger buffer.
+- AEAD, HKDF, PQC imports and Argon2id use spans or zeroize temporary key
+  copies; `bytes.constant_time_equal` compares word-sized constant-time
+  chunks.
+- Read buffers cap growth at the read limit plus one byte, secret reads size
+  and zeroize their buffers, and HTTP downloads check interruption through
+  the commit.
+- The interpreter keeps scope slots inline, caches standard calls per thread,
+  dispatches member and module calls from checked targets, uses positional
+  call fast paths and skips copying fresh streaming callback values. JSON
+  pretty output writes through one buffer, the JSON reader reuses
+  duplicate-key sets per depth, record field names and user-record JSON tables
+  are cached, `list.distinct` uses a hash set and `string.index_of` has an
+  ASCII fast path.
+- Closure-free function and lambda calls pool scopes and parameter bindings
+  per thread and cache resolved direct targets. JSON encoding writes values
+  directly to UTF-8, pure list callbacks skip receiver snapshots,
+  `string.split` is single-pass, ASCII case conversion and directory name
+  sorting have fast paths.
+
+### Fixed
+
+- `describe` publishes the crypto error kinds in the closed `error.kind` set,
+  and `check --effects` records literal paths for JSON and HTTP file
+  functions. `help`, the man page, `describe` group notes and `explain`
+  templates match the current command, option and stdlib surface.
+
 ## [0.7.3] - 2026-12-19
 
 ### Fixed
@@ -587,6 +641,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at Core v0.1.1 (security release) under LGPL-3.0-or-later; the JSON codecs
   are local GPL-3.0-or-later adaptations.
 
+[Unreleased]: https://github.com/benmoussa-younes/scripts/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/benmoussa-younes/scripts/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/benmoussa-younes/scripts/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/benmoussa-younes/scripts/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/benmoussa-younes/scripts/compare/v0.7.0...v0.7.1

@@ -1,3 +1,22 @@
+scripts (0.8.0) unstable; urgency=medium
+
+  * Safety and streaming: add bounded filesystem chunk, line and directory
+    streaming functions and streamed file digests; route reads through the
+    regular-file opener with interruption and policy checks; add secret
+    sources that never materialize a renderable string; zeroize crypto
+    buffers and add PBKDF2-HMAC-SHA1 and a constant-time bytes comparison.
+  * JSON and HTTP: add byte, file and newline-delimited JSON functions with
+    byte and node limits; reuse one HTTP handler per run, cap response headers
+    and add atomic `http.request_to_file` streaming downloads.
+  * Performance: pool closure-free call frames, cache direct call targets and
+    standard calls, skip snapshots for pure list callbacks, write JSON values
+    directly to UTF-8, add ASCII fast paths for string and directory paths and
+    a single-buffer pretty writer.
+  * Documentation and tests: update the catalogue to 325 entries, `describe`,
+    `help`, explain templates, man page and conformance/unit tests.
+
+ -- Younes B. <younes.benmoussa@bit-crafts.com>  Sat, 19 Dec 2026 22:40:00 +0000
+
 scripts (0.7.3) unstable; urgency=medium
 
   * The crypto module loads libsodium from the numbered soname installed

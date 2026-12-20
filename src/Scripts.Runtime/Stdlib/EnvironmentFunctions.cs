@@ -7,12 +7,12 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>environment.get_variable, set, remove and all (SPEC-STDLIB 7.4), backed by the process environment.</summary>
 internal static class EnvironmentFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
         table["environment.get_variable"] = Get;
+        table["environment.get_secret"] = GetSecret;
         table["environment.set_variable"] = Set;
         table["environment.remove_variable"] = Remove;
         table["environment.all_variables"] = All;
@@ -35,13 +35,38 @@ internal static class EnvironmentFunctions
         var value = Environment.GetEnvironmentVariable(name);
         if (value is null && ChildEnvironment.TryFindInvalidName(name, out var rawValue))
         {
-            // Consistent with environment.all_variables: the lenient spelling is visible, but set/remove reject it below.
+
             return ResultValue.Ok(new StringValue(NativeText.DecodeLenient(rawValue!)));
         }
 
         return value is null
             ? ResultValue.Error(ErrorValues.EnvironmentFailure("not_found", name, "missing environment variable"))
             : ResultValue.Ok(new StringValue(value));
+    }
+
+    private static Value GetSecret(RuntimeContext context, Value[] arguments)
+    {
+        var name = Text(arguments, 0);
+        if (IsInvalidName(name))
+        {
+            return InvalidNameFailure(name);
+        }
+
+        if (context.Policy is { } policy && !policy.AllowsEnvironment(name))
+        {
+            context.PolicyAudit?.Record("environment", "deny", name);
+            return ResultValue.Error(ErrorValues.EnvironmentFailure("permission_denied", name, "the capability policy does not allow this environment variable"));
+        }
+
+        var value = Environment.GetEnvironmentVariable(name);
+        if (value is null && ChildEnvironment.TryFindInvalidName(name, out var rawValue))
+        {
+            return ResultValue.Ok(new SecretValue("raw_key", System.Text.Encoding.UTF8.GetBytes(NativeText.DecodeLenient(rawValue!))));
+        }
+
+        return value is null
+            ? ResultValue.Error(ErrorValues.EnvironmentFailure("not_found", name, "missing environment variable"))
+            : ResultValue.Ok(new SecretValue("raw_key", System.Text.Encoding.UTF8.GetBytes(value)));
     }
 
     private static Value Set(RuntimeContext context, Value[] arguments)
@@ -66,7 +91,7 @@ internal static class EnvironmentFunctions
 
         if (ChildEnvironment.TryFindInvalidName(name, out _))
         {
-            // The raw name cannot be addressed by a scripts string: never rewrite it under its U+FFFD spelling.
+
             return InvalidNameFailure(name);
         }
 

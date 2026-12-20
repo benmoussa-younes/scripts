@@ -54,8 +54,9 @@ public sealed class EffectManifestBuilder
             }
         }
 
-        if (entry.QualifiedName.StartsWith("filesystem.", StringComparison.Ordinal)
-            || entry.QualifiedName is "process.request" or "process.pipeline_to_file_overwrite")
+        var tracksPaths = entry.Effects.Contains("filesystem_read", StringComparer.Ordinal)
+            || entry.Effects.Contains("filesystem_write", StringComparer.Ordinal);
+        if (tracksPaths || entry.QualifiedName is "process.request" or "process.pipeline_to_file_overwrite")
         {
             for (var index = 0; index < arguments.Count; index++)
             {

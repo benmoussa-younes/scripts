@@ -10,7 +10,6 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>The string methods (SPEC-STDLIB §7.6). All comparisons are ordinal and culture independent.</summary>
 internal static class StringFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -26,8 +25,8 @@ internal static class StringFunctions
         table["string.lines"] = Lines;
         table["string.parse_integer"] = ParseInteger;
         table["string.parse_float"] = ParseFloat;
-        table["string.uppercased"] = (context, arguments) => new StringValue(Text(arguments, 0).ToUpperInvariant());
-        table["string.lowercased"] = (context, arguments) => new StringValue(Text(arguments, 0).ToLowerInvariant());
+        table["string.uppercased"] = Uppercased;
+        table["string.lowercased"] = Lowercased;
         table["string.substring"] = Substring;
         table["string.strip_prefix"] = (context, arguments) => new StringValue(RemovePrefix(Text(arguments, 0), Text(arguments, 1)));
         table["string.strip_suffix"] = (context, arguments) => new StringValue(RemoveSuffix(Text(arguments, 0), Text(arguments, 1)));
@@ -65,6 +64,11 @@ internal static class StringFunctions
         if (position < 0)
         {
             return ResultValue.Error(ErrorValues.Error("not_found", string.Empty, "the search text is absent"));
+        }
+
+        if (Ascii.IsValid(text.AsSpan(0, position)))
+        {
+            return ResultValue.Ok(IntegerValue.From(position));
         }
 
         var scalarIndex = 0;
@@ -122,7 +126,6 @@ internal static class StringFunctions
         return ResultValue.Ok(new StringValue(builder.ToString()));
     }
 
-    /// <summary>First match captures: [0] whole match, [1..N] groups; an unmatched group is "".</summary>
     private static Value RegexCaptures(RuntimeContext context, Value[] arguments)
     {
         if (!RegexEngine.TryCompile(Text(arguments, 1), out var regex, out var failureMessage))
@@ -146,10 +149,6 @@ internal static class StringFunctions
         return ResultValue.Ok(new ListValue(items));
     }
 
-    /// <summary>
-    /// Replaces every non-overlapping match; the replacement uses scripts placeholders ({0}, {1}…, {{ and }} for literal
-    /// braces), never .NET <c>$</c> substitution. An unknown/out-of-range index is invalid_format.
-    /// </summary>
     private static Value ReplaceRegex(RuntimeContext context, Value[] arguments)
     {
         var text = Text(arguments, 0);
@@ -184,7 +183,6 @@ internal static class StringFunctions
         return ResultValue.Ok(new StringValue(Sanitize(builder.ToString())));
     }
 
-    /// <summary>Splits at every non-overlapping match; captures are ignored and empty pieces are kept.</summary>
     private static Value SplitRegex(RuntimeContext context, Value[] arguments)
     {
         var text = Text(arguments, 0);
@@ -211,7 +209,6 @@ internal static class StringFunctions
         return ResultValue.Ok(new ListValue(items));
     }
 
-    /// <summary>All non-overlapping matches in order; zero-length matches advance by one UTF-16 unit so matching terminates.</summary>
     private static Value FindAllRegex(RuntimeContext context, Value[] arguments)
     {
         var text = Text(arguments, 0);
@@ -244,10 +241,6 @@ internal static class StringFunctions
         items.Add(new StringValue(Sanitize(piece)));
     }
 
-    /// <summary>
-    /// The regex engine works on UTF-16 code units, so a pattern may select half of a surrogate pair. scripts strings must
-    /// contain no isolated surrogate (DESIGN §8.4): replace each unpaired half with U+FFFD.
-    /// </summary>
     private static string Sanitize(string text)
     {
         var lone = false;
@@ -306,7 +299,6 @@ internal static class StringFunctions
         return builder.ToString();
     }
 
-    /// <summary>Validates every {N} placeholder against the regex groups, even when the pattern matches nothing.</summary>
     private static bool ValidateReplacement(string replacement, Regex regex)
     {
         var groupNumbers = regex.GetGroupNumbers();
@@ -357,7 +349,6 @@ internal static class StringFunctions
         return true;
     }
 
-    /// <summary>Expands {0}/{N}, {{ and }}; every other character is literal. False = invalid_format.</summary>
     private static bool TryAppendReplacement(StringBuilder builder, string replacement, Match match)
     {
         for (var index = 0; index < replacement.Length; index++)
@@ -438,7 +429,6 @@ internal static class StringFunctions
         builder.Append(character);
     }
 
-    /// <summary>pad_start/pad_end: width in Unicode scalars, repeated+truncated padding, 2^28 result cap.</summary>
     private static Value Pad(Value[] arguments, bool atStart)
     {
         var text = Text(arguments, 0);
@@ -525,14 +515,13 @@ internal static class StringFunctions
     private static Value InvalidRegex(string failureMessage) =>
         ResultValue.Error(ErrorValues.Error("invalid_regex", string.Empty, $"invalid regular expression: {failureMessage}"));
 
-    /// <summary>Substring of Unicode scalars [start_value, start_value + count); out of range on any invalid window.</summary>
     private static Value Substring(RuntimeContext context, Value[] arguments)
     {
         var text = Text(arguments, 0);
         var startValue = Integer(arguments, 1);
         var count = Integer(arguments, 2);
 
-        // Count in Unicode scalars, not UTF-16 code units.
+
         var scalars = text.EnumerateRunes().ToArray();
         if (startValue < 0 || count < 0 || startValue > scalars.Length || count > scalars.Length - startValue)
         {
@@ -581,14 +570,14 @@ internal static class StringFunctions
     {
         var text = Text(arguments, 0);
 
-        // ASCII fast path (common case: paths, configs, file lines): no surrogate,
-        // so one UTF-16 unit is exactly one Unicode scalar. `Ascii.IsValid` is vectorized.
+
+
         if (Ascii.IsValid(text))
         {
             return IntegerValue.From(text.Length);
         }
 
-        // Otherwise, exact counting by Unicode scalars.
+
         var scalarCount = 0L;
         foreach (var scalar in text.EnumerateRunes())
         {
@@ -596,6 +585,42 @@ internal static class StringFunctions
         }
 
         return IntegerValue.From(scalarCount);
+    }
+
+    private static Value Uppercased(RuntimeContext context, Value[] arguments)
+    {
+        var text = Text(arguments, 0);
+        if (Ascii.IsValid(text.AsSpan()))
+        {
+            return new StringValue(string.Create(text.Length, text, static (destination, source) =>
+            {
+                for (var index = 0; index < source.Length; index++)
+                {
+                    var character = source[index];
+                    destination[index] = character is >= 'a' and <= 'z' ? (char)(character - 32) : character;
+                }
+            }));
+        }
+
+        return new StringValue(text.ToUpperInvariant());
+    }
+
+    private static Value Lowercased(RuntimeContext context, Value[] arguments)
+    {
+        var text = Text(arguments, 0);
+        if (Ascii.IsValid(text.AsSpan()))
+        {
+            return new StringValue(string.Create(text.Length, text, static (destination, source) =>
+            {
+                for (var index = 0; index < source.Length; index++)
+                {
+                    var character = source[index];
+                    destination[index] = character is >= 'A' and <= 'Z' ? (char)(character + 32) : character;
+                }
+            }));
+        }
+
+        return new StringValue(text.ToLowerInvariant());
     }
 
     private static Value Split(RuntimeContext context, Value[] arguments)
@@ -606,14 +631,23 @@ internal static class StringFunctions
             throw new RuntimeFailure(ErrorCodes.Runtime0008);
         }
 
-        var parts = Text(arguments, 0).Split(separator, StringSplitOptions.None);
-        SizeLimits.EnsureListLength(parts.Length);
-        var items = new List<Value>(parts.Length);
-        foreach (var part in parts)
+        var text = Text(arguments, 0);
+        var items = new List<Value>();
+        var start = 0;
+        while (true)
         {
-            items.Add(new StringValue(part));
+            var position = text.IndexOf(separator, start, StringComparison.Ordinal);
+            if (position < 0)
+            {
+                items.Add(new StringValue(text[start..]));
+                break;
+            }
+
+            items.Add(new StringValue(text[start..position]));
+            start = position + separator.Length;
         }
 
+        SizeLimits.EnsureListLength(items.Count);
         return new ListValue(items);
     }
 
@@ -721,8 +755,8 @@ internal static class StringFunctions
         return mantissa.IndexOfAnyInRange('1', '9') >= 0;
     }
 
-    // One decimal grammar for parse_integer/parse_float: [+-]? digits (no underscore),
-    // optional fractional digits, optional exponent digits. Leading zeros are accepted.
+
+
     private static bool IsFloatText(string text)
     {
         var position = text.Length > 0 && text[0] is '+' or '-' ? 1 : 0;

@@ -6,25 +6,47 @@ using System.Runtime.CompilerServices;
 
 namespace Scripts.Runtime.Interpreter;
 
-/// <summary>Lexical scope: a few bindings are kept in arrays, a dictionary takes over once the scope grows.</summary>
 internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
 {
     private const int LinearSearchCapacity = 8;
+    private const int InlineSlotCount = 4;
 
-    private string[]? names;
     private Binding[]? bindings;
-    private string?[]? slotNames;
-    private Binding?[]? slots;
+    private Binding? slot0;
+    private Binding? slot1;
+    private Binding? slot2;
+    private Binding? slot3;
+    private Binding?[]? overflowSlots;
     private int count;
     private int slotCount;
     private Dictionary<string, Binding>? index;
 
-    public Scope? Parent { get; } = parent;
+    public Scope? Parent { get; private set; } = parent;
 
-    public FileEnvironment FileEnvironment { get; } = fileEnvironment;
+    public FileEnvironment FileEnvironment { get; private set; } = fileEnvironment;
+
+    public void Reset(Scope? parent, FileEnvironment fileEnvironment)
+    {
+        Parent = parent;
+        FileEnvironment = fileEnvironment;
+        slot0 = null;
+        slot1 = null;
+        slot2 = null;
+        slot3 = null;
+        if (overflowSlots is not null)
+        {
+            Array.Clear(overflowSlots);
+        }
+
+        slotCount = 0;
+        bindings = null;
+        count = 0;
+        index = null;
+    }
 
     public void Declare(string name, Binding binding)
     {
+        binding.Name = name;
         if (index is not null)
         {
             index[name] = binding;
@@ -38,45 +60,72 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
             return;
         }
 
-        names ??= new string[4];
         bindings ??= new Binding[4];
-        if (count == names.Length)
+        if (count == bindings.Length)
         {
-            Array.Resize(ref names, count * 2);
             Array.Resize(ref bindings, count * 2);
         }
 
-        names[count] = name;
         bindings[count] = binding;
         count++;
     }
 
     public void DeclareAt(int slot, string name, Binding binding)
     {
-        var required = slot + 1;
-        if (slots is null)
+        binding.Name = name;
+        switch (slot)
         {
-            var initial = Math.Max(4, required);
-            slotNames = new string?[initial];
-            slots = new Binding?[initial];
-        }
-        else if (required > slots.Length)
-        {
-            var grown = Math.Max(required, slots.Length * 2);
-            Array.Resize(ref slotNames, grown);
-            Array.Resize(ref slots, grown);
+            case 0:
+                slot0 = binding;
+                break;
+            case 1:
+                slot1 = binding;
+                break;
+            case 2:
+                slot2 = binding;
+                break;
+            case 3:
+                slot3 = binding;
+                break;
+            default:
+                var position = slot - InlineSlotCount;
+                if (overflowSlots is null)
+                {
+                    overflowSlots = new Binding?[Math.Max(4, position + 1)];
+                }
+                else if (position >= overflowSlots.Length)
+                {
+                    Array.Resize(ref overflowSlots, Math.Max(position + 1, overflowSlots.Length * 2));
+                }
+
+                overflowSlots[position] = binding;
+                break;
         }
 
-        slotNames![slot] = name;
-        slots![slot] = binding;
         if (slot >= slotCount)
         {
-            slotCount = required;
+            slotCount = slot + 1;
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Binding GetAt(int slot) => slots![slot] ?? throw UnboundSlot(slot);
+    public Binding GetAt(int slot)
+    {
+        var binding = SlotAt(slot);
+        return binding ?? throw UnboundSlot(slot);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Binding? SlotAt(int slot) => slot switch
+    {
+        0 => slot0,
+        1 => slot1,
+        2 => slot2,
+        3 => slot3,
+        _ => overflowSlots is { } overflow && (uint)(slot - InlineSlotCount) < (uint)overflow.Length
+            ? overflow[slot - InlineSlotCount]
+            : null,
+    };
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static InvalidOperationException UnboundSlot(int slot) =>
@@ -89,13 +138,14 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
             return index.TryGetValue(name, out binding);
         }
 
-        var localNames = names;
+        var localBindings = bindings;
         for (var position = count - 1; position >= 0; position--)
         {
-            if (ReferenceEquals(localNames![position], name)
-                || string.Equals(localNames[position], name, StringComparison.Ordinal))
+            var candidate = localBindings![position];
+            if (ReferenceEquals(candidate.Name, name)
+                || string.Equals(candidate.Name, name, StringComparison.Ordinal))
             {
-                binding = bindings![position];
+                binding = candidate;
                 return true;
             }
         }
@@ -117,14 +167,14 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
             }
             else
             {
-                var localNames = scope.names;
                 var localBindings = scope.bindings;
                 for (var position = scope.count - 1; position >= 0; position--)
                 {
-                    if (ReferenceEquals(localNames![position], name)
-                        || string.Equals(localNames[position], name, StringComparison.Ordinal))
+                    var candidate = localBindings![position];
+                    if (ReferenceEquals(candidate.Name, name)
+                        || string.Equals(candidate.Name, name, StringComparison.Ordinal))
                     {
-                        return localBindings![position];
+                        return candidate;
                     }
                 }
             }
@@ -140,13 +190,14 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
 
     private bool TryGetSlot(string name, [MaybeNullWhen(false)] out Binding binding)
     {
-        var localNames = slotNames;
         for (var position = slotCount - 1; position >= 0; position--)
         {
-            if (ReferenceEquals(localNames![position], name)
-                || string.Equals(localNames[position], name, StringComparison.Ordinal))
+            var candidate = SlotAt(position);
+            if (candidate is not null
+                && (ReferenceEquals(candidate.Name, name)
+                    || string.Equals(candidate.Name, name, StringComparison.Ordinal)))
             {
-                binding = slots![position]!;
+                binding = candidate;
                 return true;
             }
         }
@@ -160,10 +211,10 @@ internal sealed class Scope(Scope? parent, FileEnvironment fileEnvironment)
         index = new Dictionary<string, Binding>(count * 2, StringComparer.Ordinal);
         for (var position = 0; position < count; position++)
         {
-            index[names![position]] = bindings![position];
+            var binding = bindings![position];
+            index[binding.Name!] = binding;
         }
 
-        names = null;
         bindings = null;
     }
 }

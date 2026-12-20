@@ -7,7 +7,6 @@ using static Scripts.Runtime.ArgumentAccess;
 
 namespace Scripts.Runtime;
 
-/// <summary>The list methods (SPEC-STDLIB 7.7).</summary>
 internal static class ListFunctions
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
@@ -126,26 +125,18 @@ internal static class ListFunctions
 
     private static Value Distinct(RuntimeContext context, Value[] arguments)
     {
-        var seen = new List<Value>();
-        foreach (var item in List(arguments, 0).Items)
+        var items = List(arguments, 0).Items;
+        var seen = new HashSet<Value>();
+        var unique = new List<Value>(items.Count);
+        foreach (var item in items)
         {
-            var duplicate = false;
-            foreach (var previous in seen)
+            if (seen.Add(item))
             {
-                if (ValueComparison.AreEqual(previous, item))
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-
-            if (!duplicate)
-            {
-                seen.Add(item.DeepCopy());
+                unique.Add(item.DeepCopy());
             }
         }
 
-        return new ListValue(seen);
+        return new ListValue(unique);
     }
 
     private static Value Flatten(RuntimeContext context, Value[] arguments)
@@ -169,7 +160,7 @@ internal static class ListFunctions
         var groups = new MapValue();
         foreach (var item in List(arguments, 0).Items)
         {
-            var key = context.Invoke(keyFunction, item);
+            var key = context.InvokeOne(keyFunction, item);
             if (groups.TryGet(key, out var existing))
             {
                 ((ListValue)existing).Items.Add(item.DeepCopy());
@@ -185,9 +176,13 @@ internal static class ListFunctions
     private static Value Any(RuntimeContext context, Value[] arguments)
     {
         var predicate = Function(arguments, 1);
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        var items = List(arguments, 0).Items;
+        var snapshot = predicate.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
+        for (var position = 0; position < count; position++)
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            var item = snapshot is null ? items[position] : snapshot[position];
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return BooleanValue.True;
             }
@@ -199,9 +194,13 @@ internal static class ListFunctions
     private static Value All(RuntimeContext context, Value[] arguments)
     {
         var predicate = Function(arguments, 1);
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        var items = List(arguments, 0).Items;
+        var snapshot = predicate.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
+        for (var position = 0; position < count; position++)
         {
-            if (!((BooleanValue)context.Invoke(predicate, item)).Flag)
+            var item = snapshot is null ? items[position] : snapshot[position];
+            if (!((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return BooleanValue.False;
             }
@@ -213,10 +212,14 @@ internal static class ListFunctions
     private static Value Count(RuntimeContext context, Value[] arguments)
     {
         var predicate = Function(arguments, 1);
+        var items = List(arguments, 0).Items;
+        var snapshot = predicate.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
         var matching = 0L;
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        for (var position = 0; position < count; position++)
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            var item = snapshot is null ? items[position] : snapshot[position];
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 matching++;
             }
@@ -228,9 +231,13 @@ internal static class ListFunctions
     private static Value Find(RuntimeContext context, Value[] arguments)
     {
         var predicate = Function(arguments, 1);
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        var items = List(arguments, 0).Items;
+        var snapshot = predicate.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
+        for (var position = 0; position < count; position++)
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            var item = snapshot is null ? items[position] : snapshot[position];
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 return ResultValue.Ok(item.DeepCopy());
             }
@@ -239,7 +246,6 @@ internal static class ListFunctions
         return ResultValue.Error(ErrorValues.Error("not_found", "", "no element satisfies the predicate"));
     }
 
-    /// <summary>Integer sum (SPEC-STDLIB 7.7); overflow reuses the checked `+` (SCRIPTS-RUNTIME-0001), empty → 0.</summary>
     private static Value Sum(RuntimeContext context, Value[] arguments)
     {
         Value total = IntegerValue.From(0);
@@ -292,10 +298,6 @@ internal static class ListFunctions
         return ResultValue.Ok(chosen.DeepCopy());
     }
 
-    /// <summary>
-    /// <c>collect()</c> (SPEC-STDLIB 7.7): all-ok → <c>ok(list of payloads)</c>, otherwise the <b>first</b>
-    /// error in list order, with no partial list built. Payloads are copied (value semantics §3.6).
-    /// </summary>
     private static Value Collect(RuntimeContext context, Value[] arguments)
     {
         var items = List(arguments, 0).Items;
@@ -378,10 +380,14 @@ internal static class ListFunctions
     private static Value Filter(RuntimeContext context, Value[] arguments)
     {
         var predicate = Function(arguments, 1);
+        var items = List(arguments, 0).Items;
+        var snapshot = predicate.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
         var kept = new List<Value>();
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        for (var position = 0; position < count; position++)
         {
-            if (((BooleanValue)context.Invoke(predicate, item)).Flag)
+            var item = snapshot is null ? items[position] : snapshot[position];
+            if (((BooleanValue)context.InvokeOne(predicate, item)).Flag)
             {
                 kept.Add(item.DeepCopy());
             }
@@ -393,11 +399,14 @@ internal static class ListFunctions
     private static Value Transform(RuntimeContext context, Value[] arguments)
     {
         var mapper = Function(arguments, 1);
-        var source = List(arguments, 0).Items.ToArray();
-        var converted = new List<Value>(source.Length);
-        foreach (var item in source)
+        var items = List(arguments, 0).Items;
+        var snapshot = mapper.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
+        var converted = new List<Value>(count);
+        for (var position = 0; position < count; position++)
         {
-            converted.Add(context.Invoke(mapper, item));
+            var item = snapshot is null ? items[position] : snapshot[position];
+            converted.Add(context.InvokeOne(mapper, item));
         }
 
         return new ListValue(converted);
@@ -406,10 +415,14 @@ internal static class ListFunctions
     private static Value Fold(RuntimeContext context, Value[] arguments)
     {
         var combiner = Function(arguments, 2);
+        var items = List(arguments, 0).Items;
+        var snapshot = combiner.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
         var accumulator = arguments[1];
-        foreach (var item in List(arguments, 0).Items.ToArray())
+        for (var position = 0; position < count; position++)
         {
-            accumulator = context.Invoke(combiner, accumulator, item);
+            var item = snapshot is null ? items[position] : snapshot[position];
+            accumulator = context.InvokeTwo(combiner, accumulator, item);
         }
 
         return accumulator;
@@ -418,17 +431,17 @@ internal static class ListFunctions
     private static Value Sorted(RuntimeContext context, Value[] arguments) =>
         new ListValue(List(arguments, 0).Items.OrderBy(item => item, ValueComparison.Ordering).ToList());
 
-    /// <summary>Stable ascending sort by a computed key (SPEC-STDLIB 7.7); the key type is ordered (checked statically).</summary>
     private static Value SortedBy(RuntimeContext context, Value[] arguments)
     {
         var key = Function(arguments, 1);
-        var items = List(arguments, 0).Items.ToArray();
-
-        // Precompute the key once per element, then sort stably (LINQ OrderBy is stable) by the ordinal value ordering.
-        var keyed = new (Value Item, Value Key)[items.Length];
-        for (var index = 0; index < items.Length; index++)
+        var items = List(arguments, 0).Items;
+        var snapshot = key.IsPure ? null : items.ToArray();
+        var count = snapshot?.Length ?? items.Count;
+        var keyed = new (Value Item, Value Key)[count];
+        for (var index = 0; index < count; index++)
         {
-            keyed[index] = (items[index], context.Invoke(key, items[index]));
+            var item = snapshot is null ? items[index] : snapshot[index];
+            keyed[index] = (item, context.InvokeOne(key, item));
         }
 
         return new ListValue(

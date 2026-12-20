@@ -113,6 +113,8 @@ public static partial class LanguageReference
         new("maximum_collection_length", Limits.MaximumCollectionLength),
         new("maximum_range_length", Limits.MaximumRangeLength),
         new("maximum_read_file_bytes", Limits.MaximumReadFileBytes),
+        new("maximum_json_bytes", Limits.MaximumJsonBytes),
+        new("maximum_json_nodes", Limits.MaximumJsonNodes),
         new("maximum_script_exit_code", ExitCodes.MaximumScriptExitCode),
     ];
 }

@@ -10,12 +10,12 @@ using Scripts.Runtime.Stdlib;
 
 namespace Scripts.Runtime;
 
-/// <summary>Stdlib implementations that touch the system (stdout/stderr, filesystem, processes, libc).</summary>
 internal static class SystemStdlib
 {
     public static void Register(Dictionary<string, StdlibImplementation> table)
     {
         SystemOutputFunctions.Register(table);
+        JsonFileFunctions.Register(table);
         SystemFileSystemFunctions.Register(table);
         FileLockFunctions.Register(table);
         TemporaryDirectoryFunctions.Register(table);

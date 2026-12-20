@@ -69,7 +69,7 @@ internal static class CryptoPqc
 
         try
         {
-            using var key = MLKem.ImportPkcs8PrivateKey(secret.Span.ToArray());
+            using var key = MLKem.ImportPkcs8PrivateKey(secret.Span);
             return ResultValue.Ok(new BytesValue(key.ExportSubjectPublicKeyInfo()));
         }
         catch (Exception exception) when (exception is CryptographicException or ArgumentException)
@@ -109,7 +109,7 @@ internal static class CryptoPqc
         var ciphertext = BytesAt(arguments, 1).Data.ToArray();
         try
         {
-            using var key = MLKem.ImportPkcs8PrivateKey(secret.Span.ToArray());
+            using var key = MLKem.ImportPkcs8PrivateKey(secret.Span);
             var name = NameOf(key.Algorithm.Name);
             if (!KemAlgorithms.Contains(name))
             {
@@ -169,13 +169,13 @@ internal static class CryptoPqc
         {
             if (secret.Kind.StartsWith("ml_dsa_", StringComparison.Ordinal))
             {
-                using var key = MLDsa.ImportPkcs8PrivateKey(secret.Span.ToArray());
+                using var key = MLDsa.ImportPkcs8PrivateKey(secret.Span);
                 return ResultValue.Ok(new BytesValue(key.ExportSubjectPublicKeyInfo()));
             }
 
             if (secret.Kind.StartsWith("slh_dsa_", StringComparison.Ordinal))
             {
-                using var key = SlhDsa.ImportPkcs8PrivateKey(secret.Span.ToArray());
+                using var key = SlhDsa.ImportPkcs8PrivateKey(secret.Span);
                 return ResultValue.Ok(new BytesValue(key.ExportSubjectPublicKeyInfo()));
             }
         }
@@ -205,13 +205,13 @@ internal static class CryptoPqc
         {
             if (secret.Kind.StartsWith("ml_dsa_", StringComparison.Ordinal))
             {
-                using var key = MLDsa.ImportPkcs8PrivateKey(secret.Span.ToArray());
+                using var key = MLDsa.ImportPkcs8PrivateKey(secret.Span);
                 return ResultValue.Ok(new BytesValue(key.SignData(message, signatureContext)));
             }
 
             if (secret.Kind.StartsWith("slh_dsa_", StringComparison.Ordinal))
             {
-                using var key = SlhDsa.ImportPkcs8PrivateKey(secret.Span.ToArray());
+                using var key = SlhDsa.ImportPkcs8PrivateKey(secret.Span);
                 return ResultValue.Ok(new BytesValue(key.SignData(message, signatureContext)));
             }
         }

@@ -280,9 +280,20 @@ internal static partial class CryptoNative
         }
 
         var stored = new byte[PasswordHashBytes];
-        var status = crypto_pwhash_str(stored, password.Span.ToArray(), (nuint)password.Span.Length, (ulong)operationsLimit, (nuint)memoryLimit);
+        var passwordCopy = password.Span.ToArray();
+        int status;
+        try
+        {
+            status = crypto_pwhash_str(stored, passwordCopy, (nuint)password.Span.Length, (ulong)operationsLimit, (nuint)memoryLimit);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(passwordCopy);
+        }
+
         if (status != 0)
         {
+            Array.Clear(stored);
             return Failure("invalid_argument", "crypto.argon2id_hash", "the password could not be hashed with these parameters");
         }
 
@@ -310,8 +321,18 @@ internal static partial class CryptoNative
 
         var stored = new byte[hash.Length + 1];
         hash.CopyTo(stored, 0);
-        return ResultValue.Ok(BooleanValue.From(
-            crypto_pwhash_str_verify(stored, password.Span.ToArray(), (nuint)password.Span.Length) == 0));
+        var passwordCopy = password.Span.ToArray();
+        int status;
+        try
+        {
+            status = crypto_pwhash_str_verify(stored, passwordCopy, (nuint)password.Span.Length);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(passwordCopy);
+        }
+
+        return ResultValue.Ok(BooleanValue.From(status == 0));
     }
 
     private static bool TryParseArgon2idPhc(byte[] hash, out string reason)

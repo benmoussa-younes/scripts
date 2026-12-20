@@ -3,12 +3,6 @@
 
 namespace Scripts.Core;
 
-/// <summary>
-/// Conservative closure scan over a block. A closure literal captures its lexical
-/// scope by reference, so a loop body that contains one anywhere needs a fresh
-/// iteration scope. An unknown node answers true, so a new AST kind can never make
-/// the scan under-approximate.
-/// </summary>
 public static class ClosureAnalysis
 {
     public static bool ContainsClosure(BlockStatement body) => ContainsClosure(body.Statements);
@@ -56,7 +50,7 @@ public static class ClosureAnalysis
         return statement.ElseBlock is not null && ContainsClosure(statement.ElseBlock);
     }
 
-    private static bool ContainsClosure(Expression expression) => expression switch
+    public static bool ContainsClosure(Expression expression) => expression switch
     {
         LambdaExpression => true,
         BlockExpression block => ContainsClosure(block.Body),

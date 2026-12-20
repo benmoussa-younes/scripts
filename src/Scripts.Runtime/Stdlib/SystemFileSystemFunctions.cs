@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Security.Cryptography;
 using Scripts.Core;
 using Scripts.Runtime.Platform;
 
@@ -14,11 +15,19 @@ internal static class SystemFileSystemFunctions
     {
         table["filesystem.read_file"] = ReadFile;
         table["filesystem.read_bytes"] = ReadBytes;
+        table["filesystem.read_secret_file"] = ReadSecretFile;
         table["filesystem.write_bytes"] = WriteBytes;
         table["filesystem.read_file_no_follow"] = (context, arguments) =>
-            SystemValues.GuardIo(() => SystemValues.Success(
-                new StringValue(FileContentOperations.ReadFileNoFollow(SystemValues.PathAt(arguments, 0), context.ThrowIfInterrupted))));
+            SystemValues.GuardIo(() =>
+            {
+                var filePath = SystemValues.PathAt(arguments, 0);
+                RequireRead(context, filePath, followLinks: false);
+                return SystemValues.Success(
+                    new StringValue(FileContentOperations.ReadFileNoFollow(filePath, context.ThrowIfInterrupted)));
+            });
         table["filesystem.for_each_line"] = ForEachLine;
+        table["filesystem.for_each_line_bounded"] = ForEachLineBounded;
+        table["filesystem.for_each_chunk"] = ForEachChunk;
         table["filesystem.write_file_overwrite"] = (_, arguments) => WriteFile(arguments, append: false);
         table["filesystem.append_file"] = (_, arguments) => WriteFile(arguments, append: true);
         table["filesystem.path_exists"] = PathExists;
@@ -62,8 +71,12 @@ internal static class SystemFileSystemFunctions
         });
 
     private static Value ReadBytes(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(
-            new BytesValue(FileContentOperations.ReadBytes(SystemValues.PathAt(arguments, 0)))));
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, filePath, followLinks: true);
+            return SystemValues.Success(new BytesValue(FileContentOperations.ReadBytes(filePath, context.ThrowIfInterrupted)));
+        });
 
     private static Value WriteBytes(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>
@@ -102,24 +115,93 @@ internal static class SystemFileSystemFunctions
             }
         });
 
-    private static Value ReadFile(RuntimeContext context, Value[] arguments) =>
-        SystemValues.GuardIo(() => SystemValues.Success(new StringValue(FileContentOperations.ReadFile(SystemValues.PathAt(arguments, 0)))));
+    private static Value ReadSecretFile(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, filePath, followLinks: true);
+            return SystemValues.Success(new SecretValue(
+                "raw_key",
+                FileContentOperations.ReadSecretFile(filePath, context.ThrowIfInterrupted)));
+        });
 
-    /// <summary>
-    /// filesystem.for_each_line: streams the file (DESIGN §7.2); the visitor returns <c>ok(())</c> to continue or
-    /// <c>error(e)</c> to stop, in which case the same error is returned after the file is closed.
-    /// </summary>
+    private static Value ReadFile(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            RequireRead(context, filePath, followLinks: true);
+            return SystemValues.Success(new StringValue(FileContentOperations.ReadFile(filePath, context.ThrowIfInterrupted)));
+        });
+
     private static Value ForEachLine(RuntimeContext context, Value[] arguments) =>
         SystemValues.GuardIo(() =>
         {
             var filePath = SystemValues.PathAt(arguments, 0);
-            var visit = (FunctionValue)arguments[1];
-            Value? visitorError = null;
-            LineStream.ForEachLine(
-                filePath,
-                line =>
+            RequireRead(context, filePath, followLinks: true);
+            return StreamLines(context, filePath, SystemLimits.MaximumUnits, (FunctionValue)arguments[1]);
+        });
+
+    private static Value ForEachLineBounded(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            var maximumLineBytes = SystemValues.IntegerAt(arguments, 1);
+            if (maximumLineBytes < 1 || maximumLineBytes > SystemLimits.MaximumUnits)
+            {
+                throw new IoFailureException(
+                    IoErrorKinds.InvalidArgument,
+                    filePath,
+                    $"maximum_line_bytes must be between 1 and {SystemLimits.MaximumUnits}");
+            }
+
+            RequireRead(context, filePath, followLinks: true);
+            return StreamLines(context, filePath, (int)maximumLineBytes, (FunctionValue)arguments[2]);
+        });
+
+    private static Value StreamLines(RuntimeContext context, string filePath, int maximumLineBytes, FunctionValue visit)
+    {
+        Value? visitorError = null;
+        LineStream.ForEachLine(
+            filePath,
+            maximumLineBytes,
+            line =>
+            {
+                var result = (ResultValue)context.InvokeOneOwned(visit, new StringValue(line));
+                if (result.IsOk)
                 {
-                    var result = (ResultValue)context.Invoke(visit, new StringValue(line));
+                    return true;
+                }
+
+                visitorError = result.Payload;
+                return false;
+            },
+            context.ThrowIfInterrupted);
+
+        return visitorError is null ? SystemValues.Success() : ResultValue.Error(visitorError);
+    }
+
+    private static Value ForEachChunk(RuntimeContext context, Value[] arguments) =>
+        SystemValues.GuardIo(() =>
+        {
+            var filePath = SystemValues.PathAt(arguments, 0);
+            var chunkSize = SystemValues.IntegerAt(arguments, 1);
+            if (chunkSize < 1 || chunkSize > ChunkStream.MaximumChunkBytes)
+            {
+                throw new IoFailureException(
+                    IoErrorKinds.InvalidArgument,
+                    filePath,
+                    $"chunk_size must be between 1 and {ChunkStream.MaximumChunkBytes}");
+            }
+
+            var visit = (FunctionValue)arguments[2];
+            RequireRead(context, filePath, followLinks: true);
+            Value? visitorError = null;
+            ChunkStream.ForEachChunk(
+                filePath,
+                (int)chunkSize,
+                chunk =>
+                {
+                    var result = (ResultValue)context.InvokeOneOwned(visit, new BytesValue(chunk.ToArray()));
                     if (result.IsOk)
                     {
                         return true;
@@ -139,7 +221,7 @@ internal static class SystemFileSystemFunctions
     private static Value PathExists(RuntimeContext context, Value[] arguments)
     {
         var targetPath = SystemValues.PathAt(arguments, 0);
-        if (context.Policy is { } policy && !policy.AllowsReadPath(targetPath, followLinks: true))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsReadPath(policy, targetPath, followLinks: true))
         {
             return BooleanValue.From(false);
         }
@@ -316,7 +398,7 @@ internal static class SystemFileSystemFunctions
 
     private static void RequireRead(RuntimeContext context, string path, bool followLinks)
     {
-        if (context.Policy is { } policy && !policy.AllowsReadPath(path, followLinks))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsReadPath(policy, path, followLinks))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }
@@ -324,7 +406,7 @@ internal static class SystemFileSystemFunctions
 
     private static void RequireWrite(RuntimeContext context, string path, bool followLinks)
     {
-        if (context.Policy is { } policy && !policy.AllowsWritePath(path, followLinks))
+        if (context.Policy is { } policy && !PolicyPathChecks.AllowsWritePath(policy, path, followLinks))
         {
             throw new IoFailureException(IoErrorKinds.PermissionDenied, path, "the capability policy does not allow this path");
         }

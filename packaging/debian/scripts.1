@@ -1,6 +1,6 @@
 .\" Man page for scripts(1); the commands, options and exit codes match
 .\" `scripts --help` and `scripts describe --format json`, generated from the same tables.
-.TH SCRIPTS 1 "2026-12-10" "scripts" "User Commands"
+.TH SCRIPTS 1 "2026-12-19" "scripts" "User Commands"
 .SH NAME
 scripts \- statically typed system scripting language
 .SH SYNOPSIS
@@ -30,6 +30,9 @@ scripts \- statically typed system scripting language
 .B \-\-format json
 .RI [ \-\-name " NAME" ]
 .RI [ \-\-compact ]
+.br
+.B scripts
+.B version
 .br
 .B scripts
 .B \-\-version
@@ -143,13 +146,16 @@ One line per human diagnostic, with the suggestion line kept.
 .B \-\-effects
 (
 .B check )
-Writes the transitive capability manifest as JSON on standard output.
+Writes the transitive capability manifest as JSON on standard output and does
+not run the script. The manifest carries schema_version, effects, programs,
+paths (literal paths), unknown, warning_count and denied_warnings.
 .TP
 .B \-\-profile " FILE"
 (
 .B run )
-Reads a JSON capability policy and enforces it with Landlock, seccomp and
-rlimits; a policy that cannot be enforced fails closed.
+Reads a JSON capability policy and enforces it with Landlock, seccomp,
+rlimits, an environment allowlist and a per-child namespace; a policy that
+cannot be enforced fails closed.
 .TP
 .B \-\-module
 (
@@ -186,13 +192,17 @@ fully qualified name.
 .B \-\-compact
 (
 .B describe )
-Emits only the requested functions with their signatures, description, effects
-and risk flags; no examples, grammar or error table. With
-.BR \-\-errors\-json
-(
-.BR run ,
-.BR check )
-shortens each diagnostic.
+Emits only the requested functions with their signatures, description, error
+kinds, effects and risk flags; no examples, grammar or error table.
+With
+.BR \-\-errors\-json ,
+.B \-\-compact
+shortens each diagnostic for
+.BR run
+and
+.BR check ;
+it cannot be used without
+.BR \-\-errors\-json .
 .TP
 .B \-\-
 (

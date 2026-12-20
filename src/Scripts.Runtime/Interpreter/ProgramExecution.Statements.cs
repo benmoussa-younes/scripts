@@ -9,13 +9,13 @@ internal sealed partial class ProgramExecution
 {
     private ExecutionStatus ExecuteStatement(Statement statement, Scope scope)
     {
-        // Single read of the interpreter state (a [ThreadStatic] field): two field writes
-        // instead of two accesses to the "State" getter per executed statement.
+
+
         var state = State;
         state.CurrentEnvironment = scope.FileEnvironment;
         state.CurrentSpan = statement.Span;
         context.ThrowIfInterrupted();
-        // A block arm of a `match` expression leaves through ControlSignal (L1); the statement evaluating it completes with its status.
+
         try
         {
             switch (statement)
@@ -64,7 +64,22 @@ internal sealed partial class ProgramExecution
 
     private ExecutionStatus ExecuteStatements(IReadOnlyList<Statement> statements, Scope scope)
     {
-        for (var position = 0; position < statements.Count; position++)
+        if (statements is List<Statement> list)
+        {
+            for (var position = 0; position < list.Count; position++)
+            {
+                var status = ExecuteStatement(list[position], scope);
+                if (status != ExecutionStatus.Normal)
+                {
+                    return status;
+                }
+            }
+
+            return ExecutionStatus.Normal;
+        }
+
+        var count = statements.Count;
+        for (var position = 0; position < count; position++)
         {
             var status = ExecuteStatement(statements[position], scope);
             if (status != ExecutionStatus.Normal)
@@ -76,8 +91,36 @@ internal sealed partial class ProgramExecution
         return ExecutionStatus.Normal;
     }
 
+    private static bool BlockIntroducesBinding(BlockStatement block)
+    {
+        var statements = block.Statements;
+        if (statements is List<Statement> list)
+        {
+            for (var position = 0; position < list.Count; position++)
+            {
+                if (list[position] is FunctionDeclaration or LetStatement { Name: not "_" } or DestructuringLetStatement)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        var count = statements.Count;
+        for (var position = 0; position < count; position++)
+        {
+            if (statements[position] is FunctionDeclaration or LetStatement { Name: not "_" } or DestructuringLetStatement)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private ExecutionStatus ExecuteBlock(BlockStatement block, Scope scope) =>
-        ExecuteStatements(block.Statements, block.IntroducesBinding() ? new Scope(scope, scope.FileEnvironment) : scope);
+        ExecuteStatements(block.Statements, BlockIntroducesBinding(block) ? new Scope(scope, scope.FileEnvironment) : scope);
 
     private ExecutionStatus ExecuteDestructuringLet(DestructuringLetStatement statement, Scope scope)
     {
@@ -124,13 +167,30 @@ internal sealed partial class ProgramExecution
     private ExecutionStatus ExecuteIf(IfStatement ifStatement, Scope scope)
     {
         var state = State;
-        for (var position = 0; position < ifStatement.Branches.Count; position++)
+        var branches = ifStatement.Branches;
+        if (branches is List<IfBranch> list)
         {
-            var branch = ifStatement.Branches[position];
-            state.CurrentSpan = new Span(branch.Span.Start, branch.Condition.Span.End);
-            if (EvaluateCondition(branch.Condition, scope))
+            for (var position = 0; position < list.Count; position++)
             {
-                return ExecuteBlock(branch.Body, scope);
+                var branch = list[position];
+                state.CurrentSpan = new Span(branch.Span.Start, branch.Condition.Span.End);
+                if (EvaluateCondition(branch.Condition, scope))
+                {
+                    return ExecuteBlock(branch.Body, scope);
+                }
+            }
+        }
+        else
+        {
+            var count = branches.Count;
+            for (var position = 0; position < count; position++)
+            {
+                var branch = branches[position];
+                state.CurrentSpan = new Span(branch.Span.Start, branch.Condition.Span.End);
+                if (EvaluateCondition(branch.Condition, scope))
+                {
+                    return ExecuteBlock(branch.Body, scope);
+                }
             }
         }
 
@@ -141,8 +201,8 @@ internal sealed partial class ProgramExecution
     {
         var state = State;
         var headerSpan = new Span(whileStatement.Span.Start, whileStatement.Condition.Span.End);
-        // Predicate computed once, outside the loop: the body does not change from one iteration to the next.
-        var bodyIntroducesBinding = whileStatement.Body.IntroducesBinding();
+
+        var bodyIntroducesBinding = BlockIntroducesBinding(whileStatement.Body);
         while (true)
         {
             state.CurrentEnvironment = scope.FileEnvironment;
@@ -153,7 +213,7 @@ internal sealed partial class ProgramExecution
                 return ExecutionStatus.Normal;
             }
 
-            // No new scope if the body binds nothing (otherwise a fresh scope per iteration, for closures).
+
             var status = bodyIntroducesBinding
                 ? ExecuteStatements(whileStatement.Body.Statements, new Scope(scope, scope.FileEnvironment))
                 : ExecuteStatements(whileStatement.Body.Statements, scope);
@@ -177,10 +237,10 @@ internal sealed partial class ProgramExecution
         var iterable = Prepare(forStatement.Iterable, Evaluate(forStatement.Iterable, scope), CopyMode.ForImmutableBinding, scope);
         var snapshot = iterable as ListValue ?? throw InternalError("for expects a list");
         var bindsVariable = forStatement.VariableName != "_";
-        // Predicate computed once, outside the loop. A body that declares a binding or contains a
-        // closure needs a fresh scope per iteration (a closure captures the iteration scope by
-        // reference); otherwise one scope and one binding serve every iteration.
-        var bodyIntroducesBinding = forStatement.Body.IntroducesBinding();
+
+
+
+        var bodyIntroducesBinding = BlockIntroducesBinding(forStatement.Body);
         var needsIterationScope = bindsVariable || bodyIntroducesBinding;
         var reuseIterationScope = bindsVariable && !forStatement.NeedsFreshIterationScope;
         Scope? sharedScope = null;
@@ -263,10 +323,6 @@ internal sealed partial class ProgramExecution
         return ExecutionStatus.Return;
     }
 
-    /// <summary>
-    /// Evaluates the expression of a statement. A top-level <c>operand?</c> inside a function is handled here without an exception:
-    /// on an error result the function's return value is set and false is returned.
-    /// </summary>
     private bool TryEvaluateStatementValue(Expression expression, Scope scope, CopyMode mode, out Value value)
     {
         var state = State;

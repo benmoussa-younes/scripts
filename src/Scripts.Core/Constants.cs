@@ -3,7 +3,6 @@
 
 namespace Scripts.Core;
 
-/// <summary>Process exit codes of the scripts binary (DESIGN 6).</summary>
 public static class ExitCodes
 {
     public const int Success = 0;
@@ -19,7 +18,6 @@ public static class ExitCodes
     public const int MaximumScriptExitCode = 255;
 }
 
-/// <summary>Language limits (DESIGN 1.1, 4.3, 5.1, 5.8).</summary>
 public static class Limits
 {
     public const int MaximumSourceBytes = 4 * 1024 * 1024;
@@ -30,9 +28,10 @@ public static class Limits
     public const int MaximumCollectionLength = 1 << 28;
     public const int MaximumRangeLength = 10_000_000;
     public const long MaximumReadFileBytes = 256L * 1024 * 1024;
+    public const int MaximumJsonBytes = 1 << 28;
+    public const int MaximumJsonNodes = 1 << 24;
 }
 
-/// <summary>Static language tables shared by the lexer, checker and describe.</summary>
 public static class LanguageTables
 {
     public static readonly string[] Keywords =

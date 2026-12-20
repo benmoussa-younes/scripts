@@ -87,6 +87,22 @@ public class PureListFunctionsTests
         Assert.Equal(Text(expected), Call("list<string>.join", TextList(items), Text(separator)));
 
     [Fact]
+    public void DistinctKeepsFirstOccurrenceOrderWithStructuralEquality()
+    {
+        var values = List(
+            Integer(2),
+            List(IntegerList(1, 2)),
+            Integer(2),
+            List(IntegerList(1, 2)),
+            Text("x"),
+            Path("/x"),
+            Integer(3));
+        Assert.Equal(
+            List(Integer(2), List(IntegerList(1, 2)), Text("x"), Path("/x"), Integer(3)),
+            Call("list<T>.distinct", values));
+    }
+
+    [Fact]
     public void FilterKeepsMatchingElementsInOrderCallingPredicateOncePerElement()
     {
         var visited = new List<long>();

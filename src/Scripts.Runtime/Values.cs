@@ -1,55 +1,32 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using Scripts.Core;
 
 namespace Scripts.Runtime;
 
-/// <summary>Runtime value. Equality and hashing are structural (containers compare element-wise; maps ignore order).</summary>
 public abstract class Value
 {
     public abstract override bool Equals(object? other);
 
     public abstract override int GetHashCode();
 
-    /// <summary>Deep copy of containers (value semantics); immutable values return themselves.</summary>
     public virtual Value DeepCopy() => this;
 
-    /// <summary>Revokes in-place append permission after the value is observed; only <see cref="StringValue"/> has any.</summary>
-    internal virtual void RetireBufferRoot()
-    {
-    }
 }
 
-/// <summary>
-/// Immutable text with an optional append buffer that makes repeated <c>x += y</c> linear.
-///
-/// The buffer is a pure optimisation hidden behind the immutable <see cref="Text"/>. It is only ever grown in
-/// place when it already exists, and a buffer only ever exists while the value is the private target of a compound
-/// assignment: reading the variable that holds it (see <c>ProgramExecution.EvaluateIdentifier</c>) or observing the
-/// value through <see cref="Text"/> retires the buffer immediately. A value that may be aliased (bound by a
-/// <c>match</c> pattern, stored in a list/map, passed as an argument) therefore never carries a live buffer, and the
-/// buffer of a compound assignment is started on the freshly produced concatenation, never on an aliased operand.
-/// Value semantics (DESIGN §3.6) are unchanged: no two independent names ever observe the same in-place growth.
-/// </summary>
 public sealed class StringValue : Value
 {
-    /// <summary>Content when no buffer is pending; the materialised cache while a buffer exists.</summary>
     private string text;
 
-    /// <summary>Append buffer, or null once this value is immutable again.</summary>
     private StringBuilder? builder;
 
-    /// <summary>True while <see cref="builder"/> holds characters not yet reflected in <see cref="text"/>.</summary>
     private bool pending;
 
     public StringValue(string text) => this.text = text;
 
-    /// <summary>
-    /// The text. Materialises a pending buffer once and retires it: an observed string must never change again,
-    /// because callers may cache the returned reference.
-    /// </summary>
     public string Text
     {
         get
@@ -65,26 +42,16 @@ public sealed class StringValue : Value
         }
     }
 
-    /// <summary>True when this value still owns a live append buffer (and is therefore safe to grow in place).</summary>
     internal bool HasAppendBuffer => builder is not null;
 
     public override bool Equals(object? other) => other is StringValue value && string.Equals(Text, value.Text, StringComparison.Ordinal);
 
     public override int GetHashCode() => Text.GetHashCode(StringComparison.Ordinal);
 
-    /// <summary>
-    /// Always a distinct wrapper (cheap: the text is shared, not copied), so that an append buffer on one copy can
-    /// never be observed through another.
-    /// </summary>
     public override Value DeepCopy() => new StringValue(Text);
 
-    /// <summary>Drops the append buffer after the value escapes to another name; the text itself is unchanged.</summary>
-    internal override void RetireBufferRoot() => _ = Text;
+    internal void RetireBufferRoot() => _ = Text;
 
-    /// <summary>
-    /// Returns <paramref name="value"/> as a fresh, buffered string ready to grow in place. Only the interpreter calls
-    /// this, and only on the freshly produced result of a <c>+=</c>; the value must not be aliased.
-    /// </summary>
     public static StringValue StartAppendBuffer(StringValue value)
     {
         var buffered = new StringBuilder(value.Text);
@@ -98,10 +65,6 @@ public sealed class StringValue : Value
         pending = true;
     }
 
-    /// <summary>
-    /// <c>text + other</c>. When the left operand already owns a live append buffer (it is the private accumulator
-    /// of a <c>+=</c> loop), it is grown in place; otherwise the concatenation produces a fresh value.
-    /// </summary>
     public static StringValue Concatenate(StringValue left, StringValue right)
     {
         var rightText = right.Text;
@@ -195,13 +158,10 @@ public sealed class PathValue(string text) : Value
 
 public sealed class IntegerValue(long number) : Value
 {
-    /// <summary>Lower bound of the small-integer cache (inclusive).</summary>
     private const int Low = -128;
 
-    /// <summary>Upper bound of the small-integer cache (inclusive).</summary>
     private const int High = 255;
 
-    /// <summary>Shared instances of small integers: an immutable value can be reused safely.</summary>
     private static readonly IntegerValue[] Cache = BuildCache();
 
     public long Number { get; } = number;
@@ -217,7 +177,7 @@ public sealed class IntegerValue(long number) : Value
         return entries;
     }
 
-    /// <summary>Returns the shared instance for a small integer, otherwise a fresh instance. Value and equality unchanged.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IntegerValue From(long number) =>
         number >= Low && number <= High ? Cache[number - Low] : new IntegerValue(number);
 
@@ -226,7 +186,6 @@ public sealed class IntegerValue(long number) : Value
     public override int GetHashCode() => Number.GetHashCode();
 }
 
-/// <summary>Always finite; construction of NaN or infinity is a runtime failure raised by the caller before building the value.</summary>
 public sealed class FloatValue(double number) : Value
 {
     public double Number { get; } = number;
@@ -245,6 +204,7 @@ public sealed class BooleanValue : Value
 
     public bool Flag { get; }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static BooleanValue From(bool flag) => flag ? True : False;
 
     public override bool Equals(object? other) => other is BooleanValue value && Flag == value.Flag;
@@ -315,7 +275,6 @@ public sealed class ListValue(List<Value> items) : Value
     }
 }
 
-/// <summary>Insertion-ordered map. Keys are StringValue, IntegerValue, PathValue or BooleanValue.</summary>
 public sealed class MapValue : Value
 {
     private readonly List<Value> keys = [];
@@ -342,7 +301,6 @@ public sealed class MapValue : Value
 
     public bool ContainsKey(Value key) => positions.ContainsKey(key);
 
-    /// <summary>Appends a new key at the end, or replaces the value of an existing key keeping its position.</summary>
     public void Set(Value key, Value value)
     {
         if (positions.TryGetValue(key, out var position))
@@ -379,8 +337,8 @@ public sealed class MapValue : Value
         var copy = new MapValue();
         for (var index = 0; index < keys.Count; index++)
         {
-            // Keys are copied too: a string key may carry an append buffer, and two independent maps must never
-            // observe the same in-place growth (value semantics, DESIGN 3.6).
+
+
             copy.Set(keys[index].DeepCopy(), values[index].DeepCopy());
         }
 
@@ -417,7 +375,6 @@ public sealed class MapValue : Value
     }
 }
 
-/// <summary>ok(payload) or error(payload); ok() carries UnitValue.Instance.</summary>
 public sealed class ResultValue : Value
 {
     private ResultValue(bool isOk, Value payload)
@@ -441,7 +398,6 @@ public sealed class ResultValue : Value
     public override int GetHashCode() => HashCode.Combine(IsOk, Payload);
 }
 
-/// <summary>some(payload) or none; none carries UnitValue.Instance.</summary>
 public sealed class OptionValue : Value
 {
     private OptionValue(bool isSome, Value payload)
@@ -465,7 +421,6 @@ public sealed class OptionValue : Value
     public override int GetHashCode() => HashCode.Combine(IsSome, Payload);
 }
 
-/// <summary>Built-in record or error value (process_result, path_status, error...). Fields follow BuiltinTypes.FieldsOf order.</summary>
 public sealed class RecordValue : Value
 {
     private readonly Value[] fieldValues;
@@ -473,7 +428,7 @@ public sealed class RecordValue : Value
     private readonly bool structural;
 
     public RecordValue(string typeName, params Value[] fieldValues)
-        : this(typeName, BuiltinTypes.FieldsOf(typeName).Select(field => field.Name).ToArray(), fieldValues, structural: false)
+        : this(typeName, BuiltinTypes.FieldNamesOf(typeName), fieldValues, structural: false)
     {
     }
 
@@ -581,13 +536,6 @@ public sealed class EnumValue(string typeName, string memberName) : Value
     public override int GetHashCode() => HashCode.Combine(TypeName, MemberName);
 }
 
-/// <summary>
-/// Opaque decoded JSON value (DESIGN §7.10b). scripts containers are homogeneous and
-/// JSON is not, so a decoded document is carried as this reference type and read
-/// through its accessor methods (<c>kind</c>, <c>as_string</c>, …). It wraps a
-/// <c>global::Core.Serialization</c> <c>DataNode</c> tree; identity semantics,
-/// like the other opaque handle.
-/// </summary>
 public sealed class JsonValue(global::Core.Serialization.Values.DataNode node) : Value
 {
     public global::Core.Serialization.Values.DataNode Node { get; } = node;
@@ -599,23 +547,16 @@ public sealed class JsonValue(global::Core.Serialization.Values.DataNode node) :
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
 }
 
-/// <summary>
-/// Opaque advisory exclusive lock handle (DESIGN §3.1). Identity semantics: copies share the same
-/// descriptor, and <c>file_lock.release()</c> closes it once. Releasing is idempotent; the lock is
-/// also released when the process exits.
-/// </summary>
 public sealed class FileLockValue(int descriptor, string lockPath) : Value
 {
     private int fileDescriptor = descriptor;
 
-    /// <summary>The lock path as passed by the script, used as the subject of a failure.</summary>
     public string LockPath { get; } = lockPath;
 
     public int FileDescriptor => Volatile.Read(ref fileDescriptor);
 
     public bool IsReleased => FileDescriptor < 0;
 
-    /// <summary>Returns the descriptor and marks the handle released; -1 when it was already released.</summary>
     public int TakeFileDescriptor() => Interlocked.Exchange(ref fileDescriptor, -1);
 
     public override Value DeepCopy() => this;
@@ -625,7 +566,6 @@ public sealed class FileLockValue(int descriptor, string lockPath) : Value
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
 }
 
-/// <summary>Parsed command-line arguments, opaque: read through cli_arguments.text/path/integer/has.</summary>
 public sealed class CliArgumentsValue : Value
 {
     private readonly IReadOnlyDictionary<string, string> values;
@@ -662,7 +602,6 @@ public sealed class CliArgumentsValue : Value
     public override string ToString() => "cli_arguments";
 }
 
-/// <summary>Opaque handle to a temporary directory: its path and a deterministic release.</summary>
 public sealed class TemporaryDirectoryValue : Value
 {
     private string? directoryPath;
@@ -685,10 +624,11 @@ public sealed class TemporaryDirectoryValue : Value
     public override string ToString() => "temporary_directory";
 }
 
-/// <summary>User function or lambda closure; the interpreter derives from this. Stdlib code calls it through RuntimeContext.Invoke.</summary>
 public abstract class FunctionValue : Value
 {
     public abstract int Arity { get; }
+
+    public virtual bool IsPure => false;
 
     public override bool Equals(object? other) => ReferenceEquals(this, other);
 

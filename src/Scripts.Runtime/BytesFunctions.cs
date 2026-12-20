@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Scripts.Core;
@@ -80,11 +81,28 @@ internal static class BytesFunctions
     {
         var left = BytesAt(arguments, 0).Data.Span;
         var right = BytesAt(arguments, 1).Data.Span;
-        var difference = left.Length ^ right.Length;
-        var length = Math.Min(left.Length, right.Length);
-        for (var index = 0; index < length; index++)
+        if (left.Length != right.Length)
         {
-            difference |= left[index] ^ right[index];
+            return BooleanValue.False;
+        }
+
+        ulong difference = 0;
+        var index = 0;
+        if (left.Length >= sizeof(ulong))
+        {
+            var leftWords = MemoryMarshal.Cast<byte, ulong>(left);
+            var rightWords = MemoryMarshal.Cast<byte, ulong>(right);
+            for (var wordIndex = 0; wordIndex < leftWords.Length; wordIndex++)
+            {
+                difference |= leftWords[wordIndex] ^ rightWords[wordIndex];
+            }
+
+            index = leftWords.Length * sizeof(ulong);
+        }
+
+        for (; index < left.Length; index++)
+        {
+            difference |= (ulong)(uint)(left[index] ^ right[index]);
         }
 
         return BooleanValue.From(difference == 0);
